@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  MeBhumi Advisory · LINE bridge (LIFF endpoint page)
+  Host this one file on any static https host (GitHub Pages, Netlify, Firebase Hosting) and set its URL as the
+  LIFF app's Endpoint URL. It logs the user in with LINE, hands the LINE ID token to the Apps Script web app,
+  and then opens the app. Why: LIFF cannot run inside an Apps Script page.
+  Fill in the two values below, nothing else.
+-->
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>MeBhumi Advisory</title>
+<style>
+  :root { --navy: #0A1F3C; --gold: #C9A24B; --silver: #C9CED8; }
+  html, body { margin: 0; height: 100%; background: linear-gradient(#0C2347, #06152B); color: #fff;
+    font-family: "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, sans-serif; }
+  main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 16px; box-sizing: border-box; text-align: center; }
+  .brand { font: 600 26px/1.2 Georgia, "IBM Plex Serif", serif; letter-spacing: .2px; }
+  .brand span { color: var(--gold); }
+  .tag { font: italic 15px Georgia, serif; color: var(--silver); margin-top: -10px; }
+  .spin { width: 34px; height: 34px; border: 3px solid rgba(201,162,75,.25); border-top-color: var(--gold); border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  p { margin: 0; color: var(--silver); font-size: 15px; line-height: 1.5; max-width: 320px; }
+  a.btn { display: inline-block; padding: 12px 20px; border-radius: 10px; background: var(--gold); color: var(--navy); font-weight: 600; text-decoration: none; }
+  [hidden] { display: none !important; }
+</style>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+<main>
+  <div class="brand">MeBhumi <span>Advisory</span></div>
+  <div class="tag">Decisions worth the risk.</div>
+  <div class="spin" id="spin"></div>
+  <p id="msg">กำลังเปิดแอป…<br>Opening the app…</p>
+  <a class="btn" id="fallback" hidden>เปิดแอปแบบไม่เชื่อม LINE<br>Open without LINE</a>
+</main>
+<script>
+(function () {
+  "use strict";
+  /* ===== Fill these two in (Top) ===== */
+  var LIFF_ID = "2012962948-UA5TmJmZ";   // LINE Developers > LINE Login channel > LIFF > LIFF ID, e.g. "2001234567-AbCdEfGh"
+  var APP_URL = "https://script.google.com/macros/s/AKfycbyrfkPDSahFDIRelx9zySKet9mDx-MQgbqhI73z5EJGRO2IckHBqDpVk37qc4MxQz7t/exec";   // Apps Script client deployment URL ending in /exec
+  /* =================================== */
+
+  var msg = document.getElementById("msg"), fb = document.getElementById("fallback");
+  var done = false;
+  function query() {
+    var q = new URLSearchParams(location.search), out = new URLSearchParams();
+    ["tier", "view", "case"].forEach(function (k) { var v = q.get(k); if (v && /^[A-Za-z0-9-]{1,30}$/.test(v)) out.set(k, v); });
+    return out;
+  }
+  function open(code) {
+    if (done) return; done = true;
+    var q = query(); if (code) q.set("lc", code);
+    var s = q.toString();
+    location.replace(APP_URL + (s ? "?" + s : ""));
+  }
+  function fail(th, en) {
+    document.getElementById("spin").hidden = true;
+    msg.innerHTML = th + "<br>" + en;
+    if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) { var s = query().toString(); fb.href = APP_URL + (s ? "?" + s : ""); fb.hidden = false; }
+  }
+  if (!LIFF_ID || !/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) { fail("ยังไม่ได้ตั้งค่า LIFF_ID หรือ APP_URL ในไฟล์นี้", "LIFF_ID or APP_URL is not set in this file."); return; }
+  if (!window.liff) { fail("โหลด LINE ไม่สำเร็จ", "Could not load LINE."); return; }
+
+  // Don't wait forever: after 15 s offer the app without LINE.
+  var timer = setTimeout(function () { if (!done) fail("LINE ตอบช้า ลองใหม่ หรือเปิดแบบไม่เชื่อม LINE", "LINE is slow. Try again, or open without LINE."); }, 15000);
+
+  liff.init({ liffId: LIFF_ID, withLoginOnExternalBrowser: true })
+    .then(function () {
+      if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return null; }
+      var idToken = liff.getIDToken();
+      if (!idToken) throw new Error("no id token (is the openid scope ticked on the LIFF app?)");
+      return fetch(APP_URL, { method: "POST", body: JSON.stringify({ action: "line_exchange", idToken: idToken }) })   // text/plain: no CORS preflight
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.code) throw new Error((j && j.error) || "exchange failed");
+          clearTimeout(timer); open(j.code);
+        });
+    })
+    .catch(function (e) {
+      clearTimeout(timer);
+      console.error(e);
+      fail("เชื่อม LINE ไม่สำเร็จ คุณยังใช้แอปได้ แต่จะไม่ได้รับแจ้งเตือนทาง LINE", "We could not connect LINE. You can still use the app, but LINE updates will be off.");
+    });
+})();
+</script>
+</body>
+</html>
