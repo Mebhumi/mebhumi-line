@@ -54,7 +54,8 @@
     ["tier", "view", "case", "lang"].forEach(function (k) { var v = q.get(k); if (v && /^[A-Za-z0-9-]{1,30}$/.test(v)) out.set(k, v); });
     return out;
   }
-  function base(q) { return q.get("page") === "chat" ? CHAT_URL : APP_URL;
+  // Chat, My cases and case links open the main deployment (current code); APP_URL is kept for the LINE login exchange.
+  function base(q) { return (q.get("page") === "chat" || q.get("view") || q.get("case")) ? CHAT_URL : APP_URL;
   }
   function open(code) {
     if (done) return; done = true;
