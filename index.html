@@ -43,24 +43,29 @@
   var LIFF_ID = "2012962948-UA5TmJmZ";   // LINE Developers > LINE Login channel > LIFF > LIFF ID, e.g. "2001234567-AbCdEfGh"
   var APP_URL = "https://script.google.com/macros/s/AKfycbyrfkPDSahFDIRelx9zySKet9mDx-MQgbqhI73z5EJGRO2IckHBqDpVk37qc4MxQz7t/exec";   // Apps Script client deployment URL ending in /exec
   /* =================================== */
+  // Chat intake (2026-12-16): ?page=chat opens the case chat on the main web app deployment (the client deployment above has no chat page).
+  var CHAT_URL = "https://script.google.com/macros/s/AKfycbxa--wqP6PoOt4FsjUT0nuOGCZo2FOU8J7HeZHJK89D-k26nUIoXnNa5HkSdkRWNKYN/exec";
 
   var msg = document.getElementById("msg"), fb = document.getElementById("fallback");
   var done = false;
   function query() {
     var q = new URLSearchParams(location.search), out = new URLSearchParams();
-    ["tier", "view", "case"].forEach(function (k) { var v = q.get(k); if (v && /^[A-Za-z0-9-]{1,30}$/.test(v)) out.set(k, v); });
+    if (q.get("page") === "chat") out.set("page", "chat");
+    ["tier", "view", "case", "lang"].forEach(function (k) { var v = q.get(k); if (v && /^[A-Za-z0-9-]{1,30}$/.test(v)) out.set(k, v); });
     return out;
+  }
+  function base(q) { return q.get("page") === "chat" ? CHAT_URL : APP_URL;
   }
   function open(code) {
     if (done) return; done = true;
     var q = query(); if (code) q.set("lc", code);
     var s = q.toString();
-    location.replace(APP_URL + (s ? "?" + s : ""));
+    location.replace(base(q) + (s ? "?" + s : ""));
   }
   function fail(th, en) {
     document.getElementById("spin").hidden = true;
     msg.innerHTML = th + "<br>" + en;
-    if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) { var s = query().toString(); fb.href = APP_URL + (s ? "?" + s : ""); fb.hidden = false; }
+    if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) { var fq = query(), s = fq.toString(); fb.href = base(fq) + (s ? "?" + s : ""); fb.hidden = false; }
   }
   if (!LIFF_ID || !/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP_URL)) { fail("ยังไม่ได้ตั้งค่า LIFF_ID หรือ APP_URL ในไฟล์นี้", "LIFF_ID or APP_URL is not set in this file."); return; }
   if (!window.liff) { fail("โหลด LINE ไม่สำเร็จ", "Could not load LINE."); return; }
