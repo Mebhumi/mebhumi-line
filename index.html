@@ -55,7 +55,8 @@
     return out;
   }
   // Chat, My cases and case links open the main deployment (current code); APP_URL is kept for the LINE login exchange.
-  function base(q) { return (q.get("page") === "chat" || q.get("view") || q.get("case")) ? CHAT_URL : APP_URL;
+  // 2026-12-16: CHAT_URL deployment is "Only myself", so clients must stay on APP_URL (public). Kept until APP_URL serves the chat.
+  function base(q) { return APP_URL;
   }
   function open(code) {
     if (done) return; done = true;
