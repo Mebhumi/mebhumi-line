@@ -289,3 +289,6 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .sq-grid.v3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sq-grid.v3 .sq{font-size:13px;min-height:48px}
 .sqf .sq{flex:1;min-height:50px}
+.sq.ghost{background:var(--bg);color:var(--ink);border:1.5px solid #0A1F3C;font-weight:600}
+.map-go{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.tmap-pin{width:22px;height:22px;margin:-11px 0 0 -11px;background:#C9A24B;border:4px solid #fff;box-shadow:0 0 0 2px #0A1F3C,0 2px 6px rgba(0,0,0,.4)}

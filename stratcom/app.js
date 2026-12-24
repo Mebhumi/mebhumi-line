@@ -287,7 +287,7 @@ function showQueue() {
 function openCase(id, tab) {
   S.tab = tab || S.tab || 'chain';
   var back = function () { location.hash = 'queue'; };
-  if (!S.c || S.c.case_id !== id) { S.desk = null; S.hos = []; view(id, 'กำลังโหลด…', '<p class="muted">กำลังโหลดเคส…</p>', back); }
+  if (!S.c || S.c.case_id !== id) { S.desk = null; S.hos = []; S.selFor = ''; view(id, 'กำลังโหลด…', '<p class="muted">กำลังโหลดเคส…</p>', back); }
   Promise.all([
     API.call('stratcomGetCase', id).then(function (c) { DB.set('case:' + id, c); return c; }, function (e) {
       return DB.get('case:' + id).then(function (c) { if (!c) throw e; c._stale = true; return c; });
@@ -358,6 +358,8 @@ var TABS = [['owners', 'Owners'], ['report', 'รายงาน'], ['marq', 'Ma
 function caseIsQuick(c) { return /scan|quick|free/i.test(String(c.tier || '') + ' ' + String(c.tier_raw || '')); }
 function drawCase() {
   var c = S.c;
+  // open on the first Owner that has a result to read, once per case
+  if (S.selFor !== c.case_id) { S.selFor = c.case_id; var firstRes = OWNERS.filter(function (o) { return hasResult(sectionOf(o[0])); })[0]; if (firstRes) S.sel = firstRes[0]; }
   // old links and buttons: map the tabs that moved
   var moved = { chain: 'owners', judge: 'report', info: 'owners', files: 'owners', calq: 'owners', a2: 'owners' };
   if (S.tab === 'calq') S.sel = 'calq'; if (S.tab === 'a2') S.sel = 'valiq';
@@ -490,9 +492,11 @@ function handoffPlan(btn, only) {
     var all = ownerKeys(p.all); OWNERS.forEach(function (o) { if (all.indexOf(o[0]) < 0) all.push(o[0]); });
     var why = function (k) { var r = reasons[k] || reasons[ownerName(k)] || skipped[k] || ''; return typeof r === 'string' ? r : JSON.stringify(r); };
     var dep = p.deps || ch.deps || {};
-    var isOn = function (k) { return only ? k === only : pick.indexOf(k) >= 0 && !hasResult(sectionOf(k)); };
+    var busy = function (k) { return /running|requested|working/.test(String(stateText((ch.state || chainOf().state || {})[k]) || chainState(k))); };
+    var isOn = function (k) { return only ? k === only : pick.indexOf(k) >= 0 && !hasResult(sectionOf(k)) && !busy(k); };
     var line = function (k) {
       if (hasResult(sectionOf(k))) return '<small>มีผลแล้ว ติ๊กเมื่อต้องการให้ทำใหม่</small>';
+      if (busy(k)) return '<small>กำลังทำอยู่ ติ๊กเมื่อต้องการสั่งใหม่</small>';
       var d = [].concat(dep[k] || []).filter(function (x) { return !hasResult(sectionOf(String(x).toLowerCase())); });
       if (d.length) return '<small>เริ่มหลัง ' + esc(d.map(ownerName).join(', ')) + ' ส่งผล</small>';
       if (pick.indexOf(k) >= 0 || ready.indexOf(k) >= 0) return '<small class="ok">เริ่มได้ทันที</small>';
@@ -912,7 +916,7 @@ function tabJudge() {
   var heads = (a.sections || []).filter(function (x) { return x && x.include !== false && (x.headline || x.hc); });
   tabBox().innerHTML = '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="bl">บทสรุป</label></h2><p class="small muted">เขียนรวมได้ทั้งข้อสรุป เหตุผล ความเสี่ยง สมมติฐาน และข้อเท็จจริงพร้อมที่มา ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
-    (heads.length ? '<button class="sq wide-sq" id="pull" style="margin-bottom:6px">ใส่หัวข้อผลจาก Owner ' + heads.length + ' ราย</button>' : '') +
+    (heads.length ? '<button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">ใส่หัวข้อผลจาก Owner ' + heads.length + ' ราย</button>' : '') +
     '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
@@ -994,10 +998,10 @@ function tabReport() {
   var blockers = [];
   if (!screened()) blockers.push('ยังไม่ผ่าน Triage');
   if (deep && !execOk) blockers.push('ยังไม่ได้เขียนบทสรุป');
-  if (deep && unrev.length) blockers.push('ยังไม่ได้ตรวจผล ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', '));
+  if (deep && unrev.length) blockers.push('ยังไม่ได้ติ๊ก "ตรวจแล้ว" ที่ผลของ ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', ') + ' (ในหน้า Owners)');
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
   tabBox().innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
-    '<div style="white-space:pre-line">' + esc(a.bottomLine) + '</div>' + list('บทสรุปผู้บริหาร', a.exec) + list('Judgement', a.judgement) + list('ความเสี่ยง', a.risks) +
+    (JSON.stringify(summaryLines(a.bottomLine)) === JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); })) ? '' : '<div style="white-space:pre-line">' + esc(a.bottomLine) + '</div>') + list('บทสรุป', a.exec) + list('Judgement', a.judgement) + list('ความเสี่ยง', a.risks) +
     a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(secKey(s)) + '</h3><div>' + esc(s.headline) + '</div>' + (s.judge ? '<div class="small"><b>ความเห็น:</b> ' + esc(s.judge) + '</div>' : ''); }).join('') + '</div>' +
     '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') +
     (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
