@@ -282,7 +282,7 @@ function showQueue() {
     }).join('') : '';
     $('#view').innerHTML = (stale ? '<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>' : '') +
       '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม ทุกประเภท" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
-      '<div class="tabs owners qtabs" role="tablist">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + ' cases</small></button>'; }).join('') + '</div>' +
+      '<div class="tabs owners qtabs" role="tablist">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + (cnt[t[0]] === 1 ? ' case' : ' cases') + '</small></button>'; }).join('') + '</div>' +
       '<div id="ql">' + list(g) + '</div>' + dr;
     Splash.done();
     var wire = function () { $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; }); };
@@ -476,16 +476,16 @@ function lastHoOf(k) { var hs = S.hos.filter(function (h) { return String(h.targ
 function ownerChainHtml(k) {
   var ch = chainOf(), on = screened(), owners = ch.owners || [], st = chainState(k), inChain = owners.indexOf(k) >= 0, last = lastHoOf(k);
   var why = (ch.reasons || {})[k] || (ch.skipped || {})[k], dep = (ch.deps || {})[k];
-  var label = inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้';
+  var label = inChain || st ? (CHAIN_EN[String(st).toLowerCase()] || chainLabel(st)) : 'Not in this round';
   var has = hasResult(sectionOf(k)), tone = has && stTone(st) !== 'bad' ? 'ok' : stTone(st);
-  if (has && /running|requested|working/.test(st)) { label = 'กำลังทำใหม่'; tone = 'run'; }
-  else if (has && !/confirmed/.test(st)) label = 'มีผลแล้ว';
+  if (has && /running|requested|working/.test(st)) { label = 'Re-running'; tone = 'run'; }
+  else if (has && !/confirmed/.test(st)) label = 'Returned';
   var more = (why ? '<div class="small">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
     (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
     (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุด</div>' + md(last.ask) + '</div>' : '') : '') +
     (inChain || st ? '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" data-confirm="' + k + '"' + (on ? '' : ' disabled') + '>Confirm result</button><button class="sq" data-wake="' + k + '"' + (on ? '' : ' disabled') + '>Wake again</button></div>' : '');
   var needHtml = needCardHtml(k);
-  return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">' + esc(ownerName(k)) + ' status<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
+  return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">' + esc(ownerName(k)) + ' status<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st' + (/^(Returned|Confirmed)$/.test(label) ? ' got' : '') + '">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
 }
 function wireChainButtons() {
   var c = S.c;
@@ -597,7 +597,7 @@ function handoffPlan(btn, only) {
     var busy = function (k) { return /running|requested|working/.test(String(stateText((ch.state || chainOf().state || {})[k]) || chainState(k))); };
     var isOn = function (k) { return only ? k === only : pick.indexOf(k) >= 0 && !hasResult(sectionOf(k)) && !busy(k); };
     var line = function (k) {
-      if (hasResult(sectionOf(k))) return '<small><span class="got">มีผลแล้ว</span> ติ๊กเมื่อต้องการให้ทำใหม่</small>';
+      if (hasResult(sectionOf(k))) return '<small><span class="got">Returned</span> · tick to run again</small>';
       if (busy(k)) return '<small>กำลังทำอยู่ ติ๊กเมื่อต้องการสั่งใหม่</small>';
       var d = [].concat(dep[k] || []).filter(function (x) { return !hasResult(sectionOf(String(x).toLowerCase())); });
       if (d.length) return '<small>เริ่มหลัง ' + esc(d.map(ownerName).join(', ')) + ' ส่งผล</small>';

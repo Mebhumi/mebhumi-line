@@ -194,15 +194,15 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .s2h text{font:11px 'IBM Plex Sans Thai',system-ui,sans-serif;fill:var(--ink)}
 .s2h text.muted{fill:var(--muted);font-size:10px}
 .s2h .s2-tb{font-weight:700;fill:#fff}
-.s2h .s2-t2h{fill:#9A7A2E;font-weight:700}
-.s2h .s2-tcap{fill:#C0392B;font-size:10px}
+.s2h .s2-t2h{fill:light-dark(#9A7A2E,#E0BC66);font-weight:700}
+.s2h .s2-tcap{fill:light-dark(#C0392B,#FF8A7A);font-size:10px}
 .s2-road{fill:#8C95A6}.s2-ground{stroke:var(--ink);stroke-width:1.5}
-.s2-bldg{fill:#0A1F3C;fill-opacity:.85}.s2-floor{stroke:#fff;stroke-opacity:.35;stroke-width:.6}
+.s2-bldg{fill:light-dark(#0A1F3C,#3A6BB0);fill-opacity:.85}.s2-floor{stroke:#fff;stroke-opacity:.35;stroke-width:.6}
 .s2-2h{stroke:#C9A24B;stroke-width:2;stroke-dasharray:6 4}
-.s2-cap{stroke:#C0392B;stroke-width:1.5;stroke-dasharray:4 3}
+.s2-cap{stroke:light-dark(#C0392B,#FF8A7A);stroke-width:1.5;stroke-dasharray:4 3}
 .s2-legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--muted);margin:6px 0 10px}
 .s2-legend span{display:inline-block;width:16px;height:8px;margin-right:4px;vertical-align:middle}
-.lg-b{background:#0A1F3C}.lg-2h{border-top:2px dashed #C9A24B;height:0!important}.lg-cap{border-top:2px dashed #C0392B;height:0!important}
+.lg-b{background:light-dark(#0A1F3C,#3A6BB0)}.lg-2h{border-top:2px dashed #C9A24B;height:0!important}.lg-cap{border-top:2px dashed light-dark(#C0392B,#FF8A7A);height:0!important}
 /* Rooq competitors and map */
 .rings{display:block;width:100%;max-width:320px;height:auto;margin:4px auto}
 .rings .rg{fill:none;stroke:var(--line);stroke-width:1}
