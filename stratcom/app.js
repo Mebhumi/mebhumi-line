@@ -220,7 +220,7 @@ function renderInto(el, fn) { var keep = TAB_TARGET; TAB_TARGET = el; try { fn()
 function view(title, sub, html, back) {
   $('#title').textContent = title; $('#sub').textContent = sub || '';
   $('#back').hidden = !back; $('#back').onclick = back || null;
-  var tt = $('.titles'); tt.onclick = null; tt.classList.remove('tap'); tt.removeAttribute('role'); tt.removeAttribute('tabindex');
+  var tt = $('.titles'); tt.onclick = null; tt.classList.remove('tap'); tt.removeAttribute('role'); tt.removeAttribute('tabindex'); tt.removeAttribute('aria-label'); tt.onkeydown = null;
   $('#view').innerHTML = html; $('#view').scrollTop = 0;
   var r = (location.hash.slice(1).split('/')[0]) || 'queue';
   $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === (r === 'case' ? 'queue' : r)); });
