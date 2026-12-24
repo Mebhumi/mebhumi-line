@@ -128,8 +128,8 @@ var API = {
 function post(body) {
   /* text/plain keeps this a simple request: no CORS preflight, which Apps Script cannot answer */
   return fetch(CFG.apiUrl + (CFG.apiUrl.indexOf('?') < 0 ? '?' : '&') + 'api=stratcom', { method: 'POST', body: JSON.stringify(body), redirect: 'follow' })
-    .then(function (r) { return r.json(); })
-    .catch(function (e) { throw (e && e.code) ? e : { code: 'network', message: 'ติดต่อเซิร์ฟเวอร์ไม่ได้' }; });
+    .then(function (r) { if (NET_DOWN) { NET_DOWN = false; setNet(); } return r.json(); })
+    .catch(function (e) { if (!(e && e.code) && !NET_DOWN) { NET_DOWN = true; setNet(); } throw (e && e.code) ? e : { code: 'network', message: 'ติดต่อเซิร์ฟเวอร์ไม่ได้' }; });
 }
 
 /* ---------- outbox: work done offline, sent in order when back online ---------- */
@@ -1304,11 +1304,15 @@ function textSheet(title, label, value, okLabel, fn) {
 
 /* ---------- start ---------- */
 /* Connection light: a small pulsing green dot when online; a red dot with the word when offline */
-function setNet() {
-  var on = navigator.onLine, n = $('#net'), lbl = DEMO ? 'ตัวอย่าง' : on ? 'ออนไลน์' : 'ออฟไลน์';
+/* Live = green pulse; Offline = red pulse. Offline when the phone says so, or when a call to the server just failed for lack of a network. */
+var NET_DOWN = false;
+function setNet(ev) {
+  if (ev && ev.type === 'online') NET_DOWN = false;
+  var on = navigator.onLine && !NET_DOWN, n = $('#net'), lbl = DEMO ? 'ตัวอย่าง' : on ? 'Live' : 'Offline';
+  if (!n) return;
   n.className = 'net ' + (DEMO ? 'demo' : on ? 'on' : 'off');
-  n.innerHTML = '<i aria-hidden="true"></i>' + (on && !DEMO ? '' : '<span>' + lbl + '</span>');
-  n.setAttribute('role', 'status'); n.setAttribute('aria-label', 'สถานะ: ' + lbl); n.title = lbl;
+  n.innerHTML = '<i aria-hidden="true"></i><span>' + lbl + '</span>';
+  n.setAttribute('role', 'status'); n.setAttribute('aria-label', 'สถานะ: ' + (DEMO ? 'ตัวอย่าง' : on ? 'ออนไลน์' : 'ออฟไลน์')); n.title = lbl;
   if (on) Outbox.flush();
 }
 function start() {
