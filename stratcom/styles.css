@@ -32,9 +32,6 @@ button.card{display:block;width:100%;text-align:left;cursor:pointer;white-space:
 .chip{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}
 .chip.on{background:var(--gold);border-color:var(--gold);color:var(--navy);font-weight:600}
 .chip.dash{border-style:dashed;border-radius:999px;min-height:36px;font-size:13px}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 -16px 12px;padding-inline:16px;scrollbar-width:none}
-.tabs button{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--ink);background:var(--bg);font-size:14px;cursor:pointer}
-.tabs button.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .dots{display:flex;gap:5px}.dot{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--muted)}
 .dot.done{background:var(--navy);border-color:var(--navy);color:#fff}.dot.work{background:var(--gold);border-color:var(--gold);color:var(--navy)}.dot.err{background:var(--bad);border-color:var(--bad);color:#fff}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin-bottom:10px}
@@ -75,7 +72,6 @@ textarea{resize:vertical;min-height:88px;line-height:1.5}
 #view *,#sheet *{max-width:100%}
 #view img,#view table{max-width:100%}
 #view pre{white-space:pre-wrap;overflow-wrap:anywhere}
-#view .tabs{max-width:none}
 /* full Owner result */
 details.full{margin:12px 0;border-top:1px solid var(--line);padding-top:8px}
 details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--ink)}
@@ -106,3 +102,30 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .rp-blk.bad .md-list li::marker{color:#C0392B}
 .rp-figs th{font-weight:500;color:var(--muted);width:42%;white-space:normal}
 .badge.soft{background:transparent;border:1px solid var(--line)}
+
+/* case and Owner tab bars: square, navy with white text, the chosen one gold with black text */
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin:0 0 14px;padding:0;overflow:visible}
+.tabs button{min-height:48px;padding:6px 2px;border:0;border-radius:0;background:#0A1F3C;color:#fff;font:500 13px/1.25 'IBM Plex Sans Thai',system-ui,sans-serif;text-align:center;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.tabs button.on{background:#C9A24B;color:#111;font-weight:700}
+.tabs button:focus-visible{outline:3px solid #C9A24B;outline-offset:-3px}
+.tabs button small{display:block;font-size:10.5px;font-weight:400;opacity:.85;margin-top:2px}
+.tabs.owners{margin-top:-6px}
+/* square action buttons on Hand off */
+.sq-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 14px}
+.sq-grid .sq.main{grid-column:1 / -1;min-height:52px;font-size:16px}
+.sq{min-height:46px;padding:6px 8px;border:0;border-radius:0;background:#0A1F3C;color:#fff;font:600 14px/1.25 'IBM Plex Sans Thai',system-ui,sans-serif;cursor:pointer}
+.sq.main{background:#C9A24B;color:#111}
+.sq:disabled{opacity:.4;cursor:default}
+.sq-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:10px}
+/* Hand off: one line per Owner, tap to open */
+.ho-list{border-top:1px solid var(--line)}
+.ho-row{border-bottom:1px solid var(--line)}
+.ho-row>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:8px 2px;cursor:pointer}
+.ho-row>summary::-webkit-details-marker{display:none}
+.ho-row>summary::after{content:'›';font-size:20px;color:var(--muted);transition:transform .15s}
+.ho-row[open]>summary::after{transform:rotate(90deg)}
+.ho-name{flex:1;font-weight:600;font-size:16px}
+.ho-name small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.ho-st{font-size:12px;padding:3px 8px;border-left:4px solid var(--line);white-space:nowrap}
+.ho-row.ok .ho-st{border-color:#2E8B57}.ho-row.run .ho-st{border-color:#C9A24B}.ho-row.bad .ho-st{border-color:#C0392B}.ho-row.off .ho-st{color:var(--muted)}
+.ho-more{padding:0 2px 14px}

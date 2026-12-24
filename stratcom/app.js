@@ -334,7 +334,7 @@ function saveDraftLocal() {
 }
 function screened() { return /^checked by Top: OK/.test(S.c.excluded_check || ''); }
 
-var TABS = [['chain', 'Hand off'], ['owners', 'Owner'], ['judge', 'Judgement'], ['quick', 'ตอบเร็ว'], ['report', 'รายงาน'], ['info', 'ข้อมูลเคส'], ['marq', 'Marq'], ['calq', 'Calq inputs'], ['a2', 'Valiq A2'], ['files', 'ไฟล์']];
+var TABS = [['chain', 'Hand off'], ['owners', 'Owner'], ['judge', 'Judgement'], ['quick', 'ตอบเร็ว'], ['report', 'รายงาน'], ['info', 'ข้อมูลเคส'], ['marq', 'Marq'], ['calq', 'Calq'], ['a2', 'Valiq A2'], ['files', 'ไฟล์']];
 function drawCase() {
   var c = S.c;
   if (!TABS.some(function (t) { return t[0] === S.tab; })) S.tab = 'chain';
@@ -372,21 +372,22 @@ function tabChain() {
     var st = chainState(o[0]), inChain = owners.indexOf(o[0]) >= 0, last = lastHo(o[0]);
     var why = (ch.reasons || {})[o[0]] || (ch.skipped || {})[o[0]];
     var dep = (ch.deps || {})[o[0]];
-    return '<div class="card"><div class="row between"><div><div style="font-weight:600">' + o[1] + '</div><div class="small muted">' + o[2] + '</div></div>' +
-      '<span class="badge">' + esc(inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้') + '</span></div>' +
-      (why ? '<div class="small" style="margin-top:6px">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
+    var label = inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้';
+    var tone = /done|confirmed|returned/.test(st) ? 'ok' : /error|fail/.test(st) ? 'bad' : /running|requested|work|waiting|queued|blocked|need_data/.test(st) ? 'run' : 'off';
+    var more = (why ? '<div class="small">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
       (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
       (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุดจาก ' + esc(o[1]) + '</div>' + md(last.ask) + '</div>' : '') : '') +
-      (inChain || st ? '<div class="row" style="margin-top:8px"><button class="btn" data-confirm="' + o[0] + '"' + (on ? '' : ' disabled') + '>ยืนยันผล</button><button class="btn" data-wake="' + o[0] + '"' + (on ? '' : ' disabled') + '>ปลุกอีกครั้ง</button></div>' : '') + '</div>';
+      (inChain || st ? '<div class="sq-row"><button class="sq" data-confirm="' + o[0] + '"' + (on ? '' : ' disabled') + '>ยืนยันผล</button><button class="sq" data-wake="' + o[0] + '"' + (on ? '' : ' disabled') + '>ปลุกอีกครั้ง</button><button class="sq" data-goowner="' + o[0] + '">ดูผล</button></div>' : '');
+    return '<details class="ho-row ' + tone + '"><summary><span class="ho-name">' + o[1] + '<small>' + o[2] + '</small></span><span class="ho-st">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่มีรายละเอียด</div>') + '</div></details>';
   }).join('');
   var needHtml = need.length ? '<div class="card" style="border-color:var(--gold)"><b>Owner ขอข้อมูลเพิ่ม</b>' + need.map(function (n) {
     return '<label class="f">' + esc(n.label) + (n.owner ? ' <span class="muted small">(' + esc(ownerName(n.owner)) + ')</span>' : '') + '<input data-need="' + esc(n.key) + '" value="' + esc(inputs[n.key] || '') + '"></label><button class="btn" data-needsave="' + esc(n.key) + '">บันทึก</button>';
   }).join('') + '</div>' : '';
   $('#tab').innerHTML = (on ? '' : '<div class="banner warn">ผ่าน Triage ก่อนจึงจะ Hand off ได้</div>') +
-    '<button class="btn primary wide" id="handoff"' + (on ? '' : ' disabled') + '>Hand off</button>' +
-    '<div class="row" style="margin:8px 0 12px"><button class="btn grow" id="chain-stop">หยุดรอบนี้</button><button class="btn grow" id="chain-resume">ทำต่อ</button><button class="btn grow" id="ho-import">ดึงผลกลับ</button></div>' +
+    '<div class="sq-grid"><button class="sq main" id="handoff"' + (on ? '' : ' disabled') + '>Hand off</button><button class="sq" id="ho-import">ดึงผลกลับ</button><button class="sq" id="chain-resume">ทำต่อ</button><button class="sq" id="chain-stop">หยุดรอบนี้</button></div>' +
     (ch.outcome ? '<div class="banner">' + esc(typeof ch.outcome === 'string' ? ch.outcome : JSON.stringify(ch.outcome)) + '</div>' : '') +
-    needHtml + rows;
+    needHtml + '<div class="ho-list">' + rows + '</div>';
+  $$('[data-goowner]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-goowner'); S.tab = 'owners'; drawCase(); }; });
   $('#handoff').onclick = function () { handoffPlan(this); };
   $('#chain-stop').onclick = function () { confirmSheet('หยุดรอบ Hand off ของ ' + c.case_id + '?', 'Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก กดทำต่อได้ภายหลัง', 'หยุด', function () { act('หยุด chain ' + c.case_id, 'stratcomChainStop', { id: c.case_id }, 'หยุดแล้ว'); }); };
   $('#chain-resume').onclick = function () { act('ทำต่อ ' + c.case_id, 'stratcomChainResume', { id: c.case_id }, 'ทำต่อแล้ว', this); };
@@ -429,7 +430,7 @@ function handoffPlan(btn) {
 /* ---------- Owner: result, Owner Desk (accept, revise, instruct, ack) and the owner's DE ---------- */
 function tabOwners() {
   var k = S.sel, s = sectionOf(k);
-  var tabs = '<div class="tabs">' + OWNERS.map(function (o) { var st = chainState(o[0]); return '<button data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (/done|confirmed|returned/.test(st) ? ' ✓' : /running|requested|work/.test(st) ? ' …' : /error|fail/.test(st) ? ' !' : '') + '</button>'; }).join('') + '</div>';
+  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var st = chainState(o[0]), mk = /done|confirmed|returned/.test(st) ? '✓ ส่งผลแล้ว' : /running|requested|work/.test(st) ? 'กำลังทำ' : /error|fail/.test(st) ? '! มีปัญหา' : ''; return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (mk ? '<small>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
   var body;
   if (!hasResult(s)) {
     body = '<p class="muted">ยังไม่มีผลจาก ' + ownerName(k) + '</p>';
