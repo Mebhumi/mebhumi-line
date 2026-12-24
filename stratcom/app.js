@@ -841,7 +841,22 @@ function compLL(c) {
   if (!(isFinite(lat) && isFinite(lng) && lat && lng) && typeof (c.gps || c.latlng) === 'string') { var m = String(c.gps || c.latlng).split(/[ ,]+/); lat = Number(m[0]); lng = Number(m[1]); }
   return isFinite(lat) && isFinite(lng) && lat && lng && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: lat, lng: lng } : null;
 }
-/* Competitors on a real map: rings to true scale around the plot; a pin only where Rooq sent the project's coordinates */
+/* Coordinates for Rooq's competitors from the Hub's Rooq competitor set (BKK-Condo, the same set Rooq gets in its brief), matched by project name */
+function normName(x) { return String(x || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9\u0E00-\u0E7F]+/g, ''); }
+function compsLL(comps) {
+  var r = S.rgeo && S.rgeo.caseId === S.c.case_id ? [].concat(S.rgeo.comps || []) : [];
+  if (!r.length) return comps;
+  return comps.map(function (c) {
+    if (compLL(c)) return c;
+    var n = normName(c.name); if (!n) return c;
+    var m = r.filter(function (x) { return normName(x.name) === n; });
+    if (m.length !== 1) m = r.filter(function (x) { var y = normName(x.name); return y && y.length > 3 && (y.indexOf(n) === 0 || n.indexOf(y) === 0); });
+    if (m.length !== 1 || !compLL(m[0])) return c;
+    var o = Object.assign({}, c); o.lat = m[0].lat; o.lng = m[0].lng; return o;
+  });
+}
+function needRgeo() { return !(S.rgeo && S.rgeo.caseId === S.c.case_id); }
+/* Competitors on a real map: rings to true scale around the plot; a pin only where the project's coordinates are known */
 function compMap(comps) {
   var g = siteGeo(); if (!g) return '';
   var dist = function (c) { return parseFloat(String(c.distance_km || c.distance || '').replace(/[^0-9.]/g, '')); };
@@ -939,7 +954,7 @@ function ownerResultHtml(s, k) {
     (s.headline || s.hc ? '<div class="rp-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
     blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + figList([].concat(s.figures || []));
   else if (cur === 'find') body = blockList('ข้อค้นพบ', offList(s, 'findings')) + blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps'));
-  else if (cur === 'comp') body = (compMap(s.competitors) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : '<p class="small muted">ยังไม่มีพิกัดแปลง จึงแสดงแผนที่ไม่ได้</p>')) + compCards(s.competitors);
+  else if (cur === 'comp') { var cs = compsLL([].concat(s.competitors || [])); body = (compMap(cs) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : '<p class="small muted">ยังไม่มีพิกัดแปลง จึงแสดงแผนที่ไม่ได้</p>')) + compCards(cs); }
   else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + landFacts();
   else if (cur === '2h' && !(s.sec && s.sec.H)) {
     var why2h = [].concat(offList(s, 'next_steps'), offList(s, 'findings'), offList(s, 'assumptions'), offList(s, 'red_flags')).filter(function (x) { return /2H|รูปตัด|ภาพตัด/i.test(String(x)); })[0];
@@ -961,6 +976,11 @@ function ownerResultHtml(s, k) {
 }
 function wireOwnerTabs(k) {
   $$('[data-osub]').forEach(function (b) { b.onclick = function () { S.osub[k] = b.getAttribute('data-osub'); tabOwners(); }; });
+  if (S.osub[k] === 'comp' && needRgeo()) {
+    var cid = S.c.case_id, done = function (r) { S.rgeo = { caseId: cid, comps: (r && r.comps) || [] }; if (S.tab === 'owners' && S.sel === k && S.osub[k] === 'comp' && S.c.case_id === cid) tabOwners(); };
+    S.rgeo = { caseId: cid, comps: [], loading: true };
+    API.call('stratcomRooqCompsGeo', cid).then(function (r) { DB.set('rgeo:' + cid, r); done(r); }, function () { DB.get('rgeo:' + cid).then(done, function () { done(null); }); });
+  }
   if ((S.osub[k] === 'map' || S.osub[k] === 'comp') && needGeo()) {
     API.call('stratcomGetCaseGeo', S.c.case_id).then(function (g) { S.geo = Object.assign({ caseId: S.c.case_id }, g || {}); if (S.tab === 'owners' && S.sel === k && /map|comp/.test(S.osub[k])) tabOwners(); }, function () { var w = $('#map-wait'); if (w) w.textContent = 'โหลดพิกัดไม่ได้'; });
   }
@@ -1366,7 +1386,7 @@ var Demo = (function () {
         sections: [
           { p: 'nitiq', headline: 'โฉนดพร้อมโอน ผังสีส้ม ย.5 ทำที่อยู่อาศัยได้', verdict: 'Clear with Conditions', confidence: '85%', figures: [{ k: 'ผังเมือง', v: 'ย.5 FAR 3:1', src: 'HABU' }, { k: 'เขตทางหน้าแปลง', v: '16 ม.', src: 'Bkk.Road' }], red_flags: ['ตรวจแนวเวนคืนถนนตัดใหม่ก่อนวางมัดจำ'], findings: ['ไม่พบภาระจำยอมในข้อมูลที่ให้มา'], reviewed: true, include: true, judge: '' },
           { p: 'calq', headline: 'สร้างพื้นที่อาคารรวมได้ราว 19,200 ตร.ม.', verdict: 'ทำได้', confidence: '80%', figures: [{ k: 'พื้นที่อาคารรวมสูงสุด', v: '19,200 ตร.ม.' }, { k: 'ค่าก่อสร้าง', v: 'ราว 18,500 บ./ตร.ม.' }], red_flags: ['เกิน 80 ห้องต้องทำ EIA'], next_steps: ['ขอผังรังวัด รูปตัด 2H ยังไม่ส่งเพราะไม่ทราบความลึกแปลง (ตัวอย่าง)'], visuals: [{ type: 'table', title: 'ตรวจความสูง', note: '2H ตัวอย่าง', cols: ['รายการ', 'ค่า (ม.)', 'ผล'], rows: [['อาคารที่เสนอ', '28', 'ผ่าน'], ['เพดาน 2H', '44', 'เกณฑ์']] }], reviewed: false, include: true, judge: '' },
-          { p: 'rooq', headline: 'คู่แข่ง 8 โครงการในรัศมี 1.5 กม. (ตัวอย่าง)', confidence: '50%', figures: [{ k: 'ราคาเฉลี่ย', v: '95,000 บ./ตร.ม.' }], competitors: [{ name: 'โครงการตัวอย่าง 1', distance_km: '0.41', lat: 13.664390, lng: 100.690995, price: '86,000', sold_pct: '15%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 2', distance_km: '0.46', lat: 13.657317, lng: 100.687646, price: '115,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 3', distance_km: '0.87', lat: 13.666224, lng: 100.682939, price: '212,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 4', distance_km: '0.99', lat: 13.660425, lng: 100.698217, price: '153,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 5', distance_km: '1.01', lat: 13.652674, lng: 100.692293, price: '169,000', sold_pct: '36%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 6', distance_km: '1.05', lat: 13.657974, lng: 100.679979, price: '156,000', sold_pct: '71%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 7', distance_km: '1.23', price: '152,000', sold_pct: '93%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 8', distance_km: '1.44', price: '138,000', sold_pct: '68%', src: 'ตัวอย่าง' }], reviewed: false, include: true, judge: '' },
+          { p: 'rooq', headline: 'คู่แข่ง 8 โครงการในรัศมี 1.5 กม. (ตัวอย่าง)', confidence: '50%', figures: [{ k: 'ราคาเฉลี่ย', v: '95,000 บ./ตร.ม.' }], competitors: [{ name: 'โครงการตัวอย่าง 1', distance_km: '0.41', price: '86,000', sold_pct: '15%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 2', distance_km: '0.46', price: '115,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 3', distance_km: '0.87', price: '212,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 4', distance_km: '0.99', price: '153,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 5', distance_km: '1.01', price: '169,000', sold_pct: '36%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 6', distance_km: '1.05', price: '156,000', sold_pct: '71%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 7', distance_km: '1.23', price: '152,000', sold_pct: '93%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 8', distance_km: '1.44', price: '138,000', sold_pct: '68%', src: 'ตัวอย่าง' }], reviewed: false, include: true, judge: '' },
           { p: 'valiq', headline: 'ช่วงราคากลาง 105,000 ถึง 118,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอ', confidence: '75%', figures: [{ k: 'ค่ากลาง', v: '112,000 บ./ตร.ว.' }], red_flags: ['ราคาเสนอขายสูงกว่าค่ากลาง 7%'], reviewed: false, include: true, judge: '' }],
         stratcom: { inputs: {}, qf: {}, opinions: [], de: { calq: { params: { far: '3', eff_pct: '70' }, manual_values: {}, overridden_keys: [], judgement: '' } },
           chain: { owners: ['nitiq', 'calq', 'valiq', 'finq'], state: { nitiq: 'confirmed', calq: 'returned', valiq: 'returned', finq: 'waiting' }, deps: { finq: ['calq', 'valiq'] }, reasons: { finq: 'รอผล Calq และ Valiq ก่อนคิดผลตอบแทน' }, need_data: [] } } },
@@ -1459,6 +1479,7 @@ var Demo = (function () {
     stratcomOwnerRequestRevision: function (p) { var x = deskBySub(p.submission_id); x.o.latest.status = 'revision_requested'; x.o.chip_status = 'revision_requested'; cmd(x.d, x.o.owner, 'revision', p.instruction); return x.d; },
     stratcomOwnerSendInstruction: function (p) { var d = deskOf(p.case_id); cmd(d, p.owner, 'instruction', p.message); return d; },
     stratcomOwnerAck: function (p) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].commands.forEach(function (m) { if (m.command_id === p.command_id) { m.ack_status = 'acked'; m.ack_at = nowText(); m.ack_note = p.note || ''; out = desks[k]; } }); }); if (!out) throw { code: 'error', message: 'Command not found' }; return out; },
+    stratcomRooqCompsGeo: function (id) { find(id); return id === 'MB-SAMPLE-01' ? { caseId: id, comps: [{ name: 'โครงการตัวอย่าง 1', lat: 13.664390, lng: 100.690995, distance_km: 0.41 }, { name: 'โครงการตัวอย่าง 2', lat: 13.657317, lng: 100.687646, distance_km: 0.46 }, { name: 'โครงการตัวอย่าง 3', lat: 13.666224, lng: 100.682939, distance_km: 0.87 }, { name: 'โครงการตัวอย่าง 4', lat: 13.660425, lng: 100.698217, distance_km: 0.99 }, { name: 'โครงการตัวอย่าง 5', lat: 13.652674, lng: 100.692293, distance_km: 1.01 }, { name: 'โครงการตัวอย่าง 6', lat: 13.657974, lng: 100.679979, distance_km: 1.05 }, { name: 'โครงการตัวอย่าง 7', lat: 13.668302, lng: 100.680389, distance_km: 1.23 }] } : { caseId: id, comps: [] }; },
     stratcomGetCaseGeo: function (id) { find(id); return id === 'MB-SAMPLE-01' ? { caseId: id, lat: 13.6612, lng: 100.6891, source: 'ตัวอย่าง' } : id === 'MB-SAMPLE-03' ? { caseId: id, lat: 13.73, lng: 100.56, source: 'ตัวอย่าง' } : { caseId: id }; },
     stratcomMarqSearchByEmail: function (em) { var hit = cases.filter(function (c) { return c.email === em; })[0]; return { total: hit ? 1 : 0, people: hit ? [{ person_id: 'P-SAMPLE-' + hit.case_id.slice(-2), name: hit.name, email: em, stage: 'ลูกค้าตัวอย่าง' }] : [], activities: marq.filter(function (a) { return a.email === em; }) }; },
     stratcomMarqSaveActivity: function (p) { marq.unshift(clone(p)); return { ok: true }; },
