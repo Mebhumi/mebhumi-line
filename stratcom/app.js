@@ -893,7 +893,9 @@ function landFacts() {
   add('ผังเมือง', c.zone_text);
   add('ระยะถึงสถานี', c.station_m ? num(c.station_m) + ' ม.' : '');
   add('สิ่งปลูกสร้างเดิม', c.existing_building);
-  add('ราคาเสนอ', c.price_value ? num(c.price_value) + ' บาท' + (c.price_basis || c.price_type ? ' (' + (c.price_basis || c.price_type) + ')' : '') : '');
+  var pb = String(c.price_basis || c.price_type || '').trim(), PB = { per_sqw: 'บาท/ตร.ว.', sqw: 'บาท/ตร.ว.', per_sqm: 'บาท/ตร.ม.', sqm: 'บาท/ตร.ม.', per_rai: 'บาท/ไร่', rai: 'บาท/ไร่', total: 'บาท (ราคารวม)', lump_sum: 'บาท (ราคารวม)' };
+  pb = PB[pb.toLowerCase()] || pb;
+  add('ราคาเสนอ', c.price_value ? num(c.price_value) + ' ' + (/^บาท/.test(pb) ? pb : 'บาท' + (pb ? ' (' + pb + ')' : '')) : '');
   var g = siteGeo(); if (g) add('พิกัด', g.lat.toFixed(6) + ', ' + g.lng.toFixed(6));
   if (!rows.length) return '<p class="small muted">เคสนี้ยังไม่มีข้อมูลแปลง</p>';
   return '<div class="rp-blk"><div class="rp-t">ข้อมูลแปลงจากเคส</div><dl class="facts">' + rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></div>';
