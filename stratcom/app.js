@@ -266,7 +266,7 @@ function showQueue() {
         var q = parseQ(c.question);
         return '<button class="card qrow" data-open="' + esc(c.id) + '"><div class="row between small muted"><span>' + esc(c.id) + '</span><span>' + esc(c.created) + '</span></div>' +
           '<div class="qrow-q">' + esc(q.text || '(ไม่มีคำถาม)') + '</div>' +
-          '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(tierLabel(c)) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span>' + (q.tpl ? '<span class="tpl">' + esc(q.tpl) + '</span>' : '') + '</div></button>';
+          '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(tierLabel(c)) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span>' + (q.tpl && q.tpl !== tierLabel(c) ? '<span class="tpl">' + esc(q.tpl) + '</span>' : '') + '</div></button>';
       }).join('');
     };
     var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
