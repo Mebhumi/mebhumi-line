@@ -113,7 +113,7 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 /* square action buttons on Hand off */
 .sq-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 14px}
 .sq-grid .sq.main{grid-column:1 / -1;min-height:52px;font-size:16px}
-.sq{min-height:46px;padding:6px 8px;border:0;border-radius:0;background:#0A1F3C;color:#fff;font:600 14px/1.25 'IBM Plex Sans Thai',system-ui,sans-serif;cursor:pointer}
+.sq{min-height:46px;padding:6px 8px;border:0;border-radius:0;background:light-dark(#0A1F3C,#1C3260);color:#fff;font:600 14px/1.25 'IBM Plex Sans Thai',system-ui,sans-serif;cursor:pointer}
 .sq.main{background:#C9A24B;color:#111}
 .sq:disabled{opacity:.4;cursor:default}
 .sq-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:10px}
@@ -289,7 +289,7 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .sq-grid.v3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sq-grid.v3 .sq{font-size:13px;min-height:48px}
 .sqf .sq{flex:1;min-height:50px}
-.sq.ghost{background:var(--bg);color:var(--ink);border:1.5px solid #0A1F3C;font-weight:600}
+.sq.ghost{background:var(--bg);color:var(--ink);border:1.5px solid light-dark(#0A1F3C,#5B6B88);font-weight:600}
 .map-go{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .tmap-pin{width:22px;height:22px;margin:-11px 0 0 -11px;background:#C9A24B;border:4px solid #fff;box-shadow:0 0 0 2px #0A1F3C,0 2px 6px rgba(0,0,0,.4)}
 .tmap .cmap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible}
@@ -329,7 +329,8 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 /* A returned result reads in navy everywhere (Owner tabs, Hand off list, status row) */
 /* "Returned" status: white on the dark page, navy on light ground and on the Owner tiles (which stay light) */
 .got,.ho-st.got{color:light-dark(#0A1F3C,#FFFFFF);font-weight:700}
-.tabs.owners button small.got,.tabs.owners button.on small.got{color:#0A1F3C;font-weight:700}
+.tabs.owners button small.got{color:#0A1F3C;font-weight:700}
+.tabs.owners button.on small.got{color:#fff;font-weight:700}
 /* Live / Offline: both pulse, green and red */
 .net.on{color:#7BE3A6;font-weight:600}
 .net.off{color:#FF8F7E;font-weight:600}

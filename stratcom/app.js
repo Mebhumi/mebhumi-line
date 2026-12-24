@@ -459,7 +459,7 @@ function pickCase() {
 
 /* Report area: the overall judgement first, then the report itself */
 function tabReportArea() {
-  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Summary</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Report</button></div><div id="rep-in"></div>';
+  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Summary</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
   $$('[data-rep]').forEach(function (b) { b.onclick = function () { S.rep = b.getAttribute('data-rep'); tabReportArea(); }; });
   renderInto($('#rep-in'), S.rep === 'pdf' ? tabReport : tabJudge);
 }
@@ -660,7 +660,7 @@ function tabOwners() {
       '<button class="sq wide-sq" style="margin-top:10px" id="save-one">Save</button><p class="small muted" id="autosave">พิมพ์แล้วเก็บในเครื่องให้อัตโนมัติ</p>';
   }
   var extra = k === 'calq' ? '<details class="info-box" id="ox"><summary>Calq inputs (HABU + feasibility)</summary><div id="ox-in"></div></details>'
-            : k === 'valiq' ? '<details class="info-box" id="ox"><summary>Valiq A2: แปลงเปรียบเทียบ</summary><div id="ox-in"></div></details>' : '';
+            : k === 'valiq' ? '<details class="info-box" id="ox"><summary>Valiq A2: comparables</summary><div id="ox-in"></div></details>' : '';
   tabBox().innerHTML = tabs + ownerChainHtml(k) + '<div class="card">' + body + '</div>' + extra +
     '<details class="info-box" id="otools"><summary>' + esc(ownerName(k)) + ' tools<span class="ib-meta">Owner Desk · DE</span></summary><div><div id="desk"><p class="muted small">กำลังโหลด Owner Desk…</p></div>' + deHtml(k) + '</div></details>';
   if ($('#ho-one')) $('#ho-one').onclick = function () { handoffPlan($('#handoff') || this, k); };
