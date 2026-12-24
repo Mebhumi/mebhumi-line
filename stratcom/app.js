@@ -220,6 +220,7 @@ function renderInto(el, fn) { var keep = TAB_TARGET; TAB_TARGET = el; try { fn()
 function view(title, sub, html, back) {
   $('#title').textContent = title; $('#sub').textContent = sub || '';
   $('#back').hidden = !back; $('#back').onclick = back || null;
+  var tt = $('.titles'); tt.onclick = null; tt.classList.remove('tap'); tt.removeAttribute('role'); tt.removeAttribute('tabindex');
   $('#view').innerHTML = html; $('#view').scrollTop = 0;
   var r = (location.hash.slice(1).split('/')[0]) || 'queue';
   $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === (r === 'case' ? 'queue' : r)); });
@@ -262,9 +263,10 @@ function showQueue() {
     var sec = function (name, items) {
       if (!items.length) return '';
       return '<h2>' + name + ' <span class="muted small">' + items.length + ' เคส</span></h2>' + items.map(function (c) {
-        return '<button class="card" data-open="' + esc(c.id) + '"><div class="row between small muted"><span>' + esc(c.id) + '</span><span>' + esc(c.created) + '</span></div>' +
-          '<div style="font-weight:600;margin:4px 0">' + esc(String(c.question || '(ไม่มีคำถาม)').slice(0, 200)) + '</div>' +
-          '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(c.tier) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span></div></button>';
+        var q = parseQ(c.question);
+        return '<button class="card qrow" data-open="' + esc(c.id) + '"><div class="row between small muted"><span>' + esc(c.id) + '</span><span>' + esc(c.created) + '</span></div>' +
+          '<div class="qrow-q">' + esc(q.text || '(ไม่มีคำถาม)') + '</div>' +
+          '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(tierLabel(c)) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span>' + (q.tpl ? '<span class="tpl">' + esc(q.tpl) + '</span>' : '') + '</div></button>';
       }).join('');
     };
     var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
@@ -274,7 +276,7 @@ function showQueue() {
       '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
       '<div id="ql">' + sec('รอผ่าน Triage', g.triage) + sec('กำลังทำ', g.work) + sec('ปิดแล้ว', g.done) + sec('ตัดออก', g.out) + (S.cases.length ? '' : '<p class="muted">ยังไม่มีเคส</p>') + '</div>' + dr;
     Splash.done();
-    $('#q').oninput = function () { var t = this.value.toLowerCase(); $$('#ql .card').forEach(function (b) { b.hidden = t && b.textContent.toLowerCase().indexOf(t) < 0; }); };
+    $('#q').oninput = function () { var t = this.value.toLowerCase(); $$('#ql .card').forEach(function (b) { var c = S.cases.filter(function (x) { return x.id === b.getAttribute('data-open'); })[0] || {}; b.hidden = t && (b.textContent + ' ' + (c.question || '')).toLowerCase().indexOf(t) < 0; }); };
     $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; });
   };
   API.call('stratcomBootstrap', null).then(function (b) { DB.set('boot', b); draw(b); }, function (e) {
@@ -329,8 +331,21 @@ function sectionOf(k) {
 }
 function stateText(v) { if (v && typeof v === 'object') v = v.status || v.state || v.code || ''; return String(v || ''); }
 function chainState(k) { var st = chainOf().state || {}; return stateText(st[k]); }
-var CHAIN_TH = { running: 'กำลังทำ', working: 'กำลังทำ', requested: 'ส่งแล้ว รอผล', waiting: 'รอคิว', queued: 'รอคิว', blocked: 'รอข้อมูล', need_data: 'รอข้อมูล', returned: 'ส่งผลกลับแล้ว', done: 'เสร็จ', confirmed: 'ยืนยันแล้ว', stopped: 'หยุดอยู่', error: 'มีปัญหา', failed: 'มีปัญหา', skipped: 'ข้าม' };
-function chainLabel(s) { return CHAIN_TH[s] || s || 'ยังไม่เริ่ม'; }
+var CHAIN_TH = { passed: 'มีผลแล้ว', complete: 'มีผลแล้ว', completed: 'มีผลแล้ว', pending: 'รอคิว', accepted: 'รับผลแล้ว', submitted: 'ส่งงานแล้ว รอตรวจ', revise: 'ขอให้แก้', revise_requested: 'ขอให้แก้', ack: 'รับทราบแล้ว', running: 'กำลังทำ', working: 'กำลังทำ', requested: 'ส่งแล้ว รอผล', waiting: 'รอคิว', queued: 'รอคิว', blocked: 'รอข้อมูล', need_data: 'รอข้อมูล', returned: 'มีผลแล้ว', done: 'เสร็จ', confirmed: 'ยืนยันแล้ว', stopped: 'หยุดอยู่', error: 'มีปัญหา', failed: 'มีปัญหา', skipped: 'ข้าม' };
+function chainLabel(s) { return CHAIN_TH[s] || CHAIN_TH[String(s || '').toLowerCase()] || s || 'ยังไม่เริ่ม'; }
+function stTone(st) { st = String(st || '').toLowerCase(); return /done|confirmed|returned|passed|complete|accepted/.test(st) ? 'ok' : /error|fail/.test(st) ? 'bad' : /running|requested|work|waiting|queued|blocked|need_data|pending|submitted|revise/.test(st) ? 'run' : 'off'; }
+/* One status word per Owner, the same everywhere: a returned result counts even when the chain has not caught up */
+function ownerMark(k) {
+  var st = chainState(k), has = S.a && hasResult(sectionOf(k));
+  if (/confirmed/.test(st)) return '✓ ยืนยันแล้ว';
+  if (has) return '✓ มีผลแล้ว';
+  if (/error|fail/.test(st)) return '! มีปัญหา';
+  return st ? chainLabel(st) : '';
+}
+/* The Hub writes '[Template: X] | Brief: ...' in front of a question. Show the template as a tag and the brief as the question. */
+function parseQ(q) { q = String(q || ''); var m = q.match(/^\s*\[Template:\s*([^\]]+)\]\s*\|?\s*(Brief:\s*)?/i); return m ? { tpl: m[1].trim(), text: q.slice(m[0].length).trim() } : { tpl: '', text: q.trim() }; }
+var TIER_TH = { scan: 'Free scan', free: 'Free scan', quick: 'Quick Check', deep: 'Advisory', advisory: 'Advisory', paid: 'Advisory' };
+function tierLabel(c) { return (c && (c.tier_raw || TIER_TH[String(c.tier || '').toLowerCase()] || c.tier)) || ''; }
 function saveDraftLocal() {
   S.dirty = true;
   clearTimeout(saveDraftLocal.t);
@@ -350,39 +365,46 @@ function drawCase() {
   if (moved[S.tab]) S.tab = moved[S.tab];
   if (S.tab === 'quick' && !caseIsQuick(c)) S.tab = 'owners';
   if (S.tab !== 'quick' && !TABS.some(function (t) { return t[0] === S.tab; })) S.tab = 'owners';
-  var stale = (c.staleList || []).filter(Boolean), on = screened();
+  var stale = (c.staleList || []).filter(Boolean), on = screened(), pq = parseQ(c.question), stopped = !!chainOf().stopped;
   var html = (c._stale ? '<div class="banner warn">ไม่มีเน็ต แสดงข้อมูลล่าสุดที่เก็บไว้ งานที่ทำจะรอส่ง</div>' : '') +
     (S.a._oldDraft ? '<div class="banner warn">มีร่างเก่าในเครื่องที่เขียนก่อนเคสนี้ถูกแก้จากที่อื่น <button class="btn" id="useold">ใช้ร่างเก่า</button> <button class="btn" id="dropold">ทิ้งร่างเก่า</button></div>' : '') +
-    '<button class="case-pick" id="pick" aria-label="เลือกเคสอื่น"><span class="cp-id">' + esc(c.case_id) + '</span><span class="cp-go">เปลี่ยนเคส / ค้นหา ▾</span></button>' +
-    '<div class="q-box" id="qbox" role="button" tabindex="0" aria-expanded="false"><div class="q-t">คำถามจากลูกค้า</div><div class="q-body">' + md(c.question || '(ไม่มีคำถาม)') + (c.location_text ? '<p class="small muted">ทำเล: ' + esc(c.location_text) + '</p>' : '') + '</div><div class="q-more">แตะเพื่ออ่านเต็ม</div></div>' +
-    '<details class="info-box" id="infobox"><summary>ข้อมูลเคส · ' + esc(c.tier || '-') + ' · ' + esc(STATUS[c.status] || c.status || '-') + (c.name ? ' · ' + esc(c.name) : '') + '</summary><div id="info-in"></div><div id="files-in"></div></details>' +
+    '<div class="q-box" id="qbox" role="button" tabindex="0" aria-expanded="false"><div class="q-t">คำถามจากลูกค้า' + (pq.tpl ? '<span class="tpl">' + esc(pq.tpl) + '</span>' : '') + '</div><div class="q-body">' + md(pq.text || '(ไม่มีคำถาม)') + (c.location_text ? '<p class="small muted">ทำเล: ' + esc(c.location_text) + '</p>' : '') + '</div><div class="q-more">แตะเพื่ออ่านเต็ม</div></div>' +
+    '<details class="info-box" id="infobox"><summary>ข้อมูลเคสและไฟล์<span class="ib-meta">' + esc(tierLabel(c) || '-') + ' · ' + esc(STATUS[c.status] || c.status || '-') + '</span></summary><div id="info-in"></div><div id="files-in"></div></details>' +
     (!on ? '<div class="banner warn"><b>ยังไม่ผ่าน Triage</b> ต้องผ่านก่อนจึงจะ Hand off ได้<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq main" id="tri-ok">ผ่าน Triage</button><button class="sq" id="tri-out">ตัดเคสออก</button></div></div>' : '') +
     (stale.length ? '<div class="banner warn"><b>ผลบางส่วนอาจไม่ตรงกับข้อมูลล่าสุด</b><br>' + stale.map(function (x) { return esc(typeof x === 'string' ? x : (x.step || x.owner || '') + ' ' + (x.reason || '')); }).join('<br>') + '</div>' : '') +
-    '<div class="sq-grid act"><button class="sq main" id="handoff"' + (on ? '' : ' disabled') + '>Hand off</button>' +
+    (stopped ? '<div class="banner warn">รอบ Hand off นี้หยุดไว้อยู่ Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก <button class="sq" id="ch-resume1" style="margin-top:8px;width:100%">ทำต่อ</button></div>' : '') +
+    '<div class="act-row' + (caseIsQuick(c) ? ' q' : '') + '"><button class="sq main" id="handoff"' + (on ? '' : ' disabled') + '>Hand off</button>' +
       (caseIsQuick(c) ? '<button class="sq ' + (S.tab === 'quick' ? 'on' : '') + '" id="go-quick">ตอบเร็ว</button>' : '') +
-      '<button class="sq" id="ho-import">ดึงผลกลับ</button><button class="sq" id="chain-more">หยุด / ทำต่อ</button></div>' +
+      '<button class="sq more" id="chain-more" aria-label="คำสั่งอื่น">เพิ่มเติม</button></div>' +
     '<div class="tabs sections" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
-  view(c.case_id, (c.name || '') + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
+  view(c.case_id + ' ▾', (c.name || '') + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
+  var tt = $('.titles'); tt.classList.add('tap'); tt.setAttribute('role', 'button'); tt.setAttribute('tabindex', '0'); tt.setAttribute('aria-label', 'เปลี่ยนเคสหรือค้นหาเคส'); tt.onclick = pickCase;
+  tt.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickCase(); } };
   Splash.done();
   var go = function (t) { S.tab = t; history.replaceState(null, '', '#case/' + encodeURIComponent(c.case_id) + '/' + S.tab); drawCase(); };
   $$('[data-tab]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tab')); }; });
-  $('#pick').onclick = pickCase;
   var qb = $('#qbox'), qOpen = function () { var o = !qb.classList.contains('open'); qb.classList.toggle('open', o); qb.setAttribute('aria-expanded', o); qb.querySelector('.q-more').textContent = o ? 'แตะเพื่อย่อ' : 'แตะเพื่ออ่านเต็ม'; };
   qb.onclick = function (e) { if (e.target.closest('a')) return; qOpen(); };
   qb.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); qOpen(); } };
-  if (qb.querySelector('.q-body').scrollHeight <= 130) { qb.classList.add('open', 'short'); }
+  if (qb.querySelector('.q-body').scrollHeight <= 84) { qb.classList.add('open', 'short'); }
   $('#infobox').ontoggle = function () { if (this.open && !$('#info-in').innerHTML) { renderInto($('#info-in'), tabInfo); renderInto($('#files-in'), tabFiles); } };
   $('#handoff').onclick = function () { handoffPlan(this); };
   if ($('#go-quick')) $('#go-quick').onclick = function () { go(S.tab === 'quick' ? 'owners' : 'quick'); };
-  $('#ho-import').onclick = function () {
-    var b = this; b.disabled = true; b.textContent = 'กำลังดึงผล…';
-    API.call('adminImportHandoffs', c.case_id).then(function (r) { toast('ดึงผลแล้ว ' + ((r && r.imported) || 0) + ' รายการ'); openCase(c.case_id, S.tab); }, function (e) { b.disabled = false; b.textContent = 'ดึงผลกลับ'; fail(e); });
+  var importRes = function (b) {
+    if (b) { b.disabled = true; b.textContent = 'กำลังดึงผล…'; }
+    API.call('adminImportHandoffs', c.case_id).then(function (r) { toast('ดึงผลแล้ว ' + ((r && r.imported) || 0) + ' รายการ'); openCase(c.case_id, S.tab); }, function (e) { if (b) { b.disabled = false; b.textContent = 'ดึงผลจาก Owner'; } fail(e); });
   };
+  var resume = function () { act('ทำต่อ ' + c.case_id, 'stratcomChainResume', { id: c.case_id }, 'ทำต่อแล้ว'); };
+  if ($('#ch-resume1')) $('#ch-resume1').onclick = resume;
   $('#chain-more').onclick = function () {
-    sheet('<h2>รอบ Hand off ของ ' + esc(c.case_id) + '</h2><p class="small muted">หยุดไว้ Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก กดทำต่อได้ภายหลัง</p>' +
-      '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" id="ch-stop">หยุดรอบนี้</button><button class="sq main" id="ch-resume">ทำต่อ</button></div><button class="btn wide" style="margin-top:10px;border:0" id="sh-close">ปิด</button>');
-    $('#ch-stop').onclick = function () { closeSheet(); act('หยุด chain ' + c.case_id, 'stratcomChainStop', { id: c.case_id }, 'หยุดแล้ว'); };
-    $('#ch-resume').onclick = function () { closeSheet(); act('ทำต่อ ' + c.case_id, 'stratcomChainResume', { id: c.case_id }, 'ทำต่อแล้ว'); };
+    sheet('<h2>คำสั่งเพิ่มเติม</h2><div class="menu">' +
+      '<button class="menu-i" id="m-import"><b>ดึงผลจาก Owner</b><small>ดึงผลที่ Owner ส่งกลับมาแล้วเข้าเคสนี้ทันที ไม่ต้องรอระบบ</small></button>' +
+      (stopped ? '<button class="menu-i" id="m-resume"><b>ทำต่อ</b><small>ปลุก Owner ที่หยุดไว้ให้ทำงานต่อ</small></button>'
+               : '<button class="menu-i" id="m-stop"><b>หยุดรอบ Hand off ชั่วคราว</b><small>Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก ผลที่ได้แล้วยังอยู่ กดทำต่อได้ภายหลัง</small></button>') +
+      '</div><button class="btn wide" style="margin-top:10px;border:0" id="sh-close">ปิด</button>');
+    $('#m-import').onclick = function () { importRes(this); };
+    if ($('#m-stop')) $('#m-stop').onclick = function () { closeSheet(); act('หยุด chain ' + c.case_id, 'stratcomChainStop', { id: c.case_id }, 'หยุดไว้แล้ว'); };
+    if ($('#m-resume')) $('#m-resume').onclick = function () { closeSheet(); resume(); };
   };
   if ($('#tri-ok')) $('#tri-ok').onclick = function () { act('Triage ' + c.case_id, 'stratcomSetExcludedCheck', { id: c.case_id, excludedCheck: 'checked by Top: OK' }, 'ผ่าน Triage แล้ว', this); };
   if ($('#tri-out')) $('#tri-out').onclick = function () { confirmSheet('ตัดเคส ' + c.case_id + ' ออก?', 'เคสจะไม่ถูกส่งให้ Owner', 'ตัดออก', function () { act('ตัดเคส ' + c.case_id, 'stratcomSetExcludedCheck', { id: c.case_id, excludedCheck: 'checked by Top: excluded' }, 'ตัดเคสออกแล้ว'); }); };
@@ -399,7 +421,7 @@ function pickCase() {
       t = (t || '').toLowerCase();
       var rows = S.cases.filter(function (x) { return !t || (x.id + ' ' + (x.question || '') + ' ' + (x.tier || '')).toLowerCase().indexOf(t) >= 0; }).slice(0, 80);
       $('#pk-l').innerHTML = rows.length ? rows.map(function (x) {
-        return '<button class="pk-row' + (S.c && x.id === S.c.case_id ? ' on' : '') + '" data-pk="' + esc(x.id) + '"><b>' + esc(x.id) + '</b><span>' + esc(String(x.question || '').slice(0, 120)) + '</span><small>' + esc(STATUS[x.status] || x.status || '') + ' · ' + esc(x.tier || '') + ' · ' + esc(x.created || '') + '</small></button>';
+        return '<button class="pk-row' + (S.c && x.id === S.c.case_id ? ' on' : '') + '" data-pk="' + esc(x.id) + '"><b>' + esc(x.id) + '</b><span>' + esc(parseQ(x.question).text.slice(0, 120)) + '</span><small>' + esc(STATUS[x.status] || x.status || '') + ' · ' + esc(tierLabel(x)) + ' · ' + esc(x.created || '') + '</small></button>';
       }).join('') : '<p class="muted small">ไม่พบเคส</p>';
       $$('[data-pk]').forEach(function (b) { b.onclick = function () { closeSheet(); location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-pk')); }; });
     };
@@ -430,7 +452,8 @@ function ownerChainHtml(k) {
   var ch = chainOf(), on = screened(), owners = ch.owners || [], st = chainState(k), inChain = owners.indexOf(k) >= 0, last = lastHoOf(k);
   var why = (ch.reasons || {})[k] || (ch.skipped || {})[k], dep = (ch.deps || {})[k];
   var label = inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้';
-  var tone = /done|confirmed|returned/.test(st) ? 'ok' : /error|fail/.test(st) ? 'bad' : /running|requested|work|waiting|queued|blocked|need_data/.test(st) ? 'run' : 'off';
+  var has = hasResult(sectionOf(k)), tone = has && stTone(st) !== 'bad' ? 'ok' : stTone(st);
+  if (has && !/confirmed/.test(st)) label = 'มีผลแล้ว';
   var more = (why ? '<div class="small">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
     (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
     (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุด</div>' + md(last.ask) + '</div>' : '') : '') +
@@ -439,7 +462,7 @@ function ownerChainHtml(k) {
   var needHtml = need.length ? '<div class="card" style="border-color:var(--gold)"><b>' + esc(ownerName(k)) + ' ขอข้อมูลเพิ่ม</b>' + need.map(function (n) {
     return '<label class="f">' + esc(n.label) + '<input data-need="' + esc(n.key) + '" value="' + esc(inputs[n.key] || '') + '"></label><button class="sq" data-needsave="' + esc(n.key) + '">บันทึก</button>';
   }).join('') + '</div>' : '';
-  return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">Hand off<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
+  return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">สถานะงาน ' + esc(ownerName(k)) + '<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
 }
 function wireChainButtons() {
   var c = S.c;
@@ -457,7 +480,7 @@ function wireChainButtons() {
 
 /* Owner keys from a plan, whatever shape it comes in: 'Calq', 'calq' or { owner: 'calq' } */
 function ownerKeys(x) { return [].concat(x || []).map(function (o) { return String(typeof o === 'string' ? o : (o && (o.owner || o.key || o.p || o.name)) || '').toLowerCase(); }).filter(Boolean); }
-function handoffPlan(btn) {
+function handoffPlan(btn, only) {
   var c = S.c; btn.disabled = true; btn.textContent = 'กำลังวางแผน…';
   var open = function (p, err) {
     btn.disabled = false; btn.textContent = 'Hand off';
@@ -466,23 +489,31 @@ function handoffPlan(btn) {
     var reasons = p.reasons || ch.reasons || {}, skipped = p.skipped || ch.skipped || {};
     var all = ownerKeys(p.all); OWNERS.forEach(function (o) { if (all.indexOf(o[0]) < 0) all.push(o[0]); });
     var why = function (k) { var r = reasons[k] || reasons[ownerName(k)] || skipped[k] || ''; return typeof r === 'string' ? r : JSON.stringify(r); };
-    sheet('<h2>Hand off ' + esc(c.case_id) + '</h2>' + (err ? '<div class="banner warn">วางแผนอัตโนมัติไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
-      '<div class="step-t">1 เลือก Owner ที่จะทำงานนี้</div><p class="small muted">ติ๊ก ☑ ที่ Owner ที่ต้องการ ระบบติ๊กตามโจทย์ไว้ให้แล้ว แตะเพื่อเลือกหรือเอาออก</p>' +
-      '<div class="row" style="margin:4px 0 6px"><button class="btn" id="hp-all">เลือกทั้งหมด</button><button class="btn" id="hp-none">เอาออกทั้งหมด</button></div>' +
-      '<div class="pick-list">' + all.map(function (k) { var d = OWNERS.filter(function (o) { return o[0] === k; })[0], w = why(k), on = pick.indexOf(k) >= 0;
-        return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (on ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
-          (ready.indexOf(k) >= 0 ? '<small class="ok">เริ่มได้ทันที</small>' : on && ready.length ? '<small>เริ่มหลัง Owner ก่อนหน้า</small>' : '') + (wake.indexOf(k) >= 0 ? '<small>จะปลุกใหม่</small>' : '') +
-          (w ? '<small class="why">' + esc(w) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' +
-      '<div class="step-t">2 เพิ่มไฟล์ให้ Owner (ถ้ามี)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง หรือเอกสารอื่น ไฟล์ละไม่เกิน 10 MB</p>' +
-      '<label class="sq file-btn">เลือกไฟล์<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
-      '<div class="step-t">3 ส่ง</div><button class="sq main wide-sq" id="hp-send">ส่ง Hand off</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
-    $('#hp-all').onclick = function () { $$('[data-hp]').forEach(function (x) { x.checked = true; }); };
-    $('#hp-none').onclick = function () { $$('[data-hp]').forEach(function (x) { x.checked = false; }); };
+    var dep = p.deps || ch.deps || {};
+    var isOn = function (k) { return only ? k === only : pick.indexOf(k) >= 0 && !hasResult(sectionOf(k)); };
+    var line = function (k) {
+      if (hasResult(sectionOf(k))) return '<small>มีผลแล้ว ติ๊กเมื่อต้องการให้ทำใหม่</small>';
+      var d = [].concat(dep[k] || []).filter(function (x) { return !hasResult(sectionOf(String(x).toLowerCase())); });
+      if (d.length) return '<small>เริ่มหลัง ' + esc(d.map(ownerName).join(', ')) + ' ส่งผล</small>';
+      if (pick.indexOf(k) >= 0 || ready.indexOf(k) >= 0) return '<small class="ok">เริ่มได้ทันที</small>';
+      return '<small>ระบบไม่ได้แนะนำสำหรับโจทย์นี้</small>';
+    };
+    sheet('<h2>Hand off</h2>' + (err ? '<div class="banner warn">ระบบวางแผนให้ไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
+      '<div class="row between step-h"><div class="step-t">1 เลือก Owner</div><button class="linkbtn" id="hp-all">เลือกทั้งหมด</button></div>' +
+      '<div class="pick-list">' + all.map(function (k) { var d = OWNERS.filter(function (o) { return o[0] === k; })[0], w = why(k);
+        return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (isOn(k) ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
+          line(k) + (w ? '<small class="why">' + esc(w) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' +
+      '<div class="step-t">2 แนบไฟล์ (ถ้ามี)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง ไฟล์ละไม่เกิน 10 MB</p>' +
+      '<label class="sq file-btn">+ แนบไฟล์<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
+      '<div class="sheet-foot"><button class="sq main wide-sq" id="hp-send">ส่ง Hand off</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">ยกเลิก</button></div>');
+    var count = function () { var n = $$('[data-hp]:checked').length, b = $('#hp-send'); b.textContent = n ? 'ส่งให้ ' + n + ' Owner' : 'เลือก Owner ก่อน'; b.disabled = !n; $('#hp-all').textContent = n === $$('[data-hp]').length ? 'เอาออกทั้งหมด' : 'เลือกทั้งหมด'; };
+    $$('[data-hp]').forEach(function (x) { x.onchange = count; }); count();
+    $('#hp-all').onclick = function () { var all1 = $$('[data-hp]:checked').length === $$('[data-hp]').length; $$('[data-hp]').forEach(function (x) { x.checked = !all1; }); count(); };
     var files = [];
     $('#hp-files').onchange = function () {
       Array.prototype.forEach.call(this.files, function (f) { if (f.size > 10 * 1024 * 1024) toast(f.name + ' ใหญ่เกิน 10 MB'); else files.push(f); });
       this.value = '';
-      $('#hp-list').innerHTML = files.map(function (f, i) { return '<div class="row between"><span>' + esc(f.name) + '</span><button class="btn" data-rmf="' + i + '">เอาออก</button></div>'; }).join('');
+      $('#hp-list').innerHTML = files.map(function (f, i) { return '<div class="file-i"><span>' + esc(f.name) + '</span><button class="linkbtn" data-rmf="' + i + '">เอาออก</button></div>'; }).join('');
       $$('[data-rmf]').forEach(function (b) { b.onclick = function () { files.splice(Number(b.getAttribute('data-rmf')), 1); $('#hp-files').onchange.call({ files: [], value: '' }); }; });
     };
     $('#hp-send').onclick = function () {
@@ -499,7 +530,7 @@ function handoffPlan(btn) {
       upload.then(function () {
         closeSheet();
         return act('Hand off ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: ks }, files.length ? 'อัปโหลด ' + files.length + ' ไฟล์และส่ง Hand off แล้ว' : 'ส่ง Hand off แล้ว');
-      }, function (e) { b.disabled = false; b.textContent = 'ส่ง Hand off'; toast('อัปโหลดไฟล์ไม่สำเร็จ ยังไม่ได้ส่ง Hand off'); throw e; }).then(function () {
+      }, function (e) { b.disabled = false; count(); toast('อัปโหลดไฟล์ไม่สำเร็จ ยังไม่ได้ส่ง Hand off'); throw e; }).then(function () {
         API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
       }).catch(function () {});
     };
@@ -510,19 +541,23 @@ function handoffPlan(btn) {
 /* ---------- Owner: result, Owner Desk (accept, revise, instruct, ack) and the owner's DE ---------- */
 function tabOwners() {
   var k = S.sel, s = sectionOf(k);
-  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var st = chainState(o[0]), mk = /done|confirmed|returned/.test(st) ? '✓ ส่งผลแล้ว' : /running|requested|work/.test(st) ? 'กำลังทำ' : /error|fail/.test(st) ? '! มีปัญหา' : ''; return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (mk ? '<small>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
+  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var mk = ownerMark(o[0]); return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (mk ? '<small>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
   var body;
   if (!hasResult(s)) {
-    body = '<p class="muted">ยังไม่มีผลจาก ' + ownerName(k) + '</p>';
+    var st0 = chainState(k);
+    body = '<div class="empty"><b>' + esc(ownerName(k)) + ' ยังไม่มีผล</b><p class="small muted">' + (st0 ? 'สถานะตอนนี้: ' + esc(chainLabel(st0)) + ' ผลจะขึ้นที่นี่เมื่อ ' + esc(ownerName(k)) + ' ส่งกลับ' : 'ยังไม่ได้ส่งงานให้ ' + esc(ownerName(k)) + ' ในเคสนี้') + '</p>' +
+      (st0 ? '' : '<button class="sq main wide-sq" id="ho-one"' + (screened() ? '' : ' disabled') + '>Hand off ให้ ' + esc(ownerName(k)) + '</button>') + '</div>';
   } else {
     body = ownerResultHtml(s, k) +
-      '<h2>ความเห็นของคุณต่อผลนี้</h2><textarea id="judge-one" rows="3" placeholder="judgement ต่อ ' + ownerName(k) + '">' + esc(s.judge || '') + '</textarea>' +
+      '<h2><label for="judge-one">Judgement ของคุณต่อผล ' + esc(ownerName(k)) + '</label></h2><textarea id="judge-one" rows="4" placeholder="เห็นด้วยไหม ต้องปรับตรงไหน ใช้ในบทสรุปอย่างไร">' + esc(s.judge || '') + '</textarea>' +
       '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
-      '<button class="btn primary" style="margin-top:8px" id="save-one">บันทึก</button><p class="small muted" id="autosave"></p>';
+      '<button class="sq wide-sq" style="margin-top:10px" id="save-one">บันทึกเข้าระบบ</button><p class="small muted" id="autosave">พิมพ์แล้วเก็บในเครื่องให้อัตโนมัติ</p>';
   }
   var extra = k === 'calq' ? '<details class="info-box" id="ox"><summary>ข้อมูลส่ง Calq (HABU + feasibility)</summary><div id="ox-in"></div></details>'
             : k === 'valiq' ? '<details class="info-box" id="ox"><summary>Valiq A2: แปลงเปรียบเทียบ</summary><div id="ox-in"></div></details>' : '';
-  tabBox().innerHTML = tabs + ownerChainHtml(k) + '<div class="card">' + body + '</div>' + extra + '<div id="desk"><p class="muted small">กำลังโหลด Owner Desk…</p></div>' + deHtml(k);
+  tabBox().innerHTML = tabs + ownerChainHtml(k) + '<div class="card">' + body + '</div>' + extra +
+    '<details class="info-box" id="otools"><summary>เครื่องมือ ' + esc(ownerName(k)) + '<span class="ib-meta">Owner Desk · DE</span></summary><div><div id="desk"><p class="muted small">กำลังโหลด Owner Desk…</p></div>' + deHtml(k) + '</div></details>';
+  if ($('#ho-one')) $('#ho-one').onclick = function () { handoffPlan($('#handoff') || this, k); };
   wireChainButtons(); if (hasResult(s)) wireOwnerTabs(k);
   if ($('#ox')) $('#ox').ontoggle = function () { if (this.open && !$('#ox-in').innerHTML) renderInto($('#ox-in'), k === 'calq' ? tabCalq : tabA2); };
   $$('[data-sel]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-sel'); tabOwners(); }; });
@@ -540,9 +575,9 @@ function drawDesk(k) {
   var el = $('#desk'); if (!el) return;
   var d = S.desk || {}, o = (d.owners || []).filter(function (x) { return x.owner === k; })[0] || {}, l = o.latest, cid = S.c.case_id;
   var cmds = (d.commands || []).filter(function (x) { return x.owner === k; });
-  el.innerHTML = '<h2>Owner Desk</h2><div class="card">' +
-    '<div class="row between"><b>' + esc(ownerName(k)) + '</b><span class="badge">' + esc(o.chip_status || 'ยังไม่ส่งงาน') + '</span></div>' +
-    (l ? '<div class="small muted" style="margin-top:6px">ฉบับที่ ' + esc(l.version) + ' · ส่ง ' + esc(l.submitted_at) + (l.confidence ? ' · ความเชื่อมั่น ' + esc(l.confidence) : '') + ' · ' + esc(l.status) + '</div>' +
+  el.innerHTML = '<div class="small muted" style="margin:6px 0">Owner Desk: งานที่ Owner ส่งเข้ามาให้ตรวจ รับผล ขอแก้ หรือส่งคำสั่ง</div><div class="card">' +
+    '<div class="row between"><b>' + esc(ownerName(k)) + '</b><span class="badge">' + esc(o.chip_status ? chainLabel(o.chip_status) : 'ยังไม่ส่งงาน') + '</span></div>' +
+    (l ? '<div class="small muted" style="margin-top:6px">ฉบับที่ ' + esc(l.version) + ' · ส่ง ' + esc(l.submitted_at) + (l.confidence ? ' · ความเชื่อมั่น ' + esc(l.confidence) : '') + ' · ' + esc(chainLabel(l.status)) + '</div>' +
       (l.judgement ? '<div style="margin-top:6px"><b>' + esc(l.judgement) + '</b></div>' : '') + (l.detail_summary ? md(l.detail_summary) : '') +
       (l.top_note ? '<div class="small">หมายเหตุของคุณ: ' + esc(l.top_note) + '</div>' : '') +
       '<details class="full"><summary>งานที่ส่งเข้า Desk ฉบับเต็ม</summary>' + fullHtml(l) + '</details>' + (l.detail_url ? '<p class="small"><a href="' + esc(safeUrl(l.detail_url)) + '" target="_blank" rel="noopener">เปิดรายละเอียด</a></p>' : '') +
@@ -765,8 +800,10 @@ function siteMapHtml() {
   if (!g) return '<p class="small muted" id="map-wait">กำลังหาพิกัดแปลง…</p>';
   var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
   if (!(isFinite(lat) && isFinite(lng) && lat && lng)) return '<p class="small muted">ยังไม่มีพิกัดของแปลงนี้</p>';
-  var d = 0.012, bbox = [lng - d, lat - d * 0.8, lng + d, lat + d * 0.8].map(function (v) { return v.toFixed(5); }).join('%2C');
-  return '<div class="map-box"><iframe title="แผนที่แปลง" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&amp;layer=mapnik&amp;marker=' + lat.toFixed(6) + '%2C' + lng.toFixed(6) + '"></iframe></div>' +
+  var z = 16, n = Math.pow(2, z), xt = (lng + 180) / 360 * n, lr = lat * Math.PI / 180, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  var tx = Math.floor(xt), ty = Math.floor(yt), px = (xt - tx) * 256, py = (yt - ty) * 256, imgs = '';
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) imgs += '<img alt="" loading="lazy" src="https://tile.openstreetmap.org/' + z + '/' + (tx + dx) + '/' + (ty + dy) + '.png" style="left:' + ((dx + 1) * 256) + 'px;top:' + ((dy + 1) * 256) + 'px">';
+  return '<div class="tmap" role="img" aria-label="แผนที่ตำแหน่งแปลง"><div class="tmap-l" style="left:calc(50% - ' + (256 + px).toFixed(0) + 'px);top:calc(50% - ' + (256 + py).toFixed(0) + 'px)">' + imgs + '</div><span class="tmap-pin" aria-hidden="true"></span><span class="tmap-attr">© OpenStreetMap</span></div>' +
     '<a class="sq wide-sq map-go" href="https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6) + '" target="_blank" rel="noopener">เปิดใน Google Maps</a>';
 }
 function valiqRange(r) {
@@ -869,16 +906,19 @@ function pdfLinks(u, name) {
 /* Overall judgement: the verdict and one summary written in full. The summary also fills the executive
    summary the report needs, unless that was written separately in the Hub. */
 function summaryLines(t) { return String(t || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').trim(); }).filter(Boolean); }
+var SNIP_LABEL = { '[F]': 'ข้อเท็จจริง', '[A]': 'สมมติฐาน', '[J]': 'ความเห็น' };
 function tabJudge() {
   var a = S.a;
-  tabBox().innerHTML = '<h2>ผลการตัดสินใจ</h2><div class="row">' + VERDICTS.map(function (v) { return '<button class="chip' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
+  var heads = (a.sections || []).filter(function (x) { return x && x.include !== false && (x.headline || x.hc); });
+  tabBox().innerHTML = '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="bl">บทสรุป</label></h2><p class="small muted">เขียนรวมได้ทั้งข้อสรุป เหตุผล ความเสี่ยง สมมติฐาน และข้อเท็จจริงพร้อมที่มา ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
+    (heads.length ? '<button class="sq wide-sq" id="pull" style="margin-bottom:6px">ใส่หัวข้อผลจาก Owner ' + heads.length + ' ราย</button>' : '') +
     '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
-    '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(s.trim()) + '</button>'; }).join('') + '</div>' +
+    '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
     '<h2><label for="nt">บันทึกภายใน</label></h2><textarea id="nt" rows="3">' + esc(a.notes) + '</textarea>' +
     '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
-    '<div class="sticky-foot"><button class="btn primary grow" id="save">บันทึกเข้าระบบ</button><button class="btn grow" id="toreport">ดูรายงาน</button></div>';
+    '<div class="sticky-foot sqf"><button class="sq grow" id="save">บันทึกเข้าระบบ</button><button class="sq main grow" id="toreport">ไปออกรายงาน</button></div>';
   var setSummary = function (v) {
     var mirror = JSON.stringify(summaryLines(a.bottomLine)), ex = JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); }));
     if (ex === '[]' || ex === mirror) a.exec = summaryLines(v);   // keep a separate executive summary from the Hub as it is
@@ -886,6 +926,7 @@ function tabJudge() {
   };
   $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); tabJudge(); }; });
   $('#bl').oninput = function () { setSummary(this.value); };
+  if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), add = heads.map(function (x) { return '- ' + ownerName(secKey(x)) + ': ' + String(x.headline || x.hc).replace(/\s+/g, ' ').trim(); }).filter(function (l) { return t.value.indexOf(l) < 0; }); if (!add.length) return toast('ใส่ครบแล้ว'); t.value = (t.value ? t.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n'); setSummary(t.value); toast('ใส่ ' + add.length + ' บรรทัดแล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
   $('#nx').onchange = function () { a.nextStep = this.value; saveDraftLocal(); };
   $('#nt').oninput = function () { a.notes = this.value; saveDraftLocal(); };
