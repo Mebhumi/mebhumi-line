@@ -3,6 +3,8 @@
 'use strict';
 var CFG = window.STRATCOM_CONFIG || {};
 var DEMO = !CFG.apiUrl || /[?&]demo=1\b/.test(location.search);
+  // ?theme=dark or ?theme=light shows the app in that colour scheme whatever the phone is set to (for checking screens)
+  var THEME = (location.search.match(/[?&]theme=(dark|light)\b/) || [])[1]; if (THEME) document.documentElement.style.colorScheme = THEME;
 var OWNERS = [['nitiq', 'Nitiq', 'กฎหมายและเอกสารสิทธิ์'], ['calq', 'Calq', 'ผังเมือง พื้นที่อาคาร ต้นทุน'], ['rooq', 'Rooq', 'ทำเลและตลาด'], ['valiq', 'Valiq', 'ช่วงราคากลาง'], ['finq', 'Finq', 'การเงินและผลตอบแทน']];
 var VERDICTS = ['Go', 'Go with Conditions', 'Hold', 'Reposition', 'No-Go', 'Exit / Monetise'];
 var STATUS = { received: 'รับเรื่องแล้ว', in_analysis: 'กำลังวิเคราะห์', result_ready: 'ผลพร้อมแล้ว', moved_advisory: 'ย้ายไปบริการมีค่าบริการ', declined: 'ไม่รับเรื่อง' };
@@ -1027,9 +1029,9 @@ function ownerTabs(s, k) {
   if ((s.competitors || []).length) t.push(['comp', 'Competitors']);
   if ((s.sec && s.sec.H) || k === 'calq') t.push(['2h', '2H section']);
   if ((s.visuals || []).length) t.push(['tbl', 'Tables']);
-  if (s.extra && ((s.extra.comparables || []).length || s.extra.range)) t.push(['cmp', 'เทียบเคียง']);
+  if (s.extra && ((s.extra.comparables || []).length || s.extra.range)) t.push(['cmp', 'Comparables']);
   var rest = Object.keys(s).filter(function (x) { return !OWNER_KNOWN[x] && s[x] !== '' && s[x] !== null && s[x] !== undefined && !(Array.isArray(s[x]) && !s[x].length); });
-  if (rest.length) t.push(['more', 'อื่น ๆ']);
+  if (rest.length) t.push(['more', 'More']);
   if (offList(s, 'sources').length || (s.files || []).length || s.full_url) t.push(['src', 'Sources']);
   return { tabs: t, rest: rest };
 }

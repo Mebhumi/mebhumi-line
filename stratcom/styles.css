@@ -327,7 +327,9 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .tabs.owners .on-name{display:inline-flex;align-items:center;justify-content:center}
 @media (prefers-reduced-motion:reduce){.odot.on::after{display:none}}
 /* A returned result reads in navy everywhere (Owner tabs, Hand off list, status row) */
-.got,.tabs.owners button small.got,.tabs.owners button.on small.got,.ho-st.got{color:#0A1F3C;font-weight:700}
+/* "Returned" status: white on the dark page, navy on light ground and on the Owner tiles (which stay light) */
+.got,.ho-st.got{color:light-dark(#0A1F3C,#FFFFFF);font-weight:700}
+.tabs.owners button small.got,.tabs.owners button.on small.got{color:#0A1F3C;font-weight:700}
 /* Live / Offline: both pulse, green and red */
 .net.on{color:#7BE3A6;font-weight:600}
 .net.off{color:#FF8F7E;font-weight:600}
