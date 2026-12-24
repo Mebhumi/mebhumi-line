@@ -1013,7 +1013,7 @@ function siteMapHtml() {
   var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
   if (!(isFinite(lat) && isFinite(lng) && lat && lng)) return '<p class="small muted">ยังไม่มีพิกัดของแปลงนี้</p>';
   return tileMap(lat, lng, 13, 0.9, 300, '') +
-    '<a class="sq wide-sq map-go" href="https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6) + '" target="_blank" rel="noopener">เปิดใน Google Maps</a>';
+    '<a class="sq wide-sq map-go" href="https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6) + '" target="_blank" rel="noopener">Open in Google Maps</a>';
 }
 function valiqRange(r) {
   if (!r) return '';
@@ -1423,7 +1423,7 @@ function textSheet(title, label, value, okLabel, fn) {
 var NET_DOWN = false;
 function setNet(ev) {
   if (ev && ev.type === 'online') NET_DOWN = false;
-  var on = navigator.onLine && !NET_DOWN, n = $('#net'), lbl = DEMO ? 'ตัวอย่าง' : on ? 'Live' : 'Offline';
+  var on = navigator.onLine && !NET_DOWN, n = $('#net'), lbl = DEMO ? 'Demo' : on ? 'Live' : 'Offline';
   if (!n) return;
   n.className = 'net ' + (DEMO ? 'demo' : on ? 'on' : 'off');
   n.innerHTML = '<i aria-hidden="true"></i><span>' + lbl + '</span>';
