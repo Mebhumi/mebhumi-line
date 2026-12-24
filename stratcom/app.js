@@ -485,7 +485,7 @@ function ownerChainHtml(k) {
   var needHtml = need.length ? '<div class="card" style="border-color:var(--gold)"><b>' + esc(ownerName(k)) + ' ขอข้อมูลเพิ่ม</b>' + need.map(function (n) {
     return '<label class="f">' + esc(n.label) + '<input data-need="' + esc(n.key) + '" value="' + esc(inputs[n.key] || '') + '"></label><button class="sq" data-needsave="' + esc(n.key) + '">บันทึก</button>';
   }).join('') + '</div>' : '';
-  return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">สถานะงาน ' + esc(ownerName(k)) + '<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
+  return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">สถานะงาน ' + esc(ownerName(k)) + '<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st' + (/มีผลแล้ว|ยืนยันแล้ว/.test(label) ? ' got' : '') + '">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
 }
 function wireChainButtons() {
   var c = S.c;
@@ -516,7 +516,7 @@ function handoffPlan(btn, only) {
     var busy = function (k) { return /running|requested|working/.test(String(stateText((ch.state || chainOf().state || {})[k]) || chainState(k))); };
     var isOn = function (k) { return only ? k === only : pick.indexOf(k) >= 0 && !hasResult(sectionOf(k)) && !busy(k); };
     var line = function (k) {
-      if (hasResult(sectionOf(k))) return '<small>มีผลแล้ว ติ๊กเมื่อต้องการให้ทำใหม่</small>';
+      if (hasResult(sectionOf(k))) return '<small><span class="got">มีผลแล้ว</span> ติ๊กเมื่อต้องการให้ทำใหม่</small>';
       if (busy(k)) return '<small>กำลังทำอยู่ ติ๊กเมื่อต้องการสั่งใหม่</small>';
       var d = [].concat(dep[k] || []).filter(function (x) { return !hasResult(sectionOf(String(x).toLowerCase())); });
       if (d.length) return '<small>เริ่มหลัง ' + esc(d.map(ownerName).join(', ')) + ' ส่งผล</small>';
@@ -566,7 +566,7 @@ function handoffPlan(btn, only) {
 /* ---------- Owner: result, Owner Desk (accept, revise, instruct, ack) and the owner's DE ---------- */
 function tabOwners() {
   var k = S.sel, s = sectionOf(k);
-  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var mk = ownerMark(o[0]); return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '"><span class="on-name">' + odot(o[0]) + o[1] + '</span>' + (mk ? '<small>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
+  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var mk = ownerMark(o[0]); return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '"><span class="on-name">' + odot(o[0]) + o[1] + '</span>' + (mk ? '<small' + (/มีผลแล้ว|ยืนยันแล้ว/.test(mk) ? ' class="got"' : '') + '>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
   var body;
   if (!hasResult(s)) {
     var st0 = chainState(k);
