@@ -253,13 +253,18 @@ function caseGroup(c) {
   return 'work';
 }
 function firstText(o, keys) { for (var i = 0; i < keys.length; i++) if (o && o[keys[i]]) return String(o[keys[i]]); return ''; }
+/* Queue tabs: paid work first, then Quick, then Scan */
+var QTABS = [['paid', 'Paid'], ['quick', 'Quick'], ['scan', 'Scan']];
+function caseKind(c) { var t = (String(c.tier || '') + ' ' + String(c.tier_raw || '')).toLowerCase(); return /scan|free/.test(t) ? 'scan' : /quick/.test(t) ? 'quick' : 'paid'; }
 function showQueue() {
   view('คิวงาน Stratcom', DEMO ? 'โหมดตัวอย่าง ข้อมูลสมมติ' : AUTH.email, '<p class="muted">กำลังโหลด…</p>');
   var draw = function (boot, stale) {
     S.cases = ((boot && boot.caseList) || []).map(caseRow);
     var drafts = (boot && boot.intakeDrafts) || [];
-    var g = { triage: [], work: [], done: [], out: [] };
-    S.cases.forEach(function (c) { g[caseGroup(c)].push(c); });
+    S.qtab = S.qtab || 'paid';
+    var cnt = { paid: 0, quick: 0, scan: 0 }; S.cases.forEach(function (c) { cnt[caseKind(c)]++; });
+    var groups = function (kind) { var g = { triage: [], work: [], done: [], out: [] }; S.cases.forEach(function (c) { if (!kind || caseKind(c) === kind) g[caseGroup(c)].push(c); }); return g; };
+    var g = groups(S.qtab);
     var sec = function (name, items) {
       if (!items.length) return '';
       return '<h2>' + name + ' <span class="muted small">' + items.length + ' เคส</span></h2>' + items.map(function (c) {
@@ -269,15 +274,25 @@ function showQueue() {
           '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(tierLabel(c)) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span>' + (q.tpl && q.tpl !== tierLabel(c) ? '<span class="tpl">' + esc(q.tpl) + '</span>' : '') + '</div></button>';
       }).join('');
     };
+    var list = function (g) { var h = sec('รอผ่าน Triage', g.triage) + sec('กำลังทำ', g.work) + sec('ปิดแล้ว', g.done) + sec('ตัดออก', g.out); return h || '<p class="muted" style="padding:12px 2px">ไม่มีงานในหมวดนี้</p>'; };
     var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
       return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
     }).join('') : '';
     $('#view').innerHTML = (stale ? '<div class="banner warn">ไม่มีเน็ต แสดงรายการล่าสุดที่เก็บไว้</div>' : '') +
-      '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
-      '<div id="ql">' + sec('รอผ่าน Triage', g.triage) + sec('กำลังทำ', g.work) + sec('ปิดแล้ว', g.done) + sec('ตัดออก', g.out) + (S.cases.length ? '' : '<p class="muted">ยังไม่มีเคส</p>') + '</div>' + dr;
+      '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม ทุกประเภท" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
+      '<div class="tabs owners qtabs" role="tablist">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + ' เคส</small></button>'; }).join('') + '</div>' +
+      '<div id="ql">' + list(g) + '</div>' + dr;
     Splash.done();
-    $('#q').oninput = function () { var t = this.value.toLowerCase(); $$('#ql .card').forEach(function (b) { var c = S.cases.filter(function (x) { return x.id === b.getAttribute('data-open'); })[0] || {}; b.hidden = t && (b.textContent + ' ' + (c.question || '')).toLowerCase().indexOf(t) < 0; }); };
-    $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; });
+    var wire = function () { $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; }); };
+    // search looks through every type; clearing it returns to the chosen tab
+    $('#q').oninput = function () {
+      var t = this.value.toLowerCase().trim();
+      $('.qtabs').classList.toggle('dim', !!t);
+      $('#ql').innerHTML = list(groups(t ? '' : S.qtab)); wire();
+      if (t) $$('#ql .card').forEach(function (b) { var c = S.cases.filter(function (x) { return x.id === b.getAttribute('data-open'); })[0] || {}; b.hidden = (b.textContent + ' ' + (c.question || '')).toLowerCase().indexOf(t) < 0; });
+    };
+    $$('[data-qt]').forEach(function (b) { b.onclick = function () { S.qtab = b.getAttribute('data-qt'); $('#q').value = ''; $$('[data-qt]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); }); $('.qtabs').classList.remove('dim'); $('#ql').innerHTML = list(groups(S.qtab)); wire(); }; });
+    wire();
   };
   API.call('stratcomBootstrap', null).then(function (b) { DB.set('boot', b); draw(b); }, function (e) {
     DB.get('boot').then(function (b) { if (b) draw(b, true); else { Splash.done(); $('#view').innerHTML = '<p class="bad">' + esc(e.message || 'โหลดไม่ได้') + '</p>'; } });
@@ -338,6 +353,7 @@ function stTone(st) { st = String(st || '').toLowerCase(); return /done|confirme
 function ownerMark(k) {
   var st = chainState(k), has = S.a && hasResult(sectionOf(k));
   if (/confirmed/.test(st)) return '✓ ยืนยันแล้ว';
+  if (/running|requested|working/.test(st)) return has ? 'กำลังทำใหม่' : 'กำลังทำ';
   if (has) return '✓ มีผลแล้ว';
   if (/error|fail/.test(st)) return '! มีปัญหา';
   return st ? chainLabel(st) : '';
@@ -455,7 +471,8 @@ function ownerChainHtml(k) {
   var why = (ch.reasons || {})[k] || (ch.skipped || {})[k], dep = (ch.deps || {})[k];
   var label = inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้';
   var has = hasResult(sectionOf(k)), tone = has && stTone(st) !== 'bad' ? 'ok' : stTone(st);
-  if (has && !/confirmed/.test(st)) label = 'มีผลแล้ว';
+  if (has && /running|requested|working/.test(st)) { label = 'กำลังทำใหม่'; tone = 'run'; }
+  else if (has && !/confirmed/.test(st)) label = 'มีผลแล้ว';
   var more = (why ? '<div class="small">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
     (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
     (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุด</div>' + md(last.ask) + '</div>' : '') : '') +
@@ -799,15 +816,44 @@ function compCards(comps) {
       (c.src ? '<div class="small muted">ที่มา: ' + esc(c.src) + '</div>' : '') + '</div>';
   }).join('') + '</div>';
 }
+function siteGeo() {
+  var g = S.geo && S.geo.caseId === S.c.case_id ? S.geo : null; if (!g) return null;
+  var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
+  return isFinite(lat) && isFinite(lng) && lat && lng ? { lat: lat, lng: lng } : null;
+}
+/* A plain OpenStreetMap tile map (no WebGL): 5 x 3 tiles around the point, shown at scale, with an optional SVG drawn over the centre */
+function tileMap(lat, lng, z, scale, h, overlay) {
+  var n = Math.pow(2, z), xt = (lng + 180) / 360 * n, lr = lat * Math.PI / 180, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  var tx = Math.floor(xt), ty = Math.floor(yt), px = (xt - tx) * 256, py = (yt - ty) * 256, imgs = '';
+  for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) imgs += '<img alt="" loading="lazy" src="https://tile.openstreetmap.org/' + z + '/' + (tx + dx) + '/' + (ty + dy) + '.png" style="left:' + ((dx + 2) * 256) + 'px;top:' + ((dy + 2) * 256) + 'px">';
+  var ox = (512 + px).toFixed(1), oy = (512 + py).toFixed(1);
+  return '<div class="tmap" style="height:' + h + 'px" role="img" aria-label="แผนที่รอบแปลง"><div class="tmap-l" style="width:1280px;height:1280px;left:calc(50% - ' + ox + 'px);top:calc(50% - ' + oy + 'px);transform:scale(' + scale + ');transform-origin:' + ox + 'px ' + oy + 'px">' + imgs + '</div>' +
+    (overlay || '<span class="tmap-pin" aria-hidden="true"></span>') + '<span class="tmap-attr">© OpenStreetMap</span></div>';
+}
+/* Competitors on a real map: rings drawn to true scale around the plot. Rooq gives distance only, so each competitor sits on its true distance, direction spread for reading. */
+function compMap(comps) {
+  var g = siteGeo(); if (!g) return '';
+  var pts = comps.map(function (c) { return { c: c, d: parseFloat(String(c.distance_km || c.distance || '').replace(/[^0-9.]/g, '')) }; }).filter(function (p) { return isFinite(p.d); });
+  if (!pts.length) return '';
+  var maxD = Math.max.apply(null, pts.map(function (p) { return p.d; })), R = Math.max(0.5, Math.ceil(maxD * 2) / 2), cosl = Math.cos(g.lat * Math.PI / 180);
+  // outer ring 130 px on screen: whole tile zoom above the exact zoom, shrunk to fit
+  var zf = Math.log(130 * 156543.03 * cosl / (R * 1000)) / Math.LN2, z = Math.max(10, Math.min(17, Math.ceil(zf))), sc = Math.min(1, Math.pow(2, zf - z)), mpp = 156543.03 * cosl / Math.pow(2, z) / sc;
+  var rpx = R * 1000 / mpp, W = Math.ceil(rpx * 2 + 40), C = W / 2, rings = [];
+  for (var k = R / 2; k <= R + 1e-9; k += R / 2) rings.push(k);
+  var svg = '<svg class="cmap" width="' + W + '" height="' + W + '" viewBox="0 0 ' + W + ' ' + W + '" aria-hidden="true">' +
+    rings.map(function (k) { var rr = k * 1000 / mpp; return '<circle cx="' + C + '" cy="' + C + '" r="' + rr.toFixed(1) + '" class="cm-r"/><text x="' + C + '" y="' + (C - rr + 13).toFixed(1) + '" class="cm-t" text-anchor="middle">' + (Math.round(k * 100) / 100) + ' กม.</text>'; }).join('') +
+    pts.map(function (p, i) { var a = (i / pts.length) * 2 * Math.PI - Math.PI / 4, rr = p.d * 1000 / mpp, x = C + rr * Math.cos(a), y = C + rr * Math.sin(a);
+      return '<g class="cm-c"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11"/><text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="middle">' + esc(p.c.no || i + 1) + '</text></g>'; }).join('') +
+    '<circle cx="' + C + '" cy="' + C + '" r="8" class="cm-site"/></svg>';
+  return tileMap(g.lat, g.lng, z, sc, W + 10, svg) + '<div class="small muted">วงระยะวาดตามมาตราส่วนจริง หมุดคู่แข่งอยู่ที่ระยะจริงจากแปลง แต่ทิศทางวางเพื่อให้อ่านง่าย เพราะผล Rooq ไม่มีพิกัดคู่แข่ง</div>';
+}
+function needGeo() { return !(S.geo && S.geo.caseId === S.c.case_id); }
 function siteMapHtml() {
   var g = S.geo && S.geo.caseId === S.c.case_id ? S.geo : null;
   if (!g) return '<p class="small muted" id="map-wait">กำลังหาพิกัดแปลง…</p>';
   var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
   if (!(isFinite(lat) && isFinite(lng) && lat && lng)) return '<p class="small muted">ยังไม่มีพิกัดของแปลงนี้</p>';
-  var z = 16, n = Math.pow(2, z), xt = (lng + 180) / 360 * n, lr = lat * Math.PI / 180, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
-  var tx = Math.floor(xt), ty = Math.floor(yt), px = (xt - tx) * 256, py = (yt - ty) * 256, imgs = '';
-  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) imgs += '<img alt="" loading="lazy" src="https://tile.openstreetmap.org/' + z + '/' + (tx + dx) + '/' + (ty + dy) + '.png" style="left:' + ((dx + 1) * 256) + 'px;top:' + ((dy + 1) * 256) + 'px">';
-  return '<div class="tmap" role="img" aria-label="แผนที่ตำแหน่งแปลง"><div class="tmap-l" style="left:calc(50% - ' + (256 + px).toFixed(0) + 'px);top:calc(50% - ' + (256 + py).toFixed(0) + 'px)">' + imgs + '</div><span class="tmap-pin" aria-hidden="true"></span><span class="tmap-attr">© OpenStreetMap</span></div>' +
+  return tileMap(lat, lng, 14, 0.8, 260, '') +
     '<a class="sq wide-sq map-go" href="https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6) + '" target="_blank" rel="noopener">เปิดใน Google Maps</a>';
 }
 function valiqRange(r) {
@@ -822,7 +868,7 @@ function ownerTabs(s, k) {
   if (offList(s, 'findings').length || offList(s, 'red_flags').length || offList(s, 'assumptions').length || offList(s, 'next_steps').length) t.push(['find', 'ข้อค้นพบ']);
   if ((s.competitors || []).length) t.push(['comp', 'คู่แข่ง']);
   if (k === 'rooq') t.push(['map', 'แผนที่']);
-  if (s.sec && s.sec.H) t.push(['2h', 'ภาพตัด 2H']);
+  if ((s.sec && s.sec.H) || k === 'calq') t.push(['2h', 'ภาพตัด 2H']);
   if ((s.visuals || []).length) t.push(['tbl', 'ตาราง']);
   if (s.extra && ((s.extra.comparables || []).length || s.extra.range)) t.push(['cmp', 'เทียบเคียง']);
   var rest = Object.keys(s).filter(function (x) { return !OWNER_KNOWN[x] && s[x] !== '' && s[x] !== null && s[x] !== undefined && !(Array.isArray(s[x]) && !s[x].length); });
@@ -840,8 +886,13 @@ function ownerResultHtml(s, k) {
     (s.headline || s.hc ? '<div class="rp-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
     blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + figList([].concat(s.figures || []));
   else if (cur === 'find') body = blockList('ข้อค้นพบ', offList(s, 'findings')) + blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps'));
-  else if (cur === 'comp') body = compRings(s.competitors) + compCards(s.competitors);
-  else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + ((s.competitors || []).length ? '<div class="rp-blk"><div class="rp-t">ระยะคู่แข่งรอบแปลง</div>' + compRings(s.competitors) + '</div>' : '');
+  else if (cur === 'comp') body = (compMap(s.competitors) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : compRings(s.competitors))) + compCards(s.competitors);
+  else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + ((s.competitors || []).length ? '<div class="rp-blk"><div class="rp-t">คู่แข่งรอบแปลง</div>' + (compMap(s.competitors) || compRings(s.competitors)) + '</div>' : '');
+  else if (cur === '2h' && !(s.sec && s.sec.H)) {
+    var why2h = [].concat(offList(s, 'next_steps'), offList(s, 'findings'), offList(s, 'assumptions'), offList(s, 'red_flags')).filter(function (x) { return /2H|รูปตัด|ภาพตัด/i.test(String(x)); })[0];
+    var v2h = [].concat(s.visuals || []).filter(function (v) { return v && /2H|ความสูง|height/i.test(String(v.title || '') + ' ' + String(v.note || '')); });
+    body = '<div class="empty"><b>ยังไม่มีภาพตัด 2H จาก Calq</b><p class="small muted">Calq ไม่ได้ส่งข้อมูลภาพตัดมาในผลนี้ แอปจึงวาดไม่ได้</p>' + (why2h ? '<div class="rp-blk"><div class="rp-t">Calq แจ้งไว้ว่า</div>' + md(String(why2h)) + '</div>' : '') + '</div>' + visualsHtml(v2h);
+  }
   else if (cur === '2h') body = '<div class="rp-blk"><div class="rp-t">ภาพตัดอาคารเทียบเส้น 2H</div>' + sec2hSvg(s.sec) + '<div class="s2-legend"><span class="lg-b"></span>อาคาร <span class="lg-2h"></span>เส้น 2H' + (s.sec.hCap && s.sec.hCap < 900 ? ' <span class="lg-cap"></span>เพดานความสูง' : '') + '</div></div>' +
     tableHtml(['รายการ', 'ค่า'], [['เขตทางถนน', s.sec.row + ' ม.'], ['ความลึกแปลง', s.sec.D + ' ม.'], ['ถอยร่นด้านหน้า', s.sec.front + ' ม.'], ['ความลึกอาคาร', (Math.round(Number(s.sec.bd) * 10) / 10) + ' ม.'], ['ถอยด้านหลัง', (Math.round(Number(s.sec.rear) * 10) / 10) + ' ม.'], ['ความสูงอาคาร', s.sec.H + ' ม. · ' + s.sec.floors + ' ชั้น'], ['สูงได้ตาม 2H ที่แนวอาคาร', s.sec.h2front + ' ม.'], ['เพดานความสูงอื่น', s.sec.hCap && s.sec.hCap < 900 ? s.sec.hCap + ' ม.' : 'ไม่มี']]);
   else if (cur === 'tbl') body = visualsHtml([].concat(s.visuals || []));
@@ -857,8 +908,8 @@ function ownerResultHtml(s, k) {
 }
 function wireOwnerTabs(k) {
   $$('[data-osub]').forEach(function (b) { b.onclick = function () { S.osub[k] = b.getAttribute('data-osub'); tabOwners(); }; });
-  if (S.osub[k] === 'map' && !(S.geo && S.geo.caseId === S.c.case_id)) {
-    API.call('stratcomGetCaseGeo', S.c.case_id).then(function (g) { S.geo = Object.assign({ caseId: S.c.case_id }, g || {}); if (S.tab === 'owners' && S.sel === k && S.osub[k] === 'map') tabOwners(); }, function () { var w = $('#map-wait'); if (w) w.textContent = 'โหลดพิกัดไม่ได้'; });
+  if ((S.osub[k] === 'map' || S.osub[k] === 'comp') && needGeo()) {
+    API.call('stratcomGetCaseGeo', S.c.case_id).then(function (g) { S.geo = Object.assign({ caseId: S.c.case_id }, g || {}); if (S.tab === 'owners' && S.sel === k && /map|comp/.test(S.osub[k])) tabOwners(); }, function () { var w = $('#map-wait'); if (w) w.textContent = 'โหลดพิกัดไม่ได้'; });
   }
 }
 
@@ -1201,7 +1252,14 @@ function textSheet(title, label, value, okLabel, fn) {
 }
 
 /* ---------- start ---------- */
-function setNet() { var on = navigator.onLine; var n = $('#net'); n.textContent = DEMO ? 'ตัวอย่าง' : on ? 'ออนไลน์' : 'ออฟไลน์'; n.classList.toggle('off', !on && !DEMO); if (on) Outbox.flush(); }
+/* Connection light: a small pulsing green dot when online; a red dot with the word when offline */
+function setNet() {
+  var on = navigator.onLine, n = $('#net'), lbl = DEMO ? 'ตัวอย่าง' : on ? 'ออนไลน์' : 'ออฟไลน์';
+  n.className = 'net ' + (DEMO ? 'demo' : on ? 'on' : 'off');
+  n.innerHTML = '<i aria-hidden="true"></i>' + (on && !DEMO ? '' : '<span>' + lbl + '</span>');
+  n.setAttribute('role', 'status'); n.setAttribute('aria-label', 'สถานะ: ' + lbl); n.title = lbl;
+  if (on) Outbox.flush();
+}
 function start() {
   window.addEventListener('online', setNet); window.addEventListener('offline', setNet);
   window.addEventListener('hashchange', route);
@@ -1250,7 +1308,8 @@ var Demo = (function () {
       answer: { verdict: 'Go with Conditions', bottomLine: 'ซื้อได้ถ้าต่อราคาลงไม่เกิน 112,000 บ./ตร.ว.', exec: [''], judgement: [], risks: [], assumptions: [], checks: [], facts: [], nextStep: 'quick_check', notes: '', approved: false,
         sections: [
           { p: 'nitiq', headline: 'โฉนดพร้อมโอน ผังสีส้ม ย.5 ทำที่อยู่อาศัยได้', verdict: 'Clear with Conditions', confidence: '85%', figures: [{ k: 'ผังเมือง', v: 'ย.5 FAR 3:1', src: 'HABU' }, { k: 'เขตทางหน้าแปลง', v: '16 ม.', src: 'Bkk.Road' }], red_flags: ['ตรวจแนวเวนคืนถนนตัดใหม่ก่อนวางมัดจำ'], findings: ['ไม่พบภาระจำยอมในข้อมูลที่ให้มา'], reviewed: true, include: true, judge: '' },
-          { p: 'calq', headline: 'สร้างพื้นที่อาคารรวมได้ราว 19,200 ตร.ม.', verdict: 'ทำได้', confidence: '80%', figures: [{ k: 'พื้นที่อาคารรวมสูงสุด', v: '19,200 ตร.ม.' }, { k: 'ค่าก่อสร้าง', v: 'ราว 18,500 บ./ตร.ม.' }], red_flags: ['เกิน 80 ห้องต้องทำ EIA'], reviewed: false, include: true, judge: '' },
+          { p: 'calq', headline: 'สร้างพื้นที่อาคารรวมได้ราว 19,200 ตร.ม.', verdict: 'ทำได้', confidence: '80%', figures: [{ k: 'พื้นที่อาคารรวมสูงสุด', v: '19,200 ตร.ม.' }, { k: 'ค่าก่อสร้าง', v: 'ราว 18,500 บ./ตร.ม.' }], red_flags: ['เกิน 80 ห้องต้องทำ EIA'], next_steps: ['ขอผังรังวัด รูปตัด 2H ยังไม่ส่งเพราะไม่ทราบความลึกแปลง (ตัวอย่าง)'], visuals: [{ type: 'table', title: 'ตรวจความสูง', note: '2H ตัวอย่าง', cols: ['รายการ', 'ค่า (ม.)', 'ผล'], rows: [['อาคารที่เสนอ', '28', 'ผ่าน'], ['เพดาน 2H', '44', 'เกณฑ์']] }], reviewed: false, include: true, judge: '' },
+          { p: 'rooq', headline: 'คู่แข่ง 8 โครงการในรัศมี 1.5 กม. (ตัวอย่าง)', confidence: '50%', figures: [{ k: 'ราคาเฉลี่ย', v: '95,000 บ./ตร.ม.' }], competitors: [{ name: 'โครงการตัวอย่าง 1', distance_km: '0.41', price: '86,000', sold_pct: '15%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 2', distance_km: '0.46', price: '115,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 3', distance_km: '0.87', price: '212,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 4', distance_km: '0.99', price: '153,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 5', distance_km: '1.01', price: '169,000', sold_pct: '36%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 6', distance_km: '1.05', price: '156,000', sold_pct: '71%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 7', distance_km: '1.23', price: '152,000', sold_pct: '93%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 8', distance_km: '1.44', price: '138,000', sold_pct: '68%', src: 'ตัวอย่าง' }], reviewed: false, include: true, judge: '' },
           { p: 'valiq', headline: 'ช่วงราคากลาง 105,000 ถึง 118,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอ', confidence: '75%', figures: [{ k: 'ค่ากลาง', v: '112,000 บ./ตร.ว.' }], red_flags: ['ราคาเสนอขายสูงกว่าค่ากลาง 7%'], reviewed: false, include: true, judge: '' }],
         stratcom: { inputs: {}, qf: {}, opinions: [], de: { calq: { params: { far: '3', eff_pct: '70' }, manual_values: {}, overridden_keys: [], judgement: '' } },
           chain: { owners: ['nitiq', 'calq', 'valiq', 'finq'], state: { nitiq: 'confirmed', calq: 'returned', valiq: 'returned', finq: 'waiting' }, deps: { finq: ['calq', 'valiq'] }, reasons: { finq: 'รอผล Calq และ Valiq ก่อนคิดผลตอบแทน' }, need_data: [] } } },
