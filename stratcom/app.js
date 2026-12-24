@@ -376,7 +376,7 @@ function tabChain() {
       '<span class="badge">' + esc(inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้') + '</span></div>' +
       (why ? '<div class="small" style="margin-top:6px">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
       (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
-      (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + (last.ask ? '<br>คำสั่ง: ' + esc(last.ask) : '') + '</div>' : '') +
+      (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุดจาก ' + esc(o[1]) + '</div>' + md(last.ask) + '</div>' : '') : '') +
       (inChain || st ? '<div class="row" style="margin-top:8px"><button class="btn" data-confirm="' + o[0] + '"' + (on ? '' : ' disabled') + '>ยืนยันผล</button><button class="btn" data-wake="' + o[0] + '"' + (on ? '' : ' disabled') + '>ปลุกอีกครั้ง</button></div>' : '') + '</div>';
   }).join('');
   var needHtml = need.length ? '<div class="card" style="border-color:var(--gold)"><b>Owner ขอข้อมูลเพิ่ม</b>' + need.map(function (n) {
@@ -434,12 +434,7 @@ function tabOwners() {
   if (!hasResult(s)) {
     body = '<p class="muted">ยังไม่มีผลจาก ' + ownerName(k) + '</p>';
   } else {
-    body = '<div class="small muted">' + esc(OWNERS.filter(function (o) { return o[0] === k; })[0][2]) + (s.confidence ? ' · ความเชื่อมั่น ' + esc(s.confidence) : '') + '</div>' +
-      '<div style="font-size:18px;font-weight:600;margin:6px 0">' + esc(s.headline) + '</div>' + (s.verdict ? '<span class="badge">' + esc(s.verdict) + '</span>' : '') +
-      ((s.figures || []).length ? '<h2>ตัวเลขสำคัญ</h2>' + s.figures.map(function (f) { return '<div class="kv"><span>' + esc(f.k) + '</span><span>' + esc(f.v) + (f.src ? '<br><span class="muted small" style="font-weight:400">' + esc(f.src) + '</span>' : '') + '</span></div>'; }).join('') : '') +
-      list('ข้อค้นพบ', s.findings) + list('สัญญาณเตือน', s.red_flags, 'bad') + list('สมมติฐาน', s.assumptions) + list('ขั้นตอนถัดไป', s.next_steps) + list('แหล่งที่มา', s.sources) +
-      (s.full_url ? '<p><a href="' + esc(safeUrl(s.full_url)) + '" target="_blank" rel="noopener">เปิดผลฉบับเต็ม</a></p>' : '') +
-      '<details class="full" open><summary>ผลเต็มจาก ' + esc(ownerName(k)) + '</summary>' + fullHtml(s) + '</details>' +
+    body = secHtml(s, k) +
       '<h2>ความเห็นของคุณต่อผลนี้</h2><textarea id="judge-one" rows="3" placeholder="judgement ต่อ ' + ownerName(k) + '">' + esc(s.judge || '') + '</textarea>' +
       '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
       '<button class="btn primary" style="margin-top:8px" id="save-one">บันทึก</button><p class="small muted" id="autosave"></p>';
@@ -463,13 +458,13 @@ function drawDesk(k) {
   el.innerHTML = '<h2>Owner Desk</h2><div class="card">' +
     '<div class="row between"><b>' + esc(ownerName(k)) + '</b><span class="badge">' + esc(o.chip_status || 'ยังไม่ส่งงาน') + '</span></div>' +
     (l ? '<div class="small muted" style="margin-top:6px">ฉบับที่ ' + esc(l.version) + ' · ส่ง ' + esc(l.submitted_at) + (l.confidence ? ' · ความเชื่อมั่น ' + esc(l.confidence) : '') + ' · ' + esc(l.status) + '</div>' +
-      (l.judgement ? '<div style="margin-top:6px"><b>' + esc(l.judgement) + '</b></div>' : '') + (l.detail_summary ? '<div class="small" style="white-space:pre-line">' + esc(l.detail_summary) + '</div>' : '') +
+      (l.judgement ? '<div style="margin-top:6px"><b>' + esc(l.judgement) + '</b></div>' : '') + (l.detail_summary ? md(l.detail_summary) : '') +
       (l.top_note ? '<div class="small">หมายเหตุของคุณ: ' + esc(l.top_note) + '</div>' : '') +
       '<details class="full"><summary>งานที่ส่งเข้า Desk ฉบับเต็ม</summary>' + fullHtml(l) + '</details>' + (l.detail_url ? '<p class="small"><a href="' + esc(safeUrl(l.detail_url)) + '" target="_blank" rel="noopener">เปิดรายละเอียด</a></p>' : '') +
       '<div class="row" style="margin-top:8px"><button class="btn primary" data-accept="' + esc(l.submission_id) + '">รับผลนี้</button><button class="btn" data-revise="' + esc(l.submission_id) + '">ขอให้แก้</button></div>'
       : '<p class="small muted">ยังไม่มีงานที่ส่งเข้า Desk</p>') +
     '<button class="btn wide" style="margin-top:8px" id="ds-instr">ส่งคำสั่งให้ ' + esc(ownerName(k)) + '</button></div>' +
-    (cmds.length ? '<h2>คำสั่งที่ส่งแล้ว</h2>' + cmds.map(function (m) { return '<div class="card"><div class="small muted">' + esc(m.sent_at) + ' · ' + esc(m.type) + ' · ' + esc(m.ack_status || 'รอรับทราบ') + '</div><div>' + esc(m.message) + '</div>' + (m.ack_note ? '<div class="small">' + esc(m.ack_note) + '</div>' : '') + (/ack|done/.test(m.ack_status || '') ? '' : '<button class="btn" style="margin-top:6px" data-ack="' + esc(m.command_id) + '">ทำเครื่องหมายว่ารับทราบ</button>') + '</div>'; }).join('') : '');
+    (cmds.length ? '<h2>คำสั่งที่ส่งแล้ว</h2>' + cmds.map(function (m) { return '<div class="card"><div class="small muted">' + esc(m.sent_at) + ' · ' + esc(m.type) + ' · ' + esc(m.ack_status || 'รอรับทราบ') + '</div>' + md(m.message) + (m.ack_note ? '<div class="small">' + esc(m.ack_note) + '</div>' : '') + (/ack|done/.test(m.ack_status || '') ? '' : '<button class="btn" style="margin-top:6px" data-ack="' + esc(m.command_id) + '">ทำเครื่องหมายว่ารับทราบ</button>') + '</div>'; }).join('') : '');
   $$('[data-accept]').forEach(function (b) { b.onclick = function () { textSheet('รับผล ' + ownerName(k), 'หมายเหตุ (ไม่ใส่ก็ได้)', '', 'รับผลนี้', function (t) { act('รับผล ' + ownerName(k) + ' ' + cid, 'stratcomOwnerAccept', { submission_id: b.getAttribute('data-accept'), note: t }, 'รับผลแล้ว'); }); }; });
   $$('[data-revise]').forEach(function (b) { b.onclick = function () { textSheet('ขอให้ ' + ownerName(k) + ' แก้', 'ต้องแก้อะไร', '', 'ส่งคำขอแก้', function (t) { if (!t) return toast('ใส่สิ่งที่ต้องแก้ก่อน'); act('ขอแก้ ' + ownerName(k) + ' ' + cid, 'stratcomOwnerRequestRevision', { submission_id: b.getAttribute('data-revise'), instruction: t }, 'ส่งคำขอแก้แล้ว'); }); }; });
   $('#ds-instr').onclick = function () { textSheet('ส่งคำสั่งให้ ' + ownerName(k), 'คำสั่ง', '', 'ส่งคำสั่ง', function (t) { if (!t) return toast('ใส่คำสั่งก่อน'); act('คำสั่ง ' + ownerName(k) + ' ' + cid, 'stratcomOwnerSendInstruction', { owner: k, case_id: cid, message: t }, 'ส่งคำสั่งแล้ว'); }); };
@@ -506,6 +501,86 @@ function wireDE(k) {
   $('#de-refresh').onclick = function () { act('ดึง DE ' + ownerName(k) + ' ' + cid, 'stratcomRefreshDE', { id: cid, target: k }, 'ดึงค่าล่าสุดแล้ว', this); };
 }
 function list(title, arr, cls) { arr = (arr || []).filter(Boolean); return arr.length ? '<h2>' + title + '</h2><ul class="' + (cls || '') + '" style="margin:0;padding-left:20px">' + arr.map(function (x) { return '<li>' + esc(typeof x === 'string' ? x : x.t || x.k || JSON.stringify(x)) + '</li>'; }).join('') + '</ul>' : ''; }
+/* ---------- Owner text: Markdown as the Owners write it (headings, bold, lists, tables), drawn safely ---------- */
+function mdInline(t) {
+  return t.replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/__([^_]+)__/g, '<b>$1</b>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,:;!?]|$)/g, '$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|\s)(https:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+}
+function mdCells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
+function md(text) {
+  var src = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n');
+  // an Owner answer flattened onto one line: put its tables and list items back on their own lines
+  if (src.indexOf('\n') < 0 && /\|\s*-{3,}\s*\|/.test(src)) src = src.replace(/\|\s+\|/g, '|\n|').replace(/\s+(\|[^|\n]*\|\s*-{3,})/g, '\n$1').replace(/\s-\s(?=\*\*)/g, '\n- ');
+  var L = esc(src).split('\n'), out = [], i = 0, para = [];
+  function flush() { if (para.length) { out.push('<p>' + mdInline(para.join('<br>')) + '</p>'); para = []; } }
+  while (i < L.length) {
+    var ln = L[i], t = ln.trim(), m;
+    if (!t) { flush(); i++; continue; }
+    if (t.indexOf('|') >= 0 && i + 1 < L.length && /^\|?\s*:?-{3,}/.test(L[i + 1].trim())) {   // table
+      var ncol = mdCells(L[i + 1]).length, lead = '';
+      if (t.charAt(0) !== '|') {                       // text and the header ran together: split them
+        var parts = t.split('|'); if (parts[parts.length - 1].trim() === '') parts.pop();
+        lead = parts.slice(0, parts.length - ncol).join('|').trim(); t = '|' + parts.slice(parts.length - ncol).join('|') + '|';
+      }
+      if (lead) para.push(lead);
+      flush(); var head = mdCells(t), rows = [], tail = ''; i += 2;
+      while (i < L.length && /^\|/.test(L[i].trim())) {
+        var cells = mdCells(L[i]); if (cells.length > ncol) { tail = cells.slice(ncol).join(' | ').trim(); cells = cells.slice(0, ncol); }
+        rows.push(cells); i++; if (tail) break;
+      }
+      if (tail) { L.splice(i, 0, tail); }
+      out.push('<div class="md-table"><table><thead><tr>' + head.map(function (c) { return '<th>' + mdInline(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr>' + head.map(function (_, j) { return '<td>' + mdInline(r[j] || '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>');
+      continue;
+    }
+    if ((m = t.match(/^(#{1,6})\s+(.*)$/))) { flush(); var n = Math.min(4, m[1].length + 1); out.push('<h' + n + ' class="md-h">' + mdInline(m[2]) + '</h' + n + '>'); i++; continue; }
+    if (/^(-{3,}|\*{3,})$/.test(t)) { flush(); out.push('<hr>'); i++; continue; }
+    if (/^(&gt;)\s?/.test(t)) { flush(); var q = []; while (i < L.length && /^&gt;/.test(L[i].trim())) { q.push(L[i].trim().replace(/^&gt;\s?/, '')); i++; } out.push('<blockquote>' + mdInline(q.join('<br>')) + '</blockquote>'); continue; }
+    if (/^([-*•]|\d+[.)])\s+/.test(t)) {
+      flush(); var ol = /^\d/.test(t), items = [];
+      while (i < L.length && /^([-*•]|\d+[.)])\s+/.test(L[i].trim())) { items.push(L[i].trim().replace(/^([-*•]|\d+[.)])\s+/, '')); i++; }
+      out.push('<' + (ol ? 'ol' : 'ul') + ' class="md-list">' + items.map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</' + (ol ? 'ol' : 'ul') + '>');
+      continue;
+    }
+    para.push(t); i++;
+  }
+  flush();
+  return '<div class="md">' + out.join('') + '</div>';
+}
+
+/* One Owner's answer, laid out like the Hub's result card: headline, verdict, figures with their sources,
+   findings, warnings, assumptions, next steps, files and sources, then anything else the Owner sent. */
+var SEC_SHOWN = { p: 1, step: 1, name: 1, headline: 1, verdict: 1, confidence: 1, figures: 1, findings: 1, red_flags: 1, assumptions: 1,
+  next_steps: 1, sources: 1, files: 1, visuals: 1, returnedAt: 1, judge: 1, reviewed: 1, include: 1, hide: 1, full_url: 1 };
+function mdList(title, arr, cls) {
+  arr = [].concat(arr || []).filter(function (x) { return x !== null && x !== undefined && x !== ''; });
+  if (!arr.length) return '';
+  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + '</div><ul class="md-list">' + arr.map(function (x) {
+    return '<li>' + (typeof x === 'string' ? mdInline(esc(x)) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }).join('') + '</ul></div>';
+}
+function secHtml(s, k) {
+  var figs = (s.figures || []).filter(function (f) { return f && !f.off && f.show !== false; });
+  var files = [].concat(s.files || []).filter(Boolean), vis = [].concat(s.visuals || []).filter(Boolean);
+  var rest = Object.keys(s).filter(function (x) { return !SEC_SHOWN[x] && s[x] !== '' && s[x] !== null && s[x] !== undefined && !(Array.isArray(s[x]) && !s[x].length); });
+  return '<div class="rp">' +
+    '<div class="row between"><span class="small muted">' + esc(ownerName(k)) + (s.returnedAt ? ' · ส่งกลับ ' + esc(s.returnedAt) : '') + '</span>' +
+      '<span>' + (s.verdict ? '<span class="badge">' + esc(s.verdict) + '</span> ' : '') + (s.confidence ? '<span class="badge soft">ความเชื่อมั่น ' + esc(s.confidence) + '</span>' : '') + '</span></div>' +
+    (s.headline ? '<div class="rp-hl">' + mdInline(esc(s.headline)) + '</div>' : '') +
+    (figs.length ? '<div class="rp-blk"><div class="rp-t">ตัวเลขสำคัญ</div><div class="md-table"><table class="rp-figs"><tbody>' + figs.map(function (f) {
+      return '<tr><th>' + mdInline(esc(f.k || f.label || '')) + '</th><td><b>' + mdInline(esc(f.v !== undefined ? f.v : f.value)) + '</b>' + (f.v0 !== undefined && f.v0 !== f.v ? '<div class="small muted">เดิม ' + esc(f.v0) + '</div>' : '') +
+        (f.src ? '<div class="small muted">' + mdInline(esc(f.src)) + '</div>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '') +
+    mdList('ข้อค้นพบ', s.findings) + mdList('สัญญาณเตือน', s.red_flags, 'bad') + mdList('สมมติฐาน', s.assumptions) + mdList('ขั้นตอนถัดไป', s.next_steps) +
+    rest.map(function (x) { return '<div class="rp-blk"><div class="rp-t">' + esc(fullLabel(x)) + '</div>' + fullHtml(s[x], 1) + '</div>'; }).join('') +
+    (vis.length ? '<div class="rp-blk"><div class="rp-t">ภาพประกอบ</div>' + vis.map(function (v) { var u = typeof v === 'string' ? v : v.url || v.src; return /^https:\/\//.test(u || '') ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc((v && v.name) || 'เปิดภาพ') + '</a>' : fullHtml(v, 2); }).join('<br>') + '</div>' : '') +
+    (files.length ? '<div class="rp-blk"><div class="rp-t">ไฟล์</div>' + files.map(function (f) { var u = typeof f === 'string' ? f : f.url; return '<div><a href="' + esc(safeUrl(u)) + '" target="_blank" rel="noopener">' + esc((f && f.name) || u) + '</a></div>'; }).join('') + '</div>' : '') +
+    mdList('แหล่งที่มา', s.sources, 'small') +
+    (s.full_url ? '<p><a href="' + esc(safeUrl(s.full_url)) + '" target="_blank" rel="noopener">เปิดผลฉบับเต็ม</a></p>' : '') +
+  '</div>';
+}
+
 /* Full result: every field an Owner sent back, in full, whatever its shape. Nothing is cut or summarised. */
 var FULL_LABEL = { headline: 'สรุป', verdict: 'ข้อสรุป', confidence: 'ความเชื่อมั่น', figures: 'ตัวเลข', findings: 'ข้อค้นพบ', red_flags: 'สัญญาณเตือน',
   assumptions: 'สมมติฐาน', next_steps: 'ขั้นตอนถัดไป', sources: 'แหล่งที่มา', summary: 'สรุป', detail: 'รายละเอียด', details: 'รายละเอียด',
@@ -518,7 +593,7 @@ function fullHtml(v, depth) {
   if (v === null || v === undefined || v === '') return '<span class="muted">-</span>';
   if (typeof v === 'string') {
     if (/^https:\/\//.test(v) && v.indexOf(' ') < 0) return '<a href="' + esc(safeUrl(v)) + '" target="_blank" rel="noopener">' + esc(v) + '</a>';
-    return '<div class="full-text">' + esc(v) + '</div>';
+    return md(v);
   }
   if (typeof v !== 'object') return '<span>' + esc(v) + '</span>';
   if (depth > 6) return '<div class="full-text">' + esc(JSON.stringify(v, null, 1)) + '</div>';

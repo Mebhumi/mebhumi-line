@@ -85,3 +85,24 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .full-list{margin:0;padding-left:22px}.full-list>li{margin:4px 0}
 .full-obj .full-obj{border-left:2px solid var(--line);padding-left:10px}
 .kv span:last-child{overflow-wrap:anywhere;min-width:0}
+/* Owner answers: Markdown and the Hub-style result card */
+.md{font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.md p{margin:0 0 10px}
+.md .md-h{margin:14px 0 6px;font-size:16px;line-height:1.4}
+.md h2.md-h{font-size:17px}
+.md code{background:var(--soft);border-radius:4px;padding:0 4px;font-size:14px}
+.md blockquote{margin:8px 0;padding:4px 12px;border-left:3px solid var(--gold);color:var(--muted)}
+.md hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.md-list{margin:4px 0 10px;padding-left:22px}.md-list li{margin:3px 0}
+.md-table{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:6px 0 12px;border:1px solid var(--line);border-radius:10px}
+#view .md-table *{max-width:none}
+.md-table table{border-collapse:collapse;font-size:14px;line-height:1.45;min-width:100%}
+.md-table th,.md-table td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:normal;word-break:normal;min-width:72px;max-width:260px}
+.md-table thead th{background:var(--soft);font-weight:600;white-space:nowrap}
+.md-table tr:last-child td,.md-table tr:last-child th{border-bottom:0}
+.rp-hl{font-size:18px;font-weight:600;line-height:1.45;margin:8px 0 4px}
+.rp-blk{margin:14px 0 0}
+.rp-t{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;margin-bottom:4px}
+.rp-blk.bad .md-list li::marker{color:#C0392B}
+.rp-figs th{font-weight:500;color:var(--muted);width:42%;white-space:normal}
+.badge.soft{background:transparent;border:1px solid var(--line)}
