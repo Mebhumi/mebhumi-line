@@ -111,7 +111,7 @@ function hello() {
 var API = {
   call: function (fn, arg) {
     if (DEMO) return Demo.call(fn, arg);
-    if (!navigator.onLine) return Promise.reject({ code: 'offline', message: 'ไม่มีเน็ต' });
+    if (!navigator.onLine) return Promise.reject({ code: 'offline', message: 'ไม่มีอินเทอร์เน็ต' });
     return post(authBody({ call: fn, arg: arg })).then(function (r) {
       if (!r.ok) throw r.error;
       return r.result;
@@ -189,7 +189,7 @@ function sendItem(item) {
 /* Sends now when online, else keeps it in the outbox. */
 function doWork(label, fn, arg, extra) {
   var item = Object.assign({ label: label, call: fn, arg: arg }, extra || {});
-  if (!navigator.onLine && !DEMO) return Outbox.add(item).then(function () { toast('เก็บไว้ในเครื่อง จะส่งเมื่อออนไลน์'); return { queued: true }; });
+  if (!navigator.onLine && !DEMO) return Outbox.add(item).then(function () { toast('บันทึกไว้ในเครื่องแล้ว แอปจะส่งให้เองเมื่อต่ออินเทอร์เน็ตได้'); return { queued: true }; });
   return sendItem(item).then(function (r) {
     if (r === 'conflict') return { conflict: true };
     return { result: r };
@@ -278,7 +278,7 @@ function showQueue() {
     var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
       return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
     }).join('') : '';
-    $('#view').innerHTML = (stale ? '<div class="banner warn">ไม่มีเน็ต แสดงรายการล่าสุดที่เก็บไว้</div>' : '') +
+    $('#view').innerHTML = (stale ? '<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>' : '') +
       '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม ทุกประเภท" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
       '<div class="tabs owners qtabs" role="tablist">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + ' เคส</small></button>'; }).join('') + '</div>' +
       '<div id="ql">' + list(g) + '</div>' + dr;
@@ -384,8 +384,8 @@ function drawCase() {
   if (S.tab === 'quick' && !caseIsQuick(c)) S.tab = 'owners';
   if (S.tab !== 'quick' && !TABS.some(function (t) { return t[0] === S.tab; })) S.tab = 'owners';
   var stale = (c.staleList || []).filter(Boolean), on = screened(), pq = parseQ(c.question), stopped = !!chainOf().stopped;
-  var html = (c._stale ? '<div class="banner warn">ไม่มีเน็ต แสดงข้อมูลล่าสุดที่เก็บไว้ งานที่ทำจะรอส่ง</div>' : '') +
-    (S.a._oldDraft ? '<div class="banner warn">มีร่างเก่าในเครื่องที่เขียนก่อนเคสนี้ถูกแก้จากที่อื่น <button class="btn" id="useold">ใช้ร่างเก่า</button> <button class="btn" id="dropold">ทิ้งร่างเก่า</button></div>' : '') +
+  var html = (c._stale ? '<div class="banner warn">ออฟไลน์อยู่ แสดงข้อมูลเคสที่บันทึกไว้ล่าสุด งานที่ทำตอนนี้แอปจะส่งให้เองเมื่อต่ออินเทอร์เน็ตได้</div>' : '') +
+    (S.a._oldDraft ? '<div class="banner warn">เครื่องนี้มีร่างที่เขียนไว้ก่อนเคสถูกแก้จาก Hub หรือเครื่องอื่น <button class="btn" id="useold">ใช้ร่างเก่า</button> <button class="btn" id="dropold">ทิ้งร่างเก่า</button></div>' : '') +
     '<div class="q-box" id="qbox" role="button" tabindex="0" aria-expanded="false"><div class="q-t">คำถามจากลูกค้า' + (pq.tpl ? '<span class="tpl">' + esc(pq.tpl) + '</span>' : '') + '</div><div class="q-body">' + md(pq.text || '(ไม่มีคำถาม)') + (c.location_text ? '<p class="small muted">ทำเล: ' + esc(c.location_text) + '</p>' : '') + '</div><div class="q-more">แตะเพื่ออ่านเต็ม</div></div>' +
     '<details class="info-box" id="infobox"><summary>ข้อมูลเคสและไฟล์<span class="ib-meta">' + esc(tierLabel(c) || '-') + ' · ' + esc(STATUS[c.status] || c.status || '-') + '</span></summary><div id="info-in"></div><div id="files-in"></div></details>' +
     (!on ? '<div class="banner warn"><b>ยังไม่ผ่าน Triage</b> ต้องผ่านก่อนจึงจะ Hand off ได้<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq main" id="tri-ok">ผ่าน Triage</button><button class="sq" id="tri-out">ตัดเคสออก</button></div></div>' : '') +
@@ -1018,7 +1018,7 @@ function saveAnswer(force) {
 }
 function conflictSheet() {
   sheet('<h2>เคสนี้ถูกแก้จากที่อื่น</h2><p>มีคนแก้ judgement ของ ' + esc(S.c.case_id) + ' จากเว็บ Hub หรือเครื่องอื่นหลังจากคุณเปิดเคส</p>' +
-    '<button class="btn primary wide" id="cf-mine">บันทึกของผมทับ</button><button class="btn wide" style="margin-top:8px" id="cf-theirs">เปิดฉบับล่าสุด (ร่างของผมเก็บไว้)</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
+    '<button class="btn primary wide" id="cf-mine">บันทึกฉบับของผมแทน</button><button class="btn wide" style="margin-top:8px" id="cf-theirs">เปิดฉบับล่าสุด (ร่างของผมเก็บไว้)</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
   $('#cf-mine').onclick = function () { closeSheet(); saveAnswer(true); };
   $('#cf-theirs').onclick = function () { closeSheet(); openCase(S.c.case_id, S.tab); };
 }
@@ -1143,7 +1143,7 @@ function tabCalq() {
     CALQ_FIELDS.map(function (k) { return '<label class="f">' + esc(k) + '<input data-cq="' + k + '" value="' + esc(v[k] || '') + '"></label>'; }).join('') + '</div><button class="btn primary wide" id="cq-save">บันทึก Calq inputs</button>';
   $('#cq-save').onclick = function () {
     var out = {}; $$('[data-cq]').forEach(function (x) { if (x.value.trim()) out[x.getAttribute('data-cq')] = x.value.trim(); });
-    doWork('Calq inputs ' + S.c.case_id, 'adminSaveCalqInputs', { id: S.c.case_id, inputs: out }).then(function (r) { if (!r.queued) { S.c.calqInputs = out; toast('บันทึก Calq inputs แล้ว'); } }, fail);
+    doWork('Calq inputs ' + S.c.case_id, 'adminSaveCalqInputs', { id: S.c.case_id, inputs: out }).then(function (r) { if (!r.queued) { S.c.calqInputs = out; toast('บันทึกข้อมูลส่ง Calq แล้ว'); } }, fail);
   };
 }
 
@@ -1215,10 +1215,10 @@ function tabFiles() {
 function showOutbox() {
   Outbox.list().then(function (l) {
     Splash.done();
-    view('กล่องรอส่ง', l.length ? l.length + ' รายการ' : 'ส่งครบแล้ว',
-      '<p class="muted">งานที่ทำตอนไม่มีเน็ตรออยู่ที่นี่ และจะส่งเองเมื่อกลับมาออนไลน์</p>' +
+    view('งานรอส่ง', l.length ? l.length + ' รายการ' : 'ส่งครบแล้ว',
+      '<p class="muted">งานที่บันทึกตอนออฟไลน์จะรออยู่ที่นี่ แอปจะส่งให้เองเมื่อต่ออินเทอร์เน็ตได้</p>' +
       (l.length ? l.map(function (x) { return '<div class="card"><div style="font-weight:600">' + esc(x.label) + '</div><div class="small muted">บันทึกตอน ' + esc(x.at) + (x.error ? ' · <span class="bad">' + esc(x.error) + '</span>' : '') + '</div>' +
-        (x.conflict ? '<div class="banner warn" style="margin-top:8px">เคสถูกแก้จากที่อื่นระหว่างนั้น <button class="btn" data-force="' + x.qid + '">ส่งของผมทับ</button> <button class="btn danger" data-drop="' + x.qid + '">ทิ้ง</button></div>' : '<button class="btn danger" style="margin-top:8px" data-drop="' + x.qid + '">ลบออก</button>') + '</div>'; }).join('') + '<button class="btn primary wide" id="flush">ส่งตอนนี้</button>'
+        (x.conflict ? '<div class="banner warn" style="margin-top:8px">ระหว่างนั้นมีการแก้เคสนี้จาก Hub หรือเครื่องอื่น <button class="btn" data-force="' + x.qid + '">ส่งฉบับของผมแทน</button> <button class="btn danger" data-drop="' + x.qid + '">ทิ้ง</button></div>' : '<button class="btn danger" style="margin-top:8px" data-drop="' + x.qid + '">ลบออก</button>') + '</div>'; }).join('') + '<button class="btn primary wide" id="flush">ส่งตอนนี้</button>'
         : '<p class="pad muted" style="text-align:center">ไม่มีงานรอส่ง</p>'));
     $$('[data-drop]').forEach(function (b) { b.onclick = function () { Outbox.remove(b.getAttribute('data-drop')).then(showOutbox); }; });
     $$('[data-force]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (y) { return y.qid === b.getAttribute('data-force'); })[0]; x.force = true; sendItem(x).then(function () { return Outbox.remove(x.qid); }).then(showOutbox, fail); }; });
@@ -1230,13 +1230,13 @@ function showSettings() {
   view('ตั้งค่า', '', '<div class="card"><div class="kv"><span>บัญชี</span><span>' + esc(AUTH.email || (DEMO ? 'โหมดตัวอย่าง' : '-')) + '</span></div><div class="kv"><span>รหัสเครื่องนี้</span><span style="word-break:break-all">' + esc(AUTH.device) + '</span></div><div class="kv"><span>สถานะเครื่อง</span><span>' + (AUTH.approved ? 'อนุมัติแล้ว' : 'รออนุมัติ') + '</span></div><div class="kv"><span>เชื่อมต่อ</span><span>' + (DEMO ? 'ข้อมูลตัวอย่างในเครื่อง' : 'Stratcom App API') + '</span></div></div>' +
     '<button class="btn wide" id="copyid">คัดลอกรหัสเครื่อง</button>' + (DEMO ? '' : '<button class="btn wide" style="margin-top:8px" id="signout">ออกจากระบบ</button>') + '<button class="btn wide danger" style="margin-top:8px" id="clear">ล้างข้อมูลในเครื่อง</button>' +
     (DEMO ? '' : '<p class="small muted" style="margin-top:12px">เครื่องนี้จำการลงชื่อไว้ เปิดแอปครั้งต่อไปไม่ต้องลงชื่อใหม่ ถ้าไม่ได้ใช้ 30 วันจะให้ลงชื่ออีกครั้ง</p>') +
-    '<p class="small muted" style="margin-top:16px">แอปเรียกฟังก์ชันชุดเดียวกับเว็บ Hub ทุกปุ่ม ประวัติการทำงานจึงลงบันทึกของ Hub เหมือนกด Hub เอง</p>');
+    '<p class="small muted" style="margin-top:16px">ทุกปุ่มในแอปทำงานผ่านระบบเดียวกับ Hub งานที่ทำในแอปจึงขึ้นใน Hub เหมือนทำที่ Hub เอง</p>');
   $('#copyid').onclick = function () { navigator.clipboard.writeText(AUTH.device).then(function () { toast('คัดลอกแล้ว'); }, function () { toast('คัดลอกไม่ได้'); }); };
   if ($('#signout')) $('#signout').onclick = function () { confirmSheet('ออกจากระบบ?', 'เปิดแอปครั้งต่อไปต้องลงชื่อด้วย Google อีกครั้ง', 'ออกจากระบบ', function () {
     var done = function () { DB.set('session', '').then(function () { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); location.reload(); }); };
     API.call('appSignOut', null).then(done, done);
   }); };
-  $('#clear').onclick = function () { confirmSheet('ล้างข้อมูลในเครื่อง?', 'ร่างที่ยังไม่บันทึกและกล่องรอส่งจะหายไป', 'ล้างข้อมูล', function () { indexedDB.deleteDatabase(DEMO ? 'stratcom-demo' : 'stratcom'); location.reload(); }); };
+  $('#clear').onclick = function () { confirmSheet('ล้างข้อมูลในเครื่อง?', 'ร่างที่ยังไม่บันทึกเข้าระบบ และงานที่รอส่ง จะหายไปจากเครื่องนี้', 'ล้างข้อมูล', function () { indexedDB.deleteDatabase(DEMO ? 'stratcom-demo' : 'stratcom'); location.reload(); }); };
 }
 
 /* ---------- bottom sheet ---------- */
@@ -1273,7 +1273,7 @@ function start() {
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!hadSw || reloading) return;                  // first install: nothing to refresh
       var busy = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
-      if (busy) { toast('มีแอปฉบับใหม่ ปิดแล้วเปิดใหม่เพื่อใช้'); return; }   // never reload over typing
+      if (busy) { toast('มีแอปฉบับใหม่ ปิดแอปแล้วเปิดใหม่เพื่อใช้ฉบับนี้'); return; }   // never reload over typing
       reloading = true; location.reload();
     });
   }
