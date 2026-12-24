@@ -477,7 +477,10 @@ function ownerChainHtml(k) {
     (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
     (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุด</div>' + md(last.ask) + '</div>' : '') : '') +
     (inChain || st ? '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" data-confirm="' + k + '"' + (on ? '' : ' disabled') + '>ยืนยันผล</button><button class="sq" data-wake="' + k + '"' + (on ? '' : ' disabled') + '>ปลุกอีกครั้ง</button></div>' : '');
-  var needHtml = needCardHtml(k);
+  var need = needList().filter(function (n) { return !n.owner || String(n.owner).toLowerCase() === k; }), inputs = sc().inputs || {};
+  var needHtml = need.length ? '<div class="card" style="border-color:var(--gold)"><b>' + esc(ownerName(k)) + ' ขอข้อมูลเพิ่ม</b>' + need.map(function (n) {
+    return '<label class="f">' + esc(n.label) + '<input data-need="' + esc(n.key) + '" value="' + esc(inputs[n.key] || '') + '"></label><button class="sq" data-needsave="' + esc(n.key) + '">บันทึก</button>';
+  }).join('') + '</div>' : '';
   return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">สถานะงาน ' + esc(ownerName(k)) + '<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
 }
 function wireChainButtons() {
@@ -489,89 +492,8 @@ function wireChainButtons() {
       textSheet('ยืนยันผล ' + ownerName(k), 'หมายเหตุ (ไม่ใส่ก็ได้)', '', 'ยืนยันผล', function (t) { act('ยืนยันผล ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainConfirm', { id: c.case_id, owner: k, note: t }, 'ยืนยันผลแล้ว'); });
     };
   });
-  wireNeedCard();
-}
-
-/* Data an Owner asked for. The Hub can split one request at its commas and slashes ("740,000-1,046,000 บาท/ตร.ว." arrives
-   as five pieces), so pieces are joined back before they are shown. One Save button stores every answer; Recalculate
-   sends that Owner again (the same stratcomHandOff as the Hand off button), so it works with the data just added. */
-function inputVal(v) { if (v && typeof v === 'object') v = v.v !== undefined ? v.v : v.value; return v === undefined || v === null ? '' : String(v); }
-function needItems(k) {
-  var out = [];
-  // A request saved as plain text carries no Owner: take it from the chain note that raised it, else from the one Owner waiting on data
-  var ch = chainOf(), byItem = {}, waiting = Object.keys(ch.state || {}).filter(function (o) { return /need_data|blocked/.test(stateText(ch.state[o])); });
-  [].concat(ch.notes || []).forEach(function (nt) { if (nt && /need_data/.test(String(nt.kind || nt.gate || '')) && nt.owner) [].concat(nt.items || []).forEach(function (it) { byItem[String(typeof it === 'string' ? it : (it && (it.key || it.label)) || '')] = String(nt.owner).toLowerCase(); }); });
-  var whose = function (n) { return String(n.owner || byItem[n.key] || byItem[n.label] || (waiting.length === 1 ? waiting[0] : '')).toLowerCase(); };
-  // the Owner's latest request note keeps the whole list, also after the Hub drops answered items from need_data
-  var mine = [].concat(ch.notes || []).filter(function (nt) { return nt && /need_data/.test(String(nt.kind || nt.gate || '')) && String(nt.owner || '').toLowerCase() === k; }).pop();
-  var raw = mine ? [].concat(mine.items || []).map(function (it) { var t = String(typeof it === 'string' ? it : (it && (it.label || it.key)) || ''); return { key: t, label: t }; }) : [];
-  needList().filter(function (n) { var o = whose(n); return (!o || o === k) && !raw.some(function (r) { return r.key === n.key; }); }).forEach(function (n) { raw.push(n); });
-  raw.forEach(function (n) {
-    var p = out[out.length - 1], l = String(n.label || n.key).trim();
-    if (!l) return;
-    if (p && /^\d/.test(l) && /\d$/.test(p.label)) { p.label += ',' + l; p.keys.push(n.key); }
-    else if (p && l.length <= 6 && !/\s/.test(l) && /(บาท|\d)$/.test(p.label)) { p.label += '/' + l; p.keys.push(n.key); }
-    else out.push({ key: n.key, label: l, keys: [n.key] });
-  });
-  var inputs = sc().inputs || {};
-  out.forEach(function (n) {
-    n.val = ''; n.at = '';
-    // the Hub keeps an answer to a request under need_<hash> with the request text as q
-    var ks = n.keys.concat([n.label]);
-    Object.keys(inputs).filter(function (key) { return inputs[key] && ks.indexOf(String(inputs[key].q || '')) >= 0; }).concat(ks).forEach(function (key) { var v = inputVal(inputs[key]); if (v && !n.val) { n.val = v; n.at = (inputs[key] && inputs[key].at) || ''; } });
-  });
-  return out;
-}
-function needCardHtml(k) {
-  var items = needItems(k); if (!items.length) return '';
-  var open = items.filter(function (n) { return !n.val; }), done = items.filter(function (n) { return n.val; });
-  var sec = sectionOf(k), back = String((sec && sec.returnedAt) || ''), lastAt = done.map(function (n) { return String(n.at); }).sort().pop() || '';
-  // every item answered and the Owner already sent a result after the last answer: nothing left to do here
-  if (!open.length && /^\d{4}-\d\d-\d\d/.test(back) && /^\d{4}-\d\d-\d\d/.test(lastAt) && back > lastAt) return '';
-  var field = function (n) { return '<label class="f need-f">' + esc(n.label) + '<textarea rows="2" data-need="' + esc(n.label) + '" data-was="' + esc(n.val) + '" placeholder="ใส่ข้อมูลหรือที่มา">' + esc(n.val) + '</textarea></label>'; };
-  var name = esc(ownerName(k));
-  return '<div class="card need-card" id="need-' + esc(k) + '" data-owner="' + esc(k) + '">' +
-    '<div class="need-h"><b>' + (open.length ? name + ' ขอข้อมูลเพิ่ม ' + open.length + ' ข้อ' : 'ให้ข้อมูล ' + name + ' ครบแล้ว') + '</b>' +
-    '<span class="small muted">' + (open.length ? 'ใส่เท่าที่มี แล้วกดบันทึกครั้งเดียว' : 'กดคำนวณใหม่เพื่อให้ ' + name + ' ใช้ข้อมูลนี้') + '</span></div>' +
-    open.map(field).join('') +
-    (done.length ? '<details class="need-done"' + (open.length ? '' : '') + '><summary>ให้ข้อมูลแล้ว ' + done.length + ' ข้อ · แตะเพื่อแก้</summary>' + done.map(field).join('') + '</details>' : '') +
-    '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" data-needsave="' + esc(k) + '">บันทึกข้อมูล</button><button class="sq main" data-needrun="' + esc(k) + '"' + (screened() ? '' : ' disabled') + '>คำนวณใหม่</button></div></div>';
-}
-function needChanges(k) {
-  var box = $('#need-' + k); if (!box) return [];
-  return $$('[data-need]', box).map(function (t) { return { key: t.getAttribute('data-need'), v: t.value.trim(), was: t.getAttribute('data-was') || '' }; })
-    .filter(function (x) { return x.v && x.v !== x.was; });
-}
-function saveNeed(k, btn) {
-  var c = S.c, ch = needChanges(k);
-  if (!ch.length) return Promise.resolve(0);
-  if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก…'; }
-  return ch.reduce(function (pr, x) {
-    return pr.then(function () { return doWork('ข้อมูลเพิ่ม ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: 'need', need: x.key, value: x.v }); })
-      .then(function (r) { var res = r && r.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData); else { var st = sc(); st.inputs = st.inputs || {}; st.inputs['need_local:' + x.key] = { v: x.v, at: '', q: x.key }; } });
-  }, Promise.resolve()).then(function () { if (btn) btn.disabled = false; return ch.length; }, function (e) { if (btn) { btn.disabled = false; btn.textContent = 'บันทึกข้อมูล'; } throw e; });
-}
-function wireNeedCard() {
-  var c = S.c;
   $$('[data-needsave]').forEach(function (b) {
-    b.onclick = function () {
-      var k = b.getAttribute('data-needsave');
-      if (!needChanges(k).length) return toast('ยังไม่มีข้อมูลใหม่ให้บันทึก');
-      saveNeed(k, b).then(function (n) { toast('บันทึกแล้ว ' + n + ' ข้อ กดคำนวณใหม่เมื่อพร้อม'); drawCase(); }, fail);
-    };
-  });
-  $$('[data-needrun]').forEach(function (b) {
-    b.onclick = function () {
-      var k = b.getAttribute('data-needrun'), pending = needChanges(k).length, has = needItems(k).some(function (n) { return n.val; });
-      if (!pending && !has) return toast('ใส่ข้อมูลอย่างน้อย 1 ข้อก่อน');
-      confirmSheet('ให้ ' + ownerName(k) + ' คำนวณใหม่?', (pending ? 'ระบบจะบันทึกข้อมูลที่เพิ่งใส่ก่อน แล้ว' : '') + 'ส่งงานให้ ' + ownerName(k) + ' ทำใหม่ด้วยข้อมูลที่คุณเพิ่ม ผลใหม่จะขึ้นที่นี่เมื่อส่งกลับ ใช้โควตาเหมือนกด Hand off', 'คำนวณใหม่', function () {
-        saveNeed(k).then(function () {
-          return act('คำนวณใหม่ ' + ownerName(k) + ' ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: [k] }, 'ส่ง ' + ownerName(k) + ' คำนวณใหม่แล้ว');
-        }).then(function () {
-          API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
-        }, fail);
-      });
-    };
+    b.onclick = function () { var k = b.getAttribute('data-needsave'), v = $('[data-need="' + k + '"]').value.trim(); if (!v) return toast('ใส่ข้อมูลก่อน'); act('ข้อมูลเพิ่ม ' + k + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: k, value: v }, 'บันทึกแล้ว', b); };
   });
 }
 
@@ -842,9 +764,6 @@ function visualsHtml(vis) {
 }
 
 /* Calq: the building section against the 2H line, drawn from sec { row, D, front, x, bd, rear, H, floors, hCap, h2front } */
-function sec2hBlock(sec) {
-  return '<div class="rp-blk"><div class="rp-t">ภาพตัดอาคารเทียบเส้น 2H</div>' + sec2hSvg(sec) + '<div class="s2-legend"><span class="lg-b"></span>อาคาร <span class="lg-2h"></span>เส้น 2H' + (sec.hCap && sec.hCap < 900 ? ' <span class="lg-cap"></span>เพดานความสูง' : '') + '</div></div>';
-}
 function sec2hSvg(sec) {
   var num = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
   var row = num(sec.row), D = num(sec.D), front = num(sec.front), bx = sec.x !== undefined ? num(sec.x) : num(sec.front), bd = num(sec.bd), rear = num(sec.rear), H = num(sec.H), hCap = num(sec.hCap), floors = num(sec.floors);
@@ -889,8 +808,8 @@ function compRings(comps) {
 function compCards(comps) {
   return '<div class="comp-list">' + comps.map(function (c, i) {
     var sold = parseFloat(String(c.sold_pct || '').replace(/[^0-9.]/g, ''));
-    var extra = Object.keys(c).filter(function (k) { return ['no', 'name', 'distance_km', 'distance', 'price', 'sold_pct', 'src'].indexOf(k) < 0 && c[k] !== '' && c[k] !== null; });
-    return '<div class="comp"><div class="comp-h"><span class="comp-no">' + esc(c.no || i + 1) + '</span><b>' + esc(c.name || '-') + '</b></div>' +
+    var extra = Object.keys(c).filter(function (k) { return ['no', 'name', 'distance_km', 'distance', 'price', 'sold_pct', 'src', 'lat', 'lng', 'lon', 'latitude', 'longitude', 'gps', 'latlng'].indexOf(k) < 0 && c[k] !== '' && c[k] !== null; });
+    return '<div class="comp"><div class="comp-h"><span class="comp-no">' + esc(c.no || i + 1) + '</span><b>' + esc(c.name || '-') + '</b>' + (compLL(c) ? '' : '<span class="nogps">ไม่มีพิกัด</span>') + '</div>' +
       '<div class="comp-g"><span>ระยะ<b>' + esc(c.distance_km || c.distance || '-') + ' กม.</b></span><span>ราคา<b>' + esc(c.price || '-') + '</b></span><span>ขายแล้ว<b>' + esc(c.sold_pct || '-') + '</b></span></div>' +
       (isFinite(sold) ? '<div class="comp-bar"><i style="width:' + Math.max(0, Math.min(100, sold)) + '%"></i></div>' : '') +
       extra.map(function (k) { return '<div class="small"><span class="muted">' + esc(fullLabel(k)) + ':</span> ' + esc(typeof c[k] === 'object' ? JSON.stringify(c[k]) : c[k]) + '</div>'; }).join('') +
@@ -902,38 +821,78 @@ function siteGeo() {
   var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
   return isFinite(lat) && isFinite(lng) && lat && lng ? { lat: lat, lng: lng } : null;
 }
-/* A plain tile map (no WebGL): 5 x 5 satellite tiles with road and place labels around the point, shown at scale, with an optional SVG drawn over the centre */
+/* A plain OpenStreetMap tile map (no WebGL): 5 x 3 tiles around the point, shown at scale, with an optional SVG drawn over the centre */
 function tileMap(lat, lng, z, scale, h, overlay) {
   var n = Math.pow(2, z), xt = (lng + 180) / 360 * n, lr = lat * Math.PI / 180, yt = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
   var tx = Math.floor(xt), ty = Math.floor(yt), px = (xt - tx) * 256, py = (yt - ty) * 256, imgs = '';
-  var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-  for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
-    var X = tx + dx, Y = ty + dy, pos = ' style="left:' + ((dx + 2) * 256) + 'px;top:' + ((dy + 2) * 256) + 'px"', zyx = z + '/' + Y + '/' + X;
-    // satellite first; if the imagery server refuses, the street map takes its place so the map never goes blank
-    imgs += '<img alt="" src="' + ESRI + 'World_Imagery/MapServer/tile/' + zyx + '" onerror="this.onerror=null;this.src=\'https://tile.openstreetmap.org/' + z + '/' + X + '/' + Y + '.png\'"' + pos + '>' +
-      '<img alt="" class="tmap-lbl" src="' + ESRI + 'Reference/World_Transportation/MapServer/tile/' + zyx + '" onerror="this.remove()"' + pos + '>' +
-      '<img alt="" class="tmap-lbl" src="' + ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/' + zyx + '" onerror="this.remove()"' + pos + '>';
-  }
+  for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) imgs += '<img alt="" loading="lazy" src="https://tile.openstreetmap.org/' + z + '/' + (tx + dx) + '/' + (ty + dy) + '.png" style="left:' + ((dx + 2) * 256) + 'px;top:' + ((dy + 2) * 256) + 'px">';
   var ox = (512 + px).toFixed(1), oy = (512 + py).toFixed(1);
   return '<div class="tmap" style="height:' + h + 'px" role="img" aria-label="แผนที่รอบแปลง"><div class="tmap-l" style="width:1280px;height:1280px;left:calc(50% - ' + ox + 'px);top:calc(50% - ' + oy + 'px);transform:scale(' + scale + ');transform-origin:' + ox + 'px ' + oy + 'px">' + imgs + '</div>' +
-    (overlay || '<span class="tmap-pin" aria-hidden="true"></span>') + '<span class="tmap-attr">Esri, Maxar, Earthstar Geographics</span></div>';
+    (overlay || '<span class="tmap-pin" aria-hidden="true"></span>') + '<span class="tmap-attr">© OpenStreetMap</span></div>';
 }
 /* Competitors on a real map: rings drawn to true scale around the plot. Rooq gives distance only, so each competitor sits on its true distance, direction spread for reading. */
+/* Coordinates a competitor may carry: lat/lng, latitude/longitude, or "lat,lng" */
+function compLL(c) {
+  var lat = Number(c.lat != null ? c.lat : c.latitude), lng = Number(c.lng != null ? c.lng : c.lon != null ? c.lon : c.longitude);
+  if (!(isFinite(lat) && isFinite(lng) && lat && lng) && typeof (c.gps || c.latlng) === 'string') { var m = String(c.gps || c.latlng).split(/[ ,]+/); lat = Number(m[0]); lng = Number(m[1]); }
+  return isFinite(lat) && isFinite(lng) && lat && lng && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: lat, lng: lng } : null;
+}
+/* Competitors on a real map: rings to true scale around the plot; a pin only where Rooq sent the project's coordinates */
 function compMap(comps) {
   var g = siteGeo(); if (!g) return '';
-  var pts = comps.map(function (c) { return { c: c, d: parseFloat(String(c.distance_km || c.distance || '').replace(/[^0-9.]/g, '')) }; }).filter(function (p) { return isFinite(p.d); });
-  if (!pts.length) return '';
-  var maxD = Math.max.apply(null, pts.map(function (p) { return p.d; })), R = Math.max(0.5, Math.ceil(maxD * 2) / 2), cosl = Math.cos(g.lat * Math.PI / 180);
-  // outer ring 105 px on screen, so the streets around the rings show too: whole tile zoom above the exact zoom, shrunk to fit
-  var zf = Math.log(105 * 156543.03 * cosl / (R * 1000)) / Math.LN2, z = Math.max(10, Math.min(17, Math.ceil(zf))), sc = Math.min(1, Math.pow(2, zf - z)), mpp = 156543.03 * cosl / Math.pow(2, z) / sc;
+  var dist = function (c) { return parseFloat(String(c.distance_km || c.distance || '').replace(/[^0-9.]/g, '')); };
+  var ds = comps.map(dist).filter(isFinite), withLL = comps.map(function (c, i) { return { c: c, i: i, ll: compLL(c) }; }).filter(function (x) { return x.ll; });
+  if (!ds.length && !withLL.length) return '';
+  var cosl = Math.cos(g.lat * Math.PI / 180), hav = function (a, b) { var dLa = (b.lat - a.lat) * Math.PI / 180, dLo = (b.lng - a.lng) * Math.PI / 180, h = Math.pow(Math.sin(dLa / 2), 2) + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.pow(Math.sin(dLo / 2), 2); return 12742 * Math.asin(Math.sqrt(h)); };
+  var maxD = Math.max.apply(null, ds.concat(withLL.map(function (x) { return hav(g, x.ll); })).concat([0.1]));
+  var R = Math.max(0.5, Math.ceil(maxD * 2) / 2);
+  var zf = Math.log(130 * 156543.03 * cosl / (R * 1000)) / Math.LN2, z = Math.max(10, Math.min(17, Math.ceil(zf))), sc = Math.min(1, Math.pow(2, zf - z)), mpp = 156543.03 * cosl / Math.pow(2, z) / sc;
   var rpx = R * 1000 / mpp, W = Math.ceil(rpx * 2 + 40), C = W / 2, rings = [];
   for (var k = R / 2; k <= R + 1e-9; k += R / 2) rings.push(k);
+  var wx = function (lng) { return (lng + 180) / 360 * 256 * Math.pow(2, z); }, wy = function (lat) { var r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * Math.pow(2, z); };
   var svg = '<svg class="cmap" width="' + W + '" height="' + W + '" viewBox="0 0 ' + W + ' ' + W + '" aria-hidden="true">' +
     rings.map(function (k) { var rr = k * 1000 / mpp; return '<circle cx="' + C + '" cy="' + C + '" r="' + rr.toFixed(1) + '" class="cm-r"/><text x="' + C + '" y="' + (C + rr - 5).toFixed(1) + '" class="cm-t" text-anchor="middle">' + (Math.round(k * 100) / 100) + ' กม.</text>'; }).join('') +
-    pts.map(function (p, i) { var a = (120 + 300 * (i + 0.5) / pts.length) * Math.PI / 180, rr = p.d * 1000 / mpp, x = C + rr * Math.cos(a), y = C + rr * Math.sin(a);
-      return '<g class="cm-c"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11"/><text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="middle">' + esc(p.c.no || i + 1) + '</text></g>'; }).join('') +
+    withLL.map(function (x) { var px = C + (wx(x.ll.lng) - wx(g.lng)) * sc, py = C + (wy(x.ll.lat) - wy(g.lat)) * sc;
+      return '<g class="cm-c"><circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="11"/><text x="' + px.toFixed(1) + '" y="' + (py + 4).toFixed(1) + '" text-anchor="middle">' + esc(x.c.no || x.i + 1) + '</text></g>'; }).join('') +
     '<circle cx="' + C + '" cy="' + C + '" r="8" class="cm-site"/></svg>';
-  return tileMap(g.lat, g.lng, z, sc, Math.max(320, W + 60), svg) + '<div class="small muted">วงระยะวาดตามมาตราส่วนจริง หมุดคู่แข่งอยู่ที่ระยะจริงจากแปลง แต่ทิศทางวางเพื่อให้อ่านง่าย เพราะผล Rooq ไม่มีพิกัดคู่แข่ง</div>';
+  var note = withLL.length === comps.length ? 'ปักหมุดตามพิกัดจริงที่ Rooq ส่งมาครบ ' + comps.length + ' โครงการ วงระยะวาดตามมาตราส่วนจริง'
+    : withLL.length ? 'ปักหมุดตามพิกัดจริงได้ ' + withLL.length + ' จาก ' + comps.length + ' โครงการ โครงการที่ไม่มีพิกัดไม่ได้ปักบนแผนที่ ดูระยะได้ในรายการด้านล่าง'
+    : 'Rooq ยังไม่ได้ส่งพิกัดของโครงการคู่แข่งมา จึงยังไม่ปักหมุด ดูระยะของแต่ละโครงการได้ในรายการด้านล่าง วงระยะวาดตามมาตราส่วนจริง';
+  return tileMap(g.lat, g.lng, z, sc, W + 10, svg) + '<div class="small muted">' + note + '</div>';
+}
+/* The plot's own facts from the case record, shown under the map. Only fields that hold a value. */
+function sqwOf(v, u) {
+  v = Number(String(v || '').replace(/,/g, '')); u = String(u || '').toLowerCase();
+  if (!isFinite(v) || !v) return null;
+  if (/sqm|ตร\.?ม|m2|sq\.?m/.test(u)) return v / 4;
+  if (/rai|ไร่/.test(u) && !/sqw|ตร\.?ว|วา/.test(u)) return v * 400;
+  return v;   // sqw, ตร.ว., วา, or no unit
+}
+function raiText(sqw) {
+  var r = Math.floor(sqw / 400), n = Math.floor((sqw - r * 400) / 100), w = Math.round((sqw - r * 400 - n * 100) * 10) / 10;
+  return r + '-' + n + '-' + w + ' ไร่';
+}
+function landFacts() {
+  var c = S.c || {}, rows = [], num = function (v) { var x = Number(String(v).replace(/,/g, '')); return isFinite(x) ? x.toLocaleString('en-US', { maximumFractionDigits: 1 }) : v; };
+  var add = function (k, v) { if (v !== undefined && v !== null && String(v).trim() !== '') rows.push([k, String(v)]); };
+  var sqw = sqwOf(c.size_value, c.size_unit);
+  if (sqw) add('ขนาดที่ดิน', raiText(sqw) + ' (' + num(sqw) + ' ตร.ว. · ' + num(sqw * 4) + ' ตร.ม.)');
+  else add('ขนาดที่ดิน', [c.size_value, c.size_unit].filter(Boolean).join(' '));
+  var inputs = sc().inputs || {}, deed = inputs.deed_type && (inputs.deed_type.v || inputs.deed_type);
+  add('เอกสารสิทธิ์', typeof deed === 'string' ? deed : '');
+  add('ประเภททรัพย์', { land: 'ที่ดิน', condo: 'คอนโด', house: 'บ้าน', hotel: 'โรงแรม', office: 'อาคารสำนักงาน', retail: 'ค้าปลีก', warehouse: 'คลังสินค้า' }[c.asset_type] || c.asset_type);
+  if (c.location_text && !/^https?:\/\//.test(String(c.location_text).trim())) add('ทำเล', c.location_text);
+  add('ถนน', c.road_name ? c.road_name + (c.road_width_m ? ' · เขตทาง ' + num(c.road_width_m) + ' ม.' : '') : (c.road_width_m ? 'เขตทาง ' + num(c.road_width_m) + ' ม.' : ''));
+  add('หน้ากว้าง', c.frontage_m ? num(c.frontage_m) + ' ม.' : '');
+  add('ความลึกแปลง', c.depth_m ? num(c.depth_m) + ' ม.' : '');
+  add('รูปแปลง', c.plot_shape);
+  add('ผังเมือง', c.zone_text);
+  add('ระยะถึงสถานี', c.station_m ? num(c.station_m) + ' ม.' : '');
+  add('สิ่งปลูกสร้างเดิม', c.existing_building);
+  add('ราคาเสนอ', c.price_value ? num(c.price_value) + ' บาท' + (c.price_basis || c.price_type ? ' (' + (c.price_basis || c.price_type) + ')' : '') : '');
+  var g = siteGeo(); if (g) add('พิกัด', g.lat.toFixed(6) + ', ' + g.lng.toFixed(6));
+  if (!rows.length) return '<p class="small muted">เคสนี้ยังไม่มีข้อมูลแปลง</p>';
+  return '<div class="rp-blk"><div class="rp-t">ข้อมูลแปลงจากเคส</div><dl class="facts">' + rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></div>';
 }
 function needGeo() { return !(S.geo && S.geo.caseId === S.c.case_id); }
 function siteMapHtml() {
@@ -941,7 +900,7 @@ function siteMapHtml() {
   if (!g) return '<p class="small muted" id="map-wait">กำลังหาพิกัดแปลง…</p>';
   var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
   if (!(isFinite(lat) && isFinite(lng) && lat && lng)) return '<p class="small muted">ยังไม่มีพิกัดของแปลงนี้</p>';
-  return tileMap(lat, lng, 13, 0.9, 300, '') +
+  return tileMap(lat, lng, 14, 0.8, 260, '') +
     '<a class="sq wide-sq map-go" href="https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6) + '" target="_blank" rel="noopener">เปิดใน Google Maps</a>';
 }
 function valiqRange(r) {
@@ -953,9 +912,9 @@ function valiqRange(r) {
 }
 function ownerTabs(s, k) {
   var t = [['sum', 'สรุป']];
+  if (k === 'rooq') t.push(['map', 'แผนที่']);
   if (offList(s, 'findings').length || offList(s, 'red_flags').length || offList(s, 'assumptions').length || offList(s, 'next_steps').length) t.push(['find', 'ข้อค้นพบ']);
   if ((s.competitors || []).length) t.push(['comp', 'คู่แข่ง']);
-  if (k === 'rooq') t.push(['map', 'แผนที่']);
   if ((s.sec && s.sec.H) || k === 'calq') t.push(['2h', 'ภาพตัด 2H']);
   if ((s.visuals || []).length) t.push(['tbl', 'ตาราง']);
   if (s.extra && ((s.extra.comparables || []).length || s.extra.range)) t.push(['cmp', 'เทียบเคียง']);
@@ -972,16 +931,16 @@ function ownerResultHtml(s, k) {
     '<div class="row between"><span class="small muted">' + esc(ownerName(k)) + (s.returnedAt ? ' · ส่งกลับ ' + esc(s.returnedAt) : '') + '</span>' + (s.confidence ? '<span class="badge soft">ความเชื่อมั่น ' + esc(s.confidence) + '</span>' : '') + '</div>' +
     (s.verdict ? '<div class="rp-verdict">' + mdInline(esc(s.verdict)) + '</div>' : '') +
     (s.headline || s.hc ? '<div class="rp-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
-    blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + (s.sec && s.sec.H ? sec2hBlock(s.sec) : '') + figList([].concat(s.figures || []));
+    blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + figList([].concat(s.figures || []));
   else if (cur === 'find') body = blockList('ข้อค้นพบ', offList(s, 'findings')) + blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps'));
-  else if (cur === 'comp') body = (compMap(s.competitors) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : compRings(s.competitors))) + compCards(s.competitors);
-  else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + ((s.competitors || []).length ? '<div class="rp-blk"><div class="rp-t">คู่แข่งรอบแปลง</div>' + (compMap(s.competitors) || compRings(s.competitors)) + '</div>' : '');
+  else if (cur === 'comp') body = (compMap(s.competitors) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : '<p class="small muted">ยังไม่มีพิกัดแปลง จึงแสดงแผนที่ไม่ได้</p>')) + compCards(s.competitors);
+  else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + landFacts();
   else if (cur === '2h' && !(s.sec && s.sec.H)) {
     var why2h = [].concat(offList(s, 'next_steps'), offList(s, 'findings'), offList(s, 'assumptions'), offList(s, 'red_flags')).filter(function (x) { return /2H|รูปตัด|ภาพตัด/i.test(String(x)); })[0];
     var v2h = [].concat(s.visuals || []).filter(function (v) { return v && /2H|ความสูง|height/i.test(String(v.title || '') + ' ' + String(v.note || '')); });
     body = '<div class="empty"><b>ยังไม่มีภาพตัด 2H จาก Calq</b><p class="small muted">Calq ไม่ได้ส่งข้อมูลภาพตัดมาในผลนี้ แอปจึงวาดไม่ได้</p>' + (why2h ? '<div class="rp-blk"><div class="rp-t">Calq แจ้งไว้ว่า</div>' + md(String(why2h)) + '</div>' : '') + '</div>' + visualsHtml(v2h);
   }
-  else if (cur === '2h') body = sec2hBlock(s.sec) +
+  else if (cur === '2h') body = '<div class="rp-blk"><div class="rp-t">ภาพตัดอาคารเทียบเส้น 2H</div>' + sec2hSvg(s.sec) + '<div class="s2-legend"><span class="lg-b"></span>อาคาร <span class="lg-2h"></span>เส้น 2H' + (s.sec.hCap && s.sec.hCap < 900 ? ' <span class="lg-cap"></span>เพดานความสูง' : '') + '</div></div>' +
     tableHtml(['รายการ', 'ค่า'], [['เขตทางถนน', s.sec.row + ' ม.'], ['ความลึกแปลง', s.sec.D + ' ม.'], ['ถอยร่นด้านหน้า', s.sec.front + ' ม.'], ['ความลึกอาคาร', (Math.round(Number(s.sec.bd) * 10) / 10) + ' ม.'], ['ถอยด้านหลัง', (Math.round(Number(s.sec.rear) * 10) / 10) + ' ม.'], ['ความสูงอาคาร', s.sec.H + ' ม. · ' + s.sec.floors + ' ชั้น'], ['สูงได้ตาม 2H ที่แนวอาคาร', s.sec.h2front + ' ม.'], ['เพดานความสูงอื่น', s.sec.hCap && s.sec.hCap < 900 ? s.sec.hCap + ' ม.' : 'ไม่มี']]);
   else if (cur === 'tbl') body = visualsHtml([].concat(s.visuals || []));
   else if (cur === 'cmp') body = valiqRange(s.extra.range) + ((s.extra.comparables || []).length ? '<div class="rp-blk"><div class="rp-t">แปลงเทียบเคียง <span class="muted">(' + s.extra.comparables.length + ')</span></div><div class="comp-list">' + s.extra.comparables.map(function (c, i) {
@@ -1050,8 +1009,6 @@ function pdfLinks(u, name) {
    summary the report needs, unless that was written separately in the Hub. */
 function summaryLines(t) { return String(t || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').trim(); }).filter(Boolean); }
 var SNIP_LABEL = { '[F]': 'ข้อเท็จจริง', '[A]': 'สมมติฐาน', '[J]': 'ความเห็น' };
-/* Redraws the judgement inside the report area, so its sub-tabs and styles stay */
-function judgeAgain() { var box = $('#rep-in'); if (box) renderInto(box, tabJudge); else tabJudge(); }
 function tabJudge() {
   var a = S.a;
   var heads = (a.sections || []).filter(function (x) { return x && x.include !== false && (x.headline || x.hc); });
@@ -1069,7 +1026,7 @@ function tabJudge() {
     if (ex === '[]' || ex === mirror) a.exec = summaryLines(v);   // keep a separate executive summary from the Hub as it is
     a.bottomLine = v; saveDraftLocal();
   };
-  $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); $$('[data-v]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }; });
+  $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); tabJudge(); }; });
   $('#bl').oninput = function () { setSummary(this.value); };
   if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), add = heads.map(function (x) { return '- ' + ownerName(secKey(x)) + ': ' + String(x.headline || x.hc).replace(/\s+/g, ' ').trim(); }).filter(function (l) { return t.value.indexOf(l) < 0; }); if (!add.length) return toast('ใส่ครบแล้ว'); t.value = (t.value ? t.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n'); setSummary(t.value); toast('ใส่ ' + add.length + ' บรรทัดแล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
@@ -1084,8 +1041,8 @@ function editList(title, key) {
 }
 function wireLists() {
   $$('[data-li]').forEach(function (t) { t.oninput = function () { var p = t.getAttribute('data-li').split(':'); while (S.a[p[0]].length <= +p[1]) S.a[p[0]].push(''); S.a[p[0]][+p[1]] = t.value; saveDraftLocal(); }; });
-  $$('[data-del]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-del').split(':'); S.a[p[0]].splice(+p[1], 1); saveDraftLocal(); judgeAgain(); }; });
-  $$('[data-add]').forEach(function (b) { b.onclick = function () { S.a[b.getAttribute('data-add')].push(''); saveDraftLocal(); judgeAgain(); }; });
+  $$('[data-del]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-del').split(':'); S.a[p[0]].splice(+p[1], 1); saveDraftLocal(); tabJudge(); }; });
+  $$('[data-add]').forEach(function (b) { b.onclick = function () { S.a[b.getAttribute('data-add')].push(''); saveDraftLocal(); tabJudge(); }; });
 }
 function cleanAnswer(a) {
   a = clone(a); delete a._oldDraft;
@@ -1394,12 +1351,12 @@ function start() {
 var Demo = (function () {
   var KEYS = OWNERS.map(function (o) { return o[0]; });
   var cases = [
-    { case_id: 'MB-SAMPLE-01', created_at: '2026-12-24 08:10', name: 'ลูกค้าตัวอย่าง A', email: 'sample-a@example.com', asset_type: 'land', tier: 'quick', tier_raw: 'Quick Check', status: 'in_analysis', excluded_check: 'checked by Top: OK (2026-12-24 08:20)', question: 'ที่ดิน 4 ไร่ ถนนบางนา-ตราด ควรซื้อที่ราคา 120,000 บ./ตร.ว. ไหม', location_text: 'ถนนบางนา-ตราด กม.8 (ตัวอย่าง)', size_value: '4', size_unit: 'rai', frontage_m: '40', price_value: '120000', route_to: 'quick_check', payment_status: 'paid', report_lang: 'th', calqInputs: { land_sqw: '1600', frontage_m: '40', road1_row_m: '16', zone_current: '5' }, fileList: [], staleList: [],
+    { case_id: 'MB-SAMPLE-01', created_at: '2026-12-24 08:10', name: 'ลูกค้าตัวอย่าง A', email: 'sample-a@example.com', asset_type: 'land', tier: 'quick', tier_raw: 'Quick Check', status: 'in_analysis', excluded_check: 'checked by Top: OK (2026-12-24 08:20)', question: 'ที่ดิน 4 ไร่ ถนนบางนา-ตราด ควรซื้อที่ราคา 120,000 บ./ตร.ว. ไหม', location_text: 'ถนนบางนา-ตราด กม.8 (ตัวอย่าง)', size_value: '4', size_unit: 'rai', frontage_m: '40', depth_m: '160', road_name: 'ถนนบางนา-ตราด (ตัวอย่าง)', road_width_m: '60', zone_text: 'ย.5 (ส้ม)', station_m: '2500', price_value: '120000', price_basis: 'บาท/ตร.ว.', route_to: 'quick_check', payment_status: 'paid', report_lang: 'th', calqInputs: { land_sqw: '1600', frontage_m: '40', road1_row_m: '16', zone_current: '5' }, fileList: [], staleList: [],
       answer: { verdict: 'Go with Conditions', bottomLine: 'ซื้อได้ถ้าต่อราคาลงไม่เกิน 112,000 บ./ตร.ว.', exec: [''], judgement: [], risks: [], assumptions: [], checks: [], facts: [], nextStep: 'quick_check', notes: '', approved: false,
         sections: [
           { p: 'nitiq', headline: 'โฉนดพร้อมโอน ผังสีส้ม ย.5 ทำที่อยู่อาศัยได้', verdict: 'Clear with Conditions', confidence: '85%', figures: [{ k: 'ผังเมือง', v: 'ย.5 FAR 3:1', src: 'HABU' }, { k: 'เขตทางหน้าแปลง', v: '16 ม.', src: 'Bkk.Road' }], red_flags: ['ตรวจแนวเวนคืนถนนตัดใหม่ก่อนวางมัดจำ'], findings: ['ไม่พบภาระจำยอมในข้อมูลที่ให้มา'], reviewed: true, include: true, judge: '' },
           { p: 'calq', headline: 'สร้างพื้นที่อาคารรวมได้ราว 19,200 ตร.ม.', verdict: 'ทำได้', confidence: '80%', figures: [{ k: 'พื้นที่อาคารรวมสูงสุด', v: '19,200 ตร.ม.' }, { k: 'ค่าก่อสร้าง', v: 'ราว 18,500 บ./ตร.ม.' }], red_flags: ['เกิน 80 ห้องต้องทำ EIA'], next_steps: ['ขอผังรังวัด รูปตัด 2H ยังไม่ส่งเพราะไม่ทราบความลึกแปลง (ตัวอย่าง)'], visuals: [{ type: 'table', title: 'ตรวจความสูง', note: '2H ตัวอย่าง', cols: ['รายการ', 'ค่า (ม.)', 'ผล'], rows: [['อาคารที่เสนอ', '28', 'ผ่าน'], ['เพดาน 2H', '44', 'เกณฑ์']] }], reviewed: false, include: true, judge: '' },
-          { p: 'rooq', headline: 'คู่แข่ง 8 โครงการในรัศมี 1.5 กม. (ตัวอย่าง)', confidence: '50%', figures: [{ k: 'ราคาเฉลี่ย', v: '95,000 บ./ตร.ม.' }], competitors: [{ name: 'โครงการตัวอย่าง 1', distance_km: '0.41', price: '86,000', sold_pct: '15%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 2', distance_km: '0.46', price: '115,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 3', distance_km: '0.87', price: '212,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 4', distance_km: '0.99', price: '153,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 5', distance_km: '1.01', price: '169,000', sold_pct: '36%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 6', distance_km: '1.05', price: '156,000', sold_pct: '71%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 7', distance_km: '1.23', price: '152,000', sold_pct: '93%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 8', distance_km: '1.44', price: '138,000', sold_pct: '68%', src: 'ตัวอย่าง' }], reviewed: false, include: true, judge: '' },
+          { p: 'rooq', headline: 'คู่แข่ง 8 โครงการในรัศมี 1.5 กม. (ตัวอย่าง)', confidence: '50%', figures: [{ k: 'ราคาเฉลี่ย', v: '95,000 บ./ตร.ม.' }], competitors: [{ name: 'โครงการตัวอย่าง 1', distance_km: '0.41', lat: 13.664390, lng: 100.690995, price: '86,000', sold_pct: '15%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 2', distance_km: '0.46', lat: 13.657317, lng: 100.687646, price: '115,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 3', distance_km: '0.87', lat: 13.666224, lng: 100.682939, price: '212,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 4', distance_km: '0.99', lat: 13.660425, lng: 100.698217, price: '153,000', sold_pct: '100%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 5', distance_km: '1.01', lat: 13.652674, lng: 100.692293, price: '169,000', sold_pct: '36%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 6', distance_km: '1.05', lat: 13.657974, lng: 100.679979, price: '156,000', sold_pct: '71%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 7', distance_km: '1.23', price: '152,000', sold_pct: '93%', src: 'ตัวอย่าง' }, { name: 'โครงการตัวอย่าง 8', distance_km: '1.44', price: '138,000', sold_pct: '68%', src: 'ตัวอย่าง' }], reviewed: false, include: true, judge: '' },
           { p: 'valiq', headline: 'ช่วงราคากลาง 105,000 ถึง 118,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอ', confidence: '75%', figures: [{ k: 'ค่ากลาง', v: '112,000 บ./ตร.ว.' }], red_flags: ['ราคาเสนอขายสูงกว่าค่ากลาง 7%'], reviewed: false, include: true, judge: '' }],
         stratcom: { inputs: {}, qf: {}, opinions: [], de: { calq: { params: { far: '3', eff_pct: '70' }, manual_values: {}, overridden_keys: [], judgement: '' } },
           chain: { owners: ['nitiq', 'calq', 'valiq', 'finq'], state: { nitiq: 'confirmed', calq: 'returned', valiq: 'returned', finq: 'waiting' }, deps: { finq: ['calq', 'valiq'] }, reasons: { finq: 'รอผล Calq และ Valiq ก่อนคิดผลตอบแทน' }, need_data: [] } } },
@@ -1426,10 +1383,7 @@ var Demo = (function () {
               comparables: [{ name: 'แปลงตัวอย่าง 1', kind: 'TRANSACTED', price_per_unit: '540,000 บ./ตร.ว.', date: 'มี.ค. 2568', area: '600 ตร.ว.', gross_adj_pct: '8%', src: 'Land-Price (สมมติ)' }, { name: 'แปลงตัวอย่าง 2', kind: 'ASKING', price_per_unit: '650,000 บ./ตร.ว.', date: 'ส.ค. 2569', area: '1,100 ตร.ว.', gross_adj_pct: '15%', src: 'Land-Price (สมมติ)' }] },
             reviewed: false, include: true, judge: '' }],
         stratcom: { inputs: {}, qf: {}, opinions: [], de: {},
-          chain: { owners: ['nitiq', 'calq', 'rooq', 'valiq', 'finq'], state: { nitiq: 'need_data', calq: 'passed', rooq: 'passed', valiq: 'passed', finq: 'waiting' }, deps: { valiq: ['calq', 'rooq'], finq: ['calq', 'rooq', 'valiq'] }, reasons: { nitiq: 'ทุกเคสตรวจเอกสารสิทธิ์ก่อน', calq: 'มีที่ดินพร้อมขนาด คำนวณพื้นที่สร้างได้', rooq: 'ถามเรื่องตลาดและคู่แข่ง', valiq: 'ถามราคาที่ดิน', finq: 'ถามราคาที่ดินสูงสุดที่ควรจ่าย' },
-            // as the Hub stores it: one request split at its commas and slash, with the Owner only in the note
-            need_data: ['สำเนาโฉนดทั้ง 2 ฉบับหน้า-หลัง', 'ภาระจำยอมหรือทางเข้าออกของแปลง', 'ราคาประเมินราชการที่ใช้ 85', '000 บาท', 'ตร.ว.'],
-            notes: [{ owner: 'nitiq', gate: 'need_data', kind: 'need_data', reason_th: 'Nitiq ยังสรุปเอกสารสิทธิ์ไม่ได้ (ตัวอย่าง)', items: ['สำเนาโฉนดทั้ง 2 ฉบับหน้า-หลัง', 'ภาระจำยอมหรือทางเข้าออกของแปลง', 'ราคาประเมินราชการที่ใช้ 85', '000 บาท', 'ตร.ว.'] }] } } },
+          chain: { owners: ['nitiq', 'calq', 'rooq', 'valiq', 'finq'], state: { nitiq: 'running', calq: 'passed', rooq: 'passed', valiq: 'passed', finq: 'waiting' }, deps: { valiq: ['calq', 'rooq'], finq: ['calq', 'rooq', 'valiq'] }, reasons: { nitiq: 'ทุกเคสตรวจเอกสารสิทธิ์ก่อน', calq: 'มีที่ดินพร้อมขนาด คำนวณพื้นที่สร้างได้', rooq: 'ถามเรื่องตลาดและคู่แข่ง', valiq: 'ถามราคาที่ดิน', finq: 'ถามราคาที่ดินสูงสุดที่ควรจ่าย' }, need_data: [] } } },
       handoffs: [{ request_id: 'MB-SAMPLE-03-calq-1', target: 'calq', status: 'done', created_at: '2026-12-23 16:05', returned_at: '2026-12-23 17:10', ask: 'คำนวณพื้นที่สร้างได้และราคาที่ดินสูงสุด' }] },
     { case_id: 'MB-SAMPLE-02', created_at: '2026-12-24 07:02', name: 'ลูกค้าตัวอย่าง B', email: 'sample-b@example.com', asset_type: 'condo', tier: 'scan', tier_raw: 'Free scan', status: 'received', excluded_check: '', payment_status: 'n/a', question: 'คอนโด 1 ห้อง สุขุมวิท 22 ควรตั้งราคาขายเท่าไร', location_text: 'สุขุมวิท 22 (ตัวอย่าง)', answer: null, handoffs: [], calqInputs: null, fileList: [], staleList: [] }
   ];
@@ -1486,7 +1440,7 @@ var Demo = (function () {
     stratcomChainResume: function (p) { var c = find(p.id), ch = st(c).chain; ch.stopped = false; Object.keys(ch.state).forEach(function (k) { if (ch.state[k] === 'stopped') ch.state[k] = 'running'; }); ch.outcome = ''; return dto(c); },
     stratcomChainWake: function (p) { var c = find(p.id), ch = st(c).chain; ch.state[p.owner] = 'running'; ch.wake = (ch.wake || []).concat([p.owner]); ho(c, p.owner, 'ปลุกอีกครั้ง'); return dto(c); },
     stratcomChainConfirm: function (p) { var c = find(p.id), ch = st(c).chain; ch.state[p.owner] = 'confirmed'; ch.notes = ch.notes || {}; ch.notes[p.owner] = p.note || ''; return dto(c); },
-    stratcomChainSaveInput: function (p) { var c = find(p.id), s = st(c); if (p.need) s.inputs['need_' + p.need.length + '_' + Object.keys(s.inputs).length] = { v: p.value, at: '2026-12-24 18:00', q: p.need }; else s.inputs[p.key] = p.value; s.chain.need_data = (s.chain.need_data || []).filter(function (x) { return (x.key || x) !== p.key; }); return dto(c); },
+    stratcomChainSaveInput: function (p) { var c = find(p.id), s = st(c); s.inputs[p.key] = p.value; s.chain.need_data = (s.chain.need_data || []).filter(function (x) { return (x.key || x) !== p.key; }); return dto(c); },
     stratcomSaveDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = { params: p.params, manual_values: p.manual_figures, overridden_keys: p.overridden_keys, judgement: p.judgement, reviewed: p.reviewed, saved_at: nowText() }; return dto(c); },
     stratcomDispatchDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = { params: p.params, manual_values: p.manual_figures, overridden_keys: p.overridden_keys, judgement: p.judgement, reviewed: p.reviewed, dispatched_at: nowText() }; s.chain.state[p.target] = 'running'; ho(c, p.target, p.ask); return dto(c); },
     stratcomRefreshDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = s.de[p.target] || { params: {}, manual_values: {} }; s.de[p.target].refreshed_at = nowText(); return dto(c); },
