@@ -308,3 +308,9 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .net.demo{color:#C9A24B}.net.demo i{background:#C9A24B;box-shadow:0 0 5px 1px rgba(201,162,75,.6)}
 @keyframes netpulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.9);opacity:0}}
 @media (prefers-reduced-motion:reduce){.net.on i::after{animation:none;display:none}}
+/* Report steps: light grey / black, chosen gold / black */
+.tabs.sub button{background:#E6E8EC;color:#111;font-weight:600}
+.tabs.sub button.on{background:#C9A24B;color:#111;font-weight:700}
+/* Decision buttons: white / navy, chosen gold / black */
+.sq-grid.v3 .sq{background:#fff;color:#0A1F3C;box-shadow:inset 0 0 0 1.5px #0A1F3C}
+.sq-grid.v3 .sq.on{background:#C9A24B;color:#111;box-shadow:inset 0 0 0 1.5px #C9A24B;font-weight:700}
