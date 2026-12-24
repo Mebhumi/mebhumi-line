@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 var CFG = window.STRATCOM_CONFIG || {};
-var DEMO = !CFG.apiUrl;
+var DEMO = !CFG.apiUrl || /[?&]demo=1\b/.test(location.search);
 var OWNERS = [['nitiq', 'Nitiq', 'กฎหมายและเอกสารสิทธิ์'], ['calq', 'Calq', 'ผังเมือง พื้นที่อาคาร ต้นทุน'], ['rooq', 'Rooq', 'ทำเลและตลาด'], ['valiq', 'Valiq', 'ช่วงราคากลาง'], ['finq', 'Finq', 'การเงินและผลตอบแทน']];
 var VERDICTS = ['Go', 'Go with Conditions', 'Hold', 'Reposition', 'No-Go', 'Exit / Monetise'];
 var STATUS = { received: 'รับเรื่องแล้ว', in_analysis: 'กำลังวิเคราะห์', result_ready: 'ผลพร้อมแล้ว', moved_advisory: 'ย้ายไปบริการมีค่าบริการ', declined: 'ไม่รับเรื่อง' };
@@ -33,7 +33,7 @@ var DB = (function () {
     if (dbp) return dbp;
     dbp = new Promise(function (res) {
       try {
-        var r = indexedDB.open('stratcom', 1);
+        var r = indexedDB.open(DEMO ? 'stratcom-demo' : 'stratcom', 1);
         r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
         r.onsuccess = function () { res(r.result); };
         r.onerror = function () { res(null); };
@@ -455,20 +455,29 @@ function wireChainButtons() {
   });
 }
 
+/* Owner keys from a plan, whatever shape it comes in: 'Calq', 'calq' or { owner: 'calq' } */
+function ownerKeys(x) { return [].concat(x || []).map(function (o) { return String(typeof o === 'string' ? o : (o && (o.owner || o.key || o.p || o.name)) || '').toLowerCase(); }).filter(Boolean); }
 function handoffPlan(btn) {
   var c = S.c; btn.disabled = true; btn.textContent = 'กำลังวางแผน…';
-  API.call('stratcomChainPlan', { id: c.case_id }).then(function (p) {
+  var open = function (p, err) {
     btn.disabled = false; btn.textContent = 'Hand off';
-    p = p || {};
-    var pick = p.owners || [], ready = p.ready || [], all = (p.all && p.all.length ? p.all : OWNERS.map(function (o) { return o[0]; }));
-    sheet('<h2>Hand off ' + esc(c.case_id) + '</h2>' +
-      '<div class="step-t">1 เลือก Owner ที่จะทำงานนี้</div><p class="small muted">ระบบเลือกตามโจทย์ไว้ให้แล้ว แตะเพื่อเลือกหรือยกเลิก</p>' +
-      '<div class="pick-grid">' + all.map(function (k) { var kk = String(k).toLowerCase(), d = OWNERS.filter(function (o) { return o[0] === kk; })[0];
-        return '<label class="pick"><input type="checkbox" data-hp="' + esc(k) + '"' + (pick.indexOf(k) >= 0 ? ' checked' : '') + '><span><b>' + esc(ownerName(k)) + '</b><small>' + esc(d ? d[2] : '') + '</small><small>' + (ready.indexOf(k) >= 0 ? 'เริ่มได้ทันที' : pick.indexOf(k) >= 0 ? 'เริ่มหลัง Owner ก่อนหน้า' : '') + '</small></span></label>'; }).join('') + '</div>' +
-      ((p.wake || []).length ? '<p class="small muted">จะปลุกใหม่: ' + esc(p.wake.map(ownerName).join(', ')) + '</p>' : '') +
+    p = (p && (p.plan || p)) || {};
+    var ch = p.chain || {}, pick = ownerKeys(p.owners || ch.owners), ready = ownerKeys(p.ready), wake = ownerKeys(p.wake);
+    var reasons = p.reasons || ch.reasons || {}, skipped = p.skipped || ch.skipped || {};
+    var all = ownerKeys(p.all); OWNERS.forEach(function (o) { if (all.indexOf(o[0]) < 0) all.push(o[0]); });
+    var why = function (k) { var r = reasons[k] || reasons[ownerName(k)] || skipped[k] || ''; return typeof r === 'string' ? r : JSON.stringify(r); };
+    sheet('<h2>Hand off ' + esc(c.case_id) + '</h2>' + (err ? '<div class="banner warn">วางแผนอัตโนมัติไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
+      '<div class="step-t">1 เลือก Owner ที่จะทำงานนี้</div><p class="small muted">ติ๊ก ☑ ที่ Owner ที่ต้องการ ระบบติ๊กตามโจทย์ไว้ให้แล้ว แตะเพื่อเลือกหรือเอาออก</p>' +
+      '<div class="row" style="margin:4px 0 6px"><button class="btn" id="hp-all">เลือกทั้งหมด</button><button class="btn" id="hp-none">เอาออกทั้งหมด</button></div>' +
+      '<div class="pick-list">' + all.map(function (k) { var d = OWNERS.filter(function (o) { return o[0] === k; })[0], w = why(k), on = pick.indexOf(k) >= 0;
+        return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (on ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
+          (ready.indexOf(k) >= 0 ? '<small class="ok">เริ่มได้ทันที</small>' : on && ready.length ? '<small>เริ่มหลัง Owner ก่อนหน้า</small>' : '') + (wake.indexOf(k) >= 0 ? '<small>จะปลุกใหม่</small>' : '') +
+          (w ? '<small class="why">' + esc(w) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' +
       '<div class="step-t">2 เพิ่มไฟล์ให้ Owner (ถ้ามี)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง หรือเอกสารอื่น ไฟล์ละไม่เกิน 10 MB</p>' +
       '<label class="sq file-btn">เลือกไฟล์<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
       '<div class="step-t">3 ส่ง</div><button class="sq main wide-sq" id="hp-send">ส่ง Hand off</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
+    $('#hp-all').onclick = function () { $$('[data-hp]').forEach(function (x) { x.checked = true; }); };
+    $('#hp-none').onclick = function () { $$('[data-hp]').forEach(function (x) { x.checked = false; }); };
     var files = [];
     $('#hp-files').onchange = function () {
       Array.prototype.forEach.call(this.files, function (f) { if (f.size > 10 * 1024 * 1024) toast(f.name + ' ใหญ่เกิน 10 MB'); else files.push(f); });
@@ -494,7 +503,8 @@ function handoffPlan(btn) {
         API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
       }).catch(function () {});
     };
-  }, function (e) { btn.disabled = false; btn.textContent = 'Hand off'; fail(e); });
+  };
+  API.call('stratcomChainPlan', { id: c.case_id }).then(function (p) { open(p); }, function (e) { open({}, (e && e.message) || 'เกิดข้อผิดพลาด'); });
 }
 
 /* ---------- Owner: result, Owner Desk (accept, revise, instruct, ack) and the owner's DE ---------- */
@@ -1130,7 +1140,7 @@ function showSettings() {
     var done = function () { DB.set('session', '').then(function () { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); location.reload(); }); };
     API.call('appSignOut', null).then(done, done);
   }); };
-  $('#clear').onclick = function () { confirmSheet('ล้างข้อมูลในเครื่อง?', 'ร่างที่ยังไม่บันทึกและกล่องรอส่งจะหายไป', 'ล้างข้อมูล', function () { indexedDB.deleteDatabase('stratcom'); location.reload(); }); };
+  $('#clear').onclick = function () { confirmSheet('ล้างข้อมูลในเครื่อง?', 'ร่างที่ยังไม่บันทึกและกล่องรอส่งจะหายไป', 'ล้างข้อมูล', function () { indexedDB.deleteDatabase(DEMO ? 'stratcom-demo' : 'stratcom'); location.reload(); }); };
 }
 
 /* ---------- bottom sheet ---------- */
@@ -1200,6 +1210,30 @@ var Demo = (function () {
         stratcom: { inputs: {}, qf: {}, opinions: [], de: { calq: { params: { far: '3', eff_pct: '70' }, manual_values: {}, overridden_keys: [], judgement: '' } },
           chain: { owners: ['nitiq', 'calq', 'valiq', 'finq'], state: { nitiq: 'confirmed', calq: 'returned', valiq: 'returned', finq: 'waiting' }, deps: { finq: ['calq', 'valiq'] }, reasons: { finq: 'รอผล Calq และ Valiq ก่อนคิดผลตอบแทน' }, need_data: [] } } },
       handoffs: [{ request_id: 'MB-SAMPLE-01-nitiq-1', target: 'nitiq', status: 'done', created_at: '2026-12-24 08:21', returned_at: '2026-12-24 08:40' }, { request_id: 'MB-SAMPLE-01-calq-1', target: 'calq', status: 'done', created_at: '2026-12-24 08:41', returned_at: '2026-12-24 09:05' }] },
+    { case_id: 'MB-SAMPLE-03', created_at: '2026-12-23 15:40', name: 'ลูกค้าตัวอย่าง C', email: 'sample-c@example.com', asset_type: 'land', tier: 'deep', tier_raw: 'Rapid Site Screening', status: 'in_analysis', excluded_check: 'checked by Top: OK (2026-12-23 16:00)', payment_status: 'paid', report_lang: 'th',
+      question: '[Template: Rapid Site Screening] | Brief: ที่ดินตัวอย่าง 2-0-0 ไร่ (800 ตร.ว.) ซอยสุขุมวิทตัวอย่าง เขตทาง 8 ม. ห่าง BTS 600 ม. ผังสีน้ำตาล ย.8 FAR 8 OSR 4% เจ้าของเสนอขาย 1,200,000 บ./ตร.ว. ต้องการรู้ว่าทำคอนโดระดับบนได้ไหม ราคาที่ดินสูงสุดที่ควรจ่าย และคู่แข่งรอบ 1 กม. (ข้อมูลสมมติทั้งหมด เพื่อทดสอบหน้าจอ) พิกัด 13.7300000000001/100.5600000000002',
+      location_text: 'ซอยสุขุมวิทตัวอย่าง (ข้อมูลสมมติ)', size_value: '2', size_unit: 'rai', frontage_m: '30', price_value: '1200000', route_to: 'advisory', fileList: [{ name: 'โฉนดตัวอย่าง.pdf', url: 'https://example.com/sample-deed.pdf' }], staleList: [],
+      answer: { verdict: '', bottomLine: '', exec: [], judgement: [], risks: [], assumptions: [], checks: [], facts: [], nextStep: '', notes: '', approved: false,
+        sections: [
+          { p: 'Calq', request_id: 'MB-SAMPLE-03-calq-1', headline: 'ย.8 FAR 8 สร้างได้ราว 25,600 ตร.ม. สูงได้ 22.9 ม. เพราะเขตทาง 8 ม. ไม่ผ่านเกณฑ์อาคารสูง', confidence: '82%', returnedAt: '2026-12-23 17:10',
+            figures: [{ k: 'ที่ดิน', v: '800 ตร.ว. = 3,200 ตร.ม.', src: 'โจทย์ (สมมติ)' }, { k: 'GFA สูงสุดตาม FAR', v: '25,600 ตร.ม.', src: 'HABU: 8 × 3,200' }, { k: 'GFA ที่ใช้ได้จริง', v: '9,999 ตร.ม.', src: 'HABU: ไม่ผ่านเงื่อนไขอาคารใหญ่พิเศษ (เขตทาง 8 ม. < 10 ม.)' }, { k: 'ความสูงสูงสุด', v: '22.9 ม. · 7 ชั้น', src: 'กฎ.33 ข้อ 2' }, { k: 'ราคาที่ดินสูงสุด (GP 25%)', v: '≈ 520,000 บ./ตร.ว.', src: 'QuickFeas (สมมติ)' }],
+            findings: ['เขตทาง 8 ม. ทำให้สร้างอาคารสูงไม่ได้ จึงใช้ FAR ได้ไม่ถึงครึ่ง', 'ราคาเสนอ 1.2 ล้าน/ตร.ว. สูงกว่าเพดานที่คำนวณได้มาก'], assumptions: ['ชั้นละ 3.2 ม.', 'ถอยร่นหน้า 6 ม.'], sources: ['HABU', 'QuickFeas', 'https://example.com/a-very-long-source-link-that-should-wrap-inside-the-card-without-pushing-the-screen-sideways/2026/12/23'],
+            visuals: [{ type: 'table', title: 'Calq 1 · ตรวจข้อกฎหมายรายข้อ', note: 'คัดกรองจากเอกสาร (ตัวอย่าง)', cols: ['ข้อกำหนด', 'กฎหมาย', 'เกณฑ์', 'แปลงนี้', 'ผล'], rows: [['ถนนสำหรับอาคารสูง', 'กฎ.33 ข้อ 2', 'เขตทาง ≥ 10 ม.', '8 ม.', 'ไม่ผ่าน'], ['FAR', 'ผังเมืองรวม', '≤ 8 : 1', '3.1 : 1', 'ผ่าน'], ['OSR', 'ผังเมืองรวม', '≥ 4%', '18%', 'ผ่าน'], ['เส้น 2H', 'กฎ.55 ข้อ 44', 'สูง ≤ 2 × (เขตทาง + ถอย)', '22.9 ≤ 28', 'ผ่าน']] }],
+            sec: { row: 8, D: 100, front: 6, x: 6, bd: 70, rear: 24, H: 22.9, floors: 7, hCap: 22.99, h2front: 28 }, reviewed: false, include: true, judge: '' },
+          { p: 'rooq', request_id: 'MB-SAMPLE-03-rooq-1', headline: 'คอนโดระดับบนในรัศมี 1 กม. ขายช้า ราคาเฉลี่ย 210,000 บ./ตร.ม.', verdict: 'Moderate market', confidence: '60%', returnedAt: '2026-12-23 17:30',
+            figures: [{ k: 'ราคาเฉลี่ยคู่แข่ง', v: '210,000 บ./ตร.ม.', src: 'BKK-Condo (สมมติ)' }, { k: 'อัตราขายเฉลี่ย', v: '2.4 ยูนิต/เดือน/โครงการ', src: 'BKK-Condo (สมมติ)' }],
+            findings: ['**สรุป:** ราคาที่ตลาดรองรับ 190,000-230,000 บ./ตร.ม.\n\n| โครงการ | ราคา | ขายแล้ว |\n|---|---|---|\n| ตัวอย่าง A | 205,000 | 70% |\n| ตัวอย่าง B | 232,000 | 41% |'],
+            red_flags: ['ซัพพลายเหลือขาย 2,100 ยูนิตในรัศมี 1 กม.'], next_steps: ['Valiq ใช้ช่วงราคานี้เทียบ Residual'], sources: ['BKK-Condo (สมมติ)'],
+            competitors: [{ no: '1', name: 'คอนโดตัวอย่าง A', distance_km: '0.15', price: '205,000', sold_pct: '70%', src: 'BKK-Condo (สมมติ)' }, { no: '2', name: 'คอนโดตัวอย่าง B', distance_km: '0.42', price: '232,000', sold_pct: '41%', src: 'BKK-Condo (สมมติ)' }, { no: '3', name: 'คอนโดตัวอย่าง C ชื่อยาวมากเพื่อทดสอบการตัดบรรทัด', distance_km: '0.80', price: 'ไม่มีข้อมูล', sold_pct: '95%', src: 'BKK-Condo (สมมติ)' }],
+            reviewed: false, include: true, judge: '' },
+          { p: 'valiq', request_id: 'MB-SAMPLE-03-valiq-1', headline: 'ช่วงราคากลาง 480,000 ถึง 560,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอมาก', confidence: '70%', returnedAt: '2026-12-23 18:00',
+            figures: [{ k: 'ค่ากลาง', v: '520,000 บ./ตร.ว.', src: 'Valiq (สมมติ)' }], red_flags: ['ราคาเสนอสูงกว่าค่ากลาง 131%'],
+            extra: { range: { low: 480000, mid: 520000, high: 560000, unit: 'บ./ตร.ว.', total_low_thb: 384000000, total_mid_thb: 416000000, total_high_thb: 448000000, status: 'ok', primary: 'Residual + Comparison', half_width_pct: '7.7%' },
+              comparables: [{ name: 'แปลงตัวอย่าง 1', kind: 'TRANSACTED', price_per_unit: '540,000 บ./ตร.ว.', date: 'มี.ค. 2568', area: '600 ตร.ว.', gross_adj_pct: '8%', src: 'Land-Price (สมมติ)' }, { name: 'แปลงตัวอย่าง 2', kind: 'ASKING', price_per_unit: '650,000 บ./ตร.ว.', date: 'ส.ค. 2569', area: '1,100 ตร.ว.', gross_adj_pct: '15%', src: 'Land-Price (สมมติ)' }] },
+            reviewed: false, include: true, judge: '' }],
+        stratcom: { inputs: {}, qf: {}, opinions: [], de: {},
+          chain: { owners: ['nitiq', 'calq', 'rooq', 'valiq', 'finq'], state: { nitiq: 'running', calq: 'passed', rooq: 'passed', valiq: 'passed', finq: 'waiting' }, deps: { valiq: ['calq', 'rooq'], finq: ['calq', 'rooq', 'valiq'] }, reasons: { nitiq: 'ทุกเคสตรวจเอกสารสิทธิ์ก่อน', calq: 'มีที่ดินพร้อมขนาด คำนวณพื้นที่สร้างได้', rooq: 'ถามเรื่องตลาดและคู่แข่ง', valiq: 'ถามราคาที่ดิน', finq: 'ถามราคาที่ดินสูงสุดที่ควรจ่าย' }, need_data: [] } } },
+      handoffs: [{ request_id: 'MB-SAMPLE-03-calq-1', target: 'calq', status: 'done', created_at: '2026-12-23 16:05', returned_at: '2026-12-23 17:10', ask: 'คำนวณพื้นที่สร้างได้และราคาที่ดินสูงสุด' }] },
     { case_id: 'MB-SAMPLE-02', created_at: '2026-12-24 07:02', name: 'ลูกค้าตัวอย่าง B', email: 'sample-b@example.com', asset_type: 'condo', tier: 'scan', tier_raw: 'Free scan', status: 'received', excluded_check: '', payment_status: 'n/a', question: 'คอนโด 1 ห้อง สุขุมวิท 22 ควรตั้งราคาขายเท่าไร', location_text: 'สุขุมวิท 22 (ตัวอย่าง)', answer: null, handoffs: [], calqInputs: null, fileList: [], staleList: [] }
   ];
   var desks = {
@@ -1264,7 +1298,7 @@ var Demo = (function () {
     stratcomOwnerRequestRevision: function (p) { var x = deskBySub(p.submission_id); x.o.latest.status = 'revision_requested'; x.o.chip_status = 'revision_requested'; cmd(x.d, x.o.owner, 'revision', p.instruction); return x.d; },
     stratcomOwnerSendInstruction: function (p) { var d = deskOf(p.case_id); cmd(d, p.owner, 'instruction', p.message); return d; },
     stratcomOwnerAck: function (p) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].commands.forEach(function (m) { if (m.command_id === p.command_id) { m.ack_status = 'acked'; m.ack_at = nowText(); m.ack_note = p.note || ''; out = desks[k]; } }); }); if (!out) throw { code: 'error', message: 'Command not found' }; return out; },
-    stratcomGetCaseGeo: function (id) { find(id); return id === 'MB-SAMPLE-01' ? { caseId: id, lat: 13.6612, lng: 100.6891, source: 'ตัวอย่าง' } : { caseId: id }; },
+    stratcomGetCaseGeo: function (id) { find(id); return id === 'MB-SAMPLE-01' ? { caseId: id, lat: 13.6612, lng: 100.6891, source: 'ตัวอย่าง' } : id === 'MB-SAMPLE-03' ? { caseId: id, lat: 13.73, lng: 100.56, source: 'ตัวอย่าง' } : { caseId: id }; },
     stratcomMarqSearchByEmail: function (em) { var hit = cases.filter(function (c) { return c.email === em; })[0]; return { total: hit ? 1 : 0, people: hit ? [{ person_id: 'P-SAMPLE-' + hit.case_id.slice(-2), name: hit.name, email: em, stage: 'ลูกค้าตัวอย่าง' }] : [], activities: marq.filter(function (a) { return a.email === em; }) }; },
     stratcomMarqSaveActivity: function (p) { marq.unshift(clone(p)); return { ok: true }; },
     adminImportHandoffs: function (id) { var c = find(id); return { imported: 0, handoffs: c.handoffs }; },

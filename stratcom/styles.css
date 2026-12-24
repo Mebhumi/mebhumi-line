@@ -232,3 +232,16 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .tabs.owners button small{color:#3A4150;opacity:1}
 .tabs.owners button.on{background:#B8902F;color:#fff;font-weight:700}
 .tabs.owners button.on small{color:#fff}
+/* Hand off: one Owner per row with a clear tick box */
+.pick-list{border-top:1px solid var(--line)}
+.pick2{display:flex;align-items:flex-start;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.pick2 input{position:absolute;opacity:0;pointer-events:none}
+.pick2 .box{flex:none;width:28px;height:28px;border:2px solid #0A1F3C;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+.pick2 input:checked+.box{background:#C9A24B;border-color:#C9A24B}
+.pick2 input:checked+.box::after{content:'✓';color:#111;font-weight:800;font-size:18px;line-height:1}
+.pick2 input:focus-visible+.box{outline:3px solid #C9A24B;outline-offset:2px}
+.pick2 .txt{flex:1;min-width:0}
+.pick2 .txt b{font-size:16px}
+.pick2 .txt small{display:block;font-size:12px;color:var(--muted);line-height:1.4}
+.pick2 .txt small.ok{color:#2E7D4F}
+.pick2 .txt small.why{color:var(--ink)}
