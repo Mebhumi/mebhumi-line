@@ -1050,6 +1050,8 @@ function pdfLinks(u, name) {
    summary the report needs, unless that was written separately in the Hub. */
 function summaryLines(t) { return String(t || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').trim(); }).filter(Boolean); }
 var SNIP_LABEL = { '[F]': 'ข้อเท็จจริง', '[A]': 'สมมติฐาน', '[J]': 'ความเห็น' };
+/* Redraws the judgement inside the report area, so its sub-tabs and styles stay */
+function judgeAgain() { var box = $('#rep-in'); if (box) renderInto(box, tabJudge); else tabJudge(); }
 function tabJudge() {
   var a = S.a;
   var heads = (a.sections || []).filter(function (x) { return x && x.include !== false && (x.headline || x.hc); });
@@ -1067,7 +1069,7 @@ function tabJudge() {
     if (ex === '[]' || ex === mirror) a.exec = summaryLines(v);   // keep a separate executive summary from the Hub as it is
     a.bottomLine = v; saveDraftLocal();
   };
-  $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); tabJudge(); }; });
+  $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); $$('[data-v]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }; });
   $('#bl').oninput = function () { setSummary(this.value); };
   if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), add = heads.map(function (x) { return '- ' + ownerName(secKey(x)) + ': ' + String(x.headline || x.hc).replace(/\s+/g, ' ').trim(); }).filter(function (l) { return t.value.indexOf(l) < 0; }); if (!add.length) return toast('ใส่ครบแล้ว'); t.value = (t.value ? t.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n'); setSummary(t.value); toast('ใส่ ' + add.length + ' บรรทัดแล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
@@ -1082,8 +1084,8 @@ function editList(title, key) {
 }
 function wireLists() {
   $$('[data-li]').forEach(function (t) { t.oninput = function () { var p = t.getAttribute('data-li').split(':'); while (S.a[p[0]].length <= +p[1]) S.a[p[0]].push(''); S.a[p[0]][+p[1]] = t.value; saveDraftLocal(); }; });
-  $$('[data-del]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-del').split(':'); S.a[p[0]].splice(+p[1], 1); saveDraftLocal(); tabJudge(); }; });
-  $$('[data-add]').forEach(function (b) { b.onclick = function () { S.a[b.getAttribute('data-add')].push(''); saveDraftLocal(); tabJudge(); }; });
+  $$('[data-del]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-del').split(':'); S.a[p[0]].splice(+p[1], 1); saveDraftLocal(); judgeAgain(); }; });
+  $$('[data-add]').forEach(function (b) { b.onclick = function () { S.a[b.getAttribute('data-add')].push(''); saveDraftLocal(); judgeAgain(); }; });
 }
 function cleanAnswer(a) {
   a = clone(a); delete a._oldDraft;
