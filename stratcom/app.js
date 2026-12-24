@@ -841,8 +841,8 @@ function compMap(comps) {
   var rpx = R * 1000 / mpp, W = Math.ceil(rpx * 2 + 40), C = W / 2, rings = [];
   for (var k = R / 2; k <= R + 1e-9; k += R / 2) rings.push(k);
   var svg = '<svg class="cmap" width="' + W + '" height="' + W + '" viewBox="0 0 ' + W + ' ' + W + '" aria-hidden="true">' +
-    rings.map(function (k) { var rr = k * 1000 / mpp; return '<circle cx="' + C + '" cy="' + C + '" r="' + rr.toFixed(1) + '" class="cm-r"/><text x="' + C + '" y="' + (C - rr + 13).toFixed(1) + '" class="cm-t" text-anchor="middle">' + (Math.round(k * 100) / 100) + ' กม.</text>'; }).join('') +
-    pts.map(function (p, i) { var a = (i / pts.length) * 2 * Math.PI - Math.PI / 4, rr = p.d * 1000 / mpp, x = C + rr * Math.cos(a), y = C + rr * Math.sin(a);
+    rings.map(function (k) { var rr = k * 1000 / mpp; return '<circle cx="' + C + '" cy="' + C + '" r="' + rr.toFixed(1) + '" class="cm-r"/><text x="' + C + '" y="' + (C + rr - 5).toFixed(1) + '" class="cm-t" text-anchor="middle">' + (Math.round(k * 100) / 100) + ' กม.</text>'; }).join('') +
+    pts.map(function (p, i) { var a = (120 + 300 * (i + 0.5) / pts.length) * Math.PI / 180, rr = p.d * 1000 / mpp, x = C + rr * Math.cos(a), y = C + rr * Math.sin(a);
       return '<g class="cm-c"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11"/><text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="middle">' + esc(p.c.no || i + 1) + '</text></g>'; }).join('') +
     '<circle cx="' + C + '" cy="' + C + '" r="8" class="cm-site"/></svg>';
   return tileMap(g.lat, g.lng, z, sc, W + 10, svg) + '<div class="small muted">วงระยะวาดตามมาตราส่วนจริง หมุดคู่แข่งอยู่ที่ระยะจริงจากแปลง แต่ทิศทางวางเพื่อให้อ่านง่าย เพราะผล Rooq ไม่มีพิกัดคู่แข่ง</div>';
