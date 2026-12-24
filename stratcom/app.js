@@ -350,6 +350,9 @@ var CHAIN_TH = { passed: 'มีผลแล้ว', complete: 'มีผลแ�
 function chainLabel(s) { return CHAIN_TH[s] || CHAIN_TH[String(s || '').toLowerCase()] || s || 'ยังไม่เริ่ม'; }
 function stTone(st) { st = String(st || '').toLowerCase(); return /done|confirmed|returned|passed|complete|accepted/.test(st) ? 'ok' : /error|fail/.test(st) ? 'bad' : /running|requested|work|waiting|queued|blocked|need_data|pending|submitted|revise/.test(st) ? 'run' : 'off'; }
 /* One status word per Owner, the same everywhere: a returned result counts even when the chain has not caught up */
+/* Working light: green and pulsing while the Owner is working now (from the Hub's chain state), red and still otherwise */
+function ownerBusy(k) { return /running|requested|working/.test(String(chainState(k) || '').toLowerCase()); }
+function odot(k) { var on = ownerBusy(k); return '<i class="odot ' + (on ? 'on' : 'off') + '" role="img" aria-label="' + (on ? 'กำลังทำงาน' : 'ไม่ได้ทำงานอยู่') + '"></i>'; }
 function ownerMark(k) {
   var st = chainState(k), has = S.a && hasResult(sectionOf(k));
   if (/confirmed/.test(st)) return '✓ ยืนยันแล้ว';
@@ -522,7 +525,7 @@ function handoffPlan(btn, only) {
     sheet('<h2>Hand off</h2>' + (err ? '<div class="banner warn">ระบบวางแผนให้ไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
       '<div class="row between step-h"><div class="step-t">1 เลือก Owner</div><button class="linkbtn" id="hp-all">เลือกทั้งหมด</button></div>' +
       '<div class="pick-list">' + all.map(function (k) { var d = OWNERS.filter(function (o) { return o[0] === k; })[0], w = why(k);
-        return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (isOn(k) ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
+        return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (isOn(k) ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + odot(k) + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
           line(k) + (w ? '<small class="why">' + esc(w) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' +
       '<div class="step-t">2 แนบไฟล์ (ถ้ามี)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง ไฟล์ละไม่เกิน 10 MB</p>' +
       '<label class="sq file-btn">+ แนบไฟล์<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
@@ -562,7 +565,7 @@ function handoffPlan(btn, only) {
 /* ---------- Owner: result, Owner Desk (accept, revise, instruct, ack) and the owner's DE ---------- */
 function tabOwners() {
   var k = S.sel, s = sectionOf(k);
-  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var mk = ownerMark(o[0]); return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (mk ? '<small>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
+  var tabs = '<div class="tabs owners" role="tablist">' + OWNERS.map(function (o) { var mk = ownerMark(o[0]); return '<button role="tab" data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '"><span class="on-name">' + odot(o[0]) + o[1] + '</span>' + (mk ? '<small>' + mk + '</small>' : '') + '</button>'; }).join('') + '</div>';
   var body;
   if (!hasResult(s)) {
     var st0 = chainState(k);
