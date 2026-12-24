@@ -359,6 +359,7 @@ function ownerMark(k) {
   if (/running|requested|working/.test(st)) return has ? 'กำลังทำใหม่' : 'กำลังทำ';
   if (has) return '✓ มีผลแล้ว';
   if (/error|fail/.test(st)) return '! มีปัญหา';
+  if ((chainOf().need_data || []).some(function (n) { return n && n.owner === k; })) return 'รอข้อมูล';
   return st ? chainLabel(st) : '';
 }
 /* The Hub writes '[Template: X] | Brief: ...' in front of a question. Show the template as a tag and the brief as the question. */
