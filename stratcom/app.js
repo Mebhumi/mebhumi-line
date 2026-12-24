@@ -605,14 +605,14 @@ function handoffPlan(btn, only) {
       return '<small>ระบบไม่ได้แนะนำสำหรับโจทย์นี้</small>';
     };
     sheet('<h2>Hand off</h2>' + (err ? '<div class="banner warn">ระบบวางแผนให้ไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
-      '<div class="row between step-h"><div class="step-t">1 เลือก Owner</div><button class="linkbtn" id="hp-all">Select all</button></div>' +
+      '<div class="row between step-h"><div class="step-t">1 Choose Owners</div><button class="linkbtn" id="hp-all">Select all</button></div>' +
       '<div class="pick-list">' + all.map(function (k) { var d = OWNERS.filter(function (o) { return o[0] === k; })[0], w = why(k);
         return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (isOn(k) ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + odot(k) + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
           line(k) + (w ? '<small class="why">' + esc(w) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' +
-      '<div class="step-t">2 แนบไฟล์ (ถ้ามี)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง ไฟล์ละไม่เกิน 10 MB</p>' +
-      '<label class="sq file-btn">+ แนบไฟล์<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
+      '<div class="step-t">2 Attach files (optional)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง ไฟล์ละไม่เกิน 10 MB</p>' +
+      '<label class="sq file-btn">+ Attach files<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
       '<div class="sheet-foot"><button class="sq main wide-sq" id="hp-send">Send Hand off</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
-    var count = function () { var n = $$('[data-hp]:checked').length, b = $('#hp-send'); b.textContent = n ? 'ส่งให้ ' + n + ' Owner' : 'เลือก Owner ก่อน'; b.disabled = !n; $('#hp-all').textContent = n === $$('[data-hp]').length ? 'เอาออกทั้งหมด' : 'เลือกทั้งหมด'; };
+    var count = function () { var n = $$('[data-hp]:checked').length, b = $('#hp-send'); b.textContent = n ? 'Send to ' + n + (n === 1 ? ' Owner' : ' Owners') : 'Choose an Owner first'; b.disabled = !n; $('#hp-all').textContent = n === $$('[data-hp]').length ? 'Clear all' : 'Select all'; };
     $$('[data-hp]').forEach(function (x) { x.onchange = count; }); count();
     $('#hp-all').onclick = function () { var all1 = $$('[data-hp]:checked').length === $$('[data-hp]').length; $$('[data-hp]').forEach(function (x) { x.checked = !all1; }); count(); };
     var files = [];
