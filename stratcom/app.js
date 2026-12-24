@@ -80,7 +80,7 @@ function signIn() {
     return new Promise(function (res) {
       google.accounts.id.initialize({ client_id: CFG.clientId, auto_select: true, cancel_on_tap_outside: false, callback: function (r) { AUTH.token = r.credential; res(); } });
       google.accounts.id.prompt();
-      Splash.say('ลงชื่อเข้าใช้ด้วยบัญชี Google ของคุณ');
+      Splash.say('Sign in with your Google account');
       Splash.done();
       view('ลงชื่อเข้าใช้', 'ใช้บัญชี Google เจ้าของ Stratcom', '<div class="pad"><p>แตะปุ่มด้านล่างเพื่อลงชื่อเข้าใช้</p><div id="gbtn"></div></div>');
       google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th' });
@@ -484,7 +484,7 @@ function ownerChainHtml(k) {
     (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
     (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? '<div class="rp-blk"><div class="rp-t">ข้อความล่าสุด</div>' + md(last.ask) + '</div>' : '') : '') +
     (inChain || st ? '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" data-confirm="' + k + '"' + (on ? '' : ' disabled') + '>Confirm result</button><button class="sq" data-wake="' + k + '"' + (on ? '' : ' disabled') + '>Wake again</button></div>' : '');
-  var needHtml = needCardHtml(k);
+  var needHtml = askCardHtml(k);
   return needHtml + '<details class="ho-row ' + tone + '"><summary><span class="ho-name">' + esc(ownerName(k)) + ' status<small>' + esc(OWNERS.filter(function (o) { return o[0] === k; }).map(function (o) { return o[2]; })[0] || '') + '</small></span><span class="ho-st' + (/^(Returned|Confirmed)$/.test(label) ? ' got' : '') + '">' + esc(label) + '</span></summary><div class="ho-more">' + (more || '<div class="small muted">ยังไม่ได้ส่ง ' + esc(ownerName(k)) + ' ในรอบนี้</div>') + '</div></details>';
 }
 function wireChainButtons() {
@@ -544,6 +544,70 @@ function needCardHtml(k) {
     (done.length ? '<details class="need-done"' + (open.length ? '' : '') + '><summary>' + done.length + ' answered · tap to edit</summary>' + done.map(field).join('') + '</details>' : '') +
     '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" data-needsave="' + esc(k) + '">Save</button><button class="sq main" data-needrun="' + esc(k) + '"' + (screened() ? '' : ' disabled') + '>Recalculate</button></div></div>';
 }
+/* What an Owner asks Top for: data requests the Hub raised (need_data) and lines in the Owner's result that ask for
+   data it could not get, such as Calq's missing plot depth for the 2H section. One red Reply opens a pop-up to answer. */
+var ASK_RE = /(ขอ|ส่ง|ยืนยัน|ระบุ|หา).{0,60}(โฉนด|ผังรังวัด|ความลึก|หน้ากว้าง|เนื้อที่|รูปแปลง|ข้อมูล|ราคาซื้อขาย|IRR)|ไม่ทราบความลึก|ยังไม่มีรูปตัด|ยังไม่ส่งเพราะ|ต้องการข้อมูล/;
+function textAsks(k) {
+  var sec = sectionOf(k); if (!hasResult(sec)) return [];
+  var lines = [].concat(sec.next_steps || []).map(String).filter(function (x) { return ASK_RE.test(x); });
+  [].concat(sec.visuals || []).forEach(function (v) { if (v && v.note && /ยังไม่มีรูปตัด|ไม่ทราบความลึก|ยังไม่ส่งเพราะ/.test(String(v.note))) lines.push(String(v.note)); });
+  var seen = {}; return lines.filter(function (x) { var t = x.trim(); if (!t || seen[t]) return false; seen[t] = 1; return true; }).slice(0, 4);
+}
+function replyQ(k) { return 'คำตอบถึง ' + ownerName(k); }
+/* Top's last free-text reply to this Owner, read from the case inputs the Hub keeps (q starts with the reply label) */
+function lastReply(k) {
+  var inputs = sc().inputs || {}, q = replyQ(k), best = null;
+  Object.keys(inputs).forEach(function (key) { var x = inputs[key]; if (x && String(x.q || '').indexOf(q) === 0 && (!best || String(x.at || '') >= String(best.at || ''))) best = x; });
+  return best;
+}
+function askCardHtml(k) {
+  var formal = needItems(k), open = formal.filter(function (n) { return !n.val; }), text = textAsks(k);
+  if (!open.length && !text.length) return formal.length ? needCardHtml(k) : '';
+  var sec = sectionOf(k), back = String((sec && sec.returnedAt) || ''), rp = lastReply(k), name = esc(ownerName(k));
+  var replied = !open.length && rp && /^\d{4}-\d\d-\d\d/.test(String(rp.at || '')) && String(rp.at) > back;
+  var asks = open.map(function (n) { return n.label; }).concat(text);
+  return '<div class="card ask-card' + (replied ? ' done' : '') + '" data-owner="' + esc(k) + '">' +
+    '<div class="ask-h"><b>' + (replied ? 'You replied to ' + name : name + ' needs more information') + '</b>' +
+    '<span class="small muted">' + (replied ? 'ส่งคำตอบแล้ว ' + esc(rp.at) + ' รอ ' + name + ' คำนวณใหม่' : 'ตอบแล้ว ' + name + ' จะคำนวณใหม่ด้วยข้อมูลที่คุณให้') + '</span></div>' +
+    (replied ? '' : '<ul class="ask-l">' + asks.slice(0, 3).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>') +
+    '<button class="sq ' + (replied ? '' : 'reply ') + 'wide-sq" data-reply="' + esc(k) + '"' + (screened() ? '' : ' disabled') + '>' + (replied ? 'Reply again' : 'Reply') + '</button></div>';
+}
+function replySheet(k) {
+  var c = S.c, formal = needItems(k), text = textAsks(k), name = esc(ownerName(k));
+  var field = function (n) { return '<label class="f need-f">' + esc(n.label) + '<textarea rows="2" data-need="' + esc(n.label) + '" data-was="' + esc(n.val) + '" placeholder="Type the data or where it comes from">' + esc(n.val) + '</textarea></label>'; };
+  sheet('<div class="sh-head"><h2>Reply to ' + name + '</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+    (text.length ? '<div class="step-t">' + name + ' asked</div><ul class="ask-l">' + text.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
+    (formal.length ? '<div class="step-t">Data requested</div><div id="need-' + esc(k) + '">' + formal.map(field).join('') + '</div>' : '') +
+    '<label class="f"><span class="step-t" style="display:block;margin-left:0">Your answer</span><textarea id="rp-text" rows="4" maxlength="2000" placeholder="เช่น ความลึกแปลงราว 140 ม. หน้ากว้าง 45 ม."></textarea></label>' +
+    '<div class="sheet-foot"><div id="rp-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="rp-send">Send & recalculate</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  var showErr = function (t) { var e = $('#rp-err'); e.textContent = t; e.hidden = false; };
+  var tx = $('#rp-text'); if (tx && !formal.length) setTimeout(function () { try { tx.focus(); } catch (e) {} }, 50);
+  $('#rp-send').onclick = function () {
+    var b = this, ans = $('#rp-text').value.trim(), nf = needChanges(k).length;
+    if (!ans && !nf) return showErr('พิมพ์คำตอบก่อน แล้วกดส่ง');
+    b.disabled = true; b.textContent = 'Sending…'; $('#rp-err').hidden = true;
+    var q = replyQ(k) + (text.length ? ': ' + text.join(' / ') : '');
+    saveNeed(k).then(function () {
+      if (!ans) return null;
+      return doWork('คำตอบถึง ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: 'need', need: q.slice(0, 480), value: ans }).then(function (r) {
+        var res = r && r.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData);
+        else { var st = sc(); st.inputs = st.inputs || {}; st.inputs['need_local:reply_' + k] = { v: ans, at: '', q: q }; }
+        return r;
+      });
+    }).then(function (r) {
+      if (r && r.queued) { closeSheet(); return null; }
+      return doWork('คำนวณใหม่ ' + ownerName(k) + ' ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: [k] }).then(function (r2) {
+        if (r2.conflict) { b.disabled = false; b.textContent = 'Send & recalculate'; showErr('เคสนี้ถูกแก้จากที่อื่น คำตอบบันทึกแล้วแต่ยังไม่ได้สั่งคำนวณใหม่ ลองปิดแล้วเปิดใหม่'); return; }
+        closeSheet();
+        if (r2.queued) return;
+        var res = r2.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData);
+        toast('ส่งคำตอบแล้ว ' + ownerName(k) + ' กำลังคำนวณใหม่'); drawCase();
+        API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
+      });
+    }).catch(function (e) { b.disabled = false; b.textContent = 'Send & recalculate'; showErr('ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' ลองกดส่งอีกครั้ง'); });
+  };
+}
 function needChanges(k) {
   var box = $('#need-' + k); if (!box) return [];
   return $$('[data-need]', box).map(function (t) { return { key: t.getAttribute('data-need'), v: t.value.trim(), was: t.getAttribute('data-was') || '' }; })
@@ -560,6 +624,7 @@ function saveNeed(k, btn) {
 }
 function wireNeedCard() {
   var c = S.c;
+  $$('[data-reply]').forEach(function (b) { b.onclick = function () { replySheet(b.getAttribute('data-reply')); }; });
   $$('[data-needsave]').forEach(function (b) {
     b.onclick = function () {
       var k = b.getAttribute('data-needsave');
@@ -1469,7 +1534,7 @@ function start() {
     if (DEMO) return;
     return Promise.all([DB.get('session'), DB.get('email')]).then(function (v) {
       AUTH.session = v[0] || ''; AUTH.email = v[1] || '';
-      if (AUTH.session) { Splash.say('กำลังเปิดคิวงาน'); return hello(); }   // remembered: no Google sign-in
+      if (AUTH.session) { Splash.say('Opening your queue…'); return hello(); }   // remembered: no Google sign-in
       return signIn().then(hello);
     }).then(function (h) {
       if (!h.approved) {

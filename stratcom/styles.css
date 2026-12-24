@@ -360,3 +360,13 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 @keyframes hpspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.sh-load .spin{animation:none}}
 #hp-err{margin:0 0 8px}
+
+/* Owner asks for more information: red Reply */
+.ask-card{border-left:4px solid #C0392B}
+.ask-card.done{border-left-color:var(--line)}
+.ask-h{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.ask-l{margin:0 0 10px;padding-left:18px;font-size:14px;line-height:1.45}
+.ask-l li{margin:3px 0}
+.sq.reply{background:#C0392B;color:#fff;border-color:#C0392B}
+.sq.reply:active{background:#A93226}
+.sq.reply:disabled{opacity:.45}
