@@ -333,3 +333,17 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .net.off{color:#FF8F7E;font-weight:600}
 .net.off i::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid rgba(231,76,60,.65);animation:netpulse 1.4s ease-out infinite}
 @media (prefers-reduced-motion:reduce){.net.off i::after{animation:none;display:none}}
+/* 2026-12-24: report area. Section headings match the Owner result headings, on a grey band; buttons keep the report rules above */
+#rep-in h2{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;background:var(--soft);border-left:3px solid #C9A24B;padding:8px 12px;margin:18px 0 8px}
+#rep-in h2:first-child{margin-top:0}
+/* Owner asks for data: one card, one Save, one Recalculate */
+.need-card{border-color:#C9A24B;border-left:4px solid #C9A24B}
+.need-h{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.need-f textarea{font-size:16px;min-height:44px;resize:vertical}
+.need-done{margin:4px 0 0;border-top:1px solid var(--line);padding-top:8px}
+.need-done>summary{cursor:pointer;font-size:13px;color:var(--muted);min-height:36px;display:flex;align-items:center}
+/* satellite map: labels sit on the imagery, rings read on dark ground */
+.tmap{background:#2B3A2E}
+.tmap-l img.tmap-lbl{pointer-events:none}
+.cmap .cm-r{fill:rgba(255,255,255,.10);stroke:#fff;stroke-width:2}
+.cmap .cm-t{fill:#0A1F3C}
