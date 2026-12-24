@@ -338,7 +338,7 @@ function saveDraftLocal() {
 }
 function screened() { return /^checked by Top: OK/.test(S.c.excluded_check || ''); }
 
-var TABS = [['owners', 'ผล Owner'], ['report', 'รายงาน'], ['marq', 'Marq']];
+var TABS = [['owners', 'Owners'], ['report', 'รายงาน'], ['marq', 'Marq']];
 /* Quick answer is only for free and Quick Scan cases. */
 function caseIsQuick(c) { return /scan|quick|free/i.test(String(c.tier || '') + ' ' + String(c.tier_raw || '')); }
 function drawCase() {
@@ -856,24 +856,27 @@ function pdfLinks(u, name) {
 }
 
 /* ---------- Judgement ---------- */
+/* Overall judgement: the verdict and one summary written in full. The summary also fills the executive
+   summary the report needs, unless that was written separately in the Hub. */
+function summaryLines(t) { return String(t || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').trim(); }).filter(Boolean); }
 function tabJudge() {
   var a = S.a;
   tabBox().innerHTML = '<h2>ผลการตัดสินใจ</h2><div class="row">' + VERDICTS.map(function (v) { return '<button class="chip' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
-    '<h2><label for="bl">ข้อสรุปหลัก (Bottom line)</label></h2><textarea id="bl" rows="5">' + esc(a.bottomLine) + '</textarea>' +
+    '<h2><label for="bl">บทสรุป</label></h2><p class="small muted">เขียนรวมได้ทั้งข้อสรุป เหตุผล ความเสี่ยง สมมติฐาน และข้อเท็จจริงพร้อมที่มา ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
+    '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(s.trim()) + '</button>'; }).join('') + '</div>' +
-    editList('บทสรุปผู้บริหาร (ต้องมีก่อนปล่อยผล)', 'exec') + editList('Judgement', 'judgement') + editList('ความเสี่ยง', 'risks') + editList('สมมติฐาน', 'assumptions') + editList('สิ่งที่ต้องตรวจ', 'checks') +
-    '<h2>ข้อเท็จจริงพร้อมแหล่งที่มา</h2><div id="facts">' + a.facts.map(function (f, i) { return '<div class="grid2"><input data-ft="' + i + '" value="' + esc(f.t) + '" placeholder="ข้อเท็จจริง" aria-label="ข้อเท็จจริง"><input data-fs="' + i + '" value="' + esc(f.src) + '" placeholder="แหล่ง" aria-label="แหล่ง"></div>'; }).join('') + '</div><button class="chip dash" id="addfact">+ เพิ่มข้อเท็จจริง</button>' +
     '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
     '<h2><label for="nt">บันทึกภายใน</label></h2><textarea id="nt" rows="3">' + esc(a.notes) + '</textarea>' +
     '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
     '<div class="sticky-foot"><button class="btn primary grow" id="save">บันทึกเข้าระบบ</button><button class="btn grow" id="toreport">ดูรายงาน</button></div>';
+  var setSummary = function (v) {
+    var mirror = JSON.stringify(summaryLines(a.bottomLine)), ex = JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); }));
+    if (ex === '[]' || ex === mirror) a.exec = summaryLines(v);   // keep a separate executive summary from the Hub as it is
+    a.bottomLine = v; saveDraftLocal();
+  };
   $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); tabJudge(); }; });
-  $('#bl').oninput = function () { a.bottomLine = this.value; saveDraftLocal(); };
-  $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; a.bottomLine = t.value; saveDraftLocal(); t.focus(); }; });
-  wireLists();
-  $$('[data-ft]').forEach(function (x) { x.oninput = function () { a.facts[+x.getAttribute('data-ft')].t = x.value; saveDraftLocal(); }; });
-  $$('[data-fs]').forEach(function (x) { x.oninput = function () { a.facts[+x.getAttribute('data-fs')].src = x.value; saveDraftLocal(); }; });
-  $('#addfact').onclick = function () { a.facts.push({ t: '', src: '' }); saveDraftLocal(); tabJudge(); };
+  $('#bl').oninput = function () { setSummary(this.value); };
+  $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
   $('#nx').onchange = function () { a.nextStep = this.value; saveDraftLocal(); };
   $('#nt').oninput = function () { a.notes = this.value; saveDraftLocal(); };
   $('#save').onclick = saveAnswer;
@@ -936,10 +939,10 @@ function tabQuick() {
 function tabReport() {
   var a = S.a, c = S.c, deep = c.tier !== 'scan', qa = S.qa[c.case_id] || (S.qa[c.case_id] = {});
   var unrev = a.sections.filter(function (s) { return secKey(s) !== 'sloq' && s.include !== false && !s.hide && !s.reviewed; });
-  var execOk = a.exec.some(function (x) { return String(x).trim(); });
+  var execOk = a.exec.some(function (x) { return String(x).trim(); }) || !!String(a.bottomLine || '').trim();
   var blockers = [];
   if (!screened()) blockers.push('ยังไม่ผ่าน Triage');
-  if (deep && !execOk) blockers.push('ยังไม่มีบทสรุปผู้บริหาร');
+  if (deep && !execOk) blockers.push('ยังไม่ได้เขียนบทสรุป');
   if (deep && unrev.length) blockers.push('ยังไม่ได้ตรวจผล ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', '));
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
   tabBox().innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +

@@ -227,3 +227,8 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .card{overflow:hidden}
 .kv span:first-child{flex:0 0 38%}
 .s2-set{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2}
+/* Owners selector inside the Owners section: light grey with black text, the chosen one gold with white text */
+.tabs.owners button{background:#E6E8EC;color:#111;font-weight:600}
+.tabs.owners button small{color:#3A4150;opacity:1}
+.tabs.owners button.on{background:#B8902F;color:#fff;font-weight:700}
+.tabs.owners button.on small{color:#fff}
