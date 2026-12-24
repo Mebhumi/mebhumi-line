@@ -1,0 +1,890 @@
+/* Stratcom Mobile - works on the same server functions as the Stratcom Hub (see gas/StratcomApi.gs). */
+(function () {
+'use strict';
+var CFG = window.STRATCOM_CONFIG || {};
+var DEMO = !CFG.apiUrl;
+var OWNERS = [['nitiq', 'Nitiq', 'กฎหมายและเอกสารสิทธิ์'], ['calq', 'Calq', 'ผังเมือง พื้นที่อาคาร ต้นทุน'], ['rooq', 'Rooq', 'ทำเลและตลาด'], ['valiq', 'Valiq', 'ช่วงราคากลาง'], ['finq', 'Finq', 'การเงินและผลตอบแทน']];
+var VERDICTS = ['Go', 'Go with Conditions', 'Hold', 'Reposition', 'No-Go', 'Exit / Monetise'];
+var STATUS = { received: 'รับเรื่องแล้ว', in_analysis: 'กำลังวิเคราะห์', result_ready: 'ผลพร้อมแล้ว', moved_advisory: 'ย้ายไปบริการมีค่าบริการ', declined: 'ไม่รับเรื่อง' };
+var ROUTES = { '': '-', answer_only: 'ตอบอย่างเดียว', quick_check: 'Quick Check', advisory: 'Advisory', sloq_call: 'นัดคุย (SLOQ)', referral: 'ส่งต่อผู้เชี่ยวชาญ', decline: 'ไม่รับ' };
+var PAY = { 'n/a': 'ไม่มี', awaiting_slip: 'รอสลิป', slip_uploaded: 'ส่งสลิปแล้ว', paid: 'ชำระแล้ว', refunded: 'คืนเงินแล้ว', quote_pending: 'รอใบเสนอราคา' };
+var CALQ_FIELDS = ['job_type', 'province', 'district', 'subdistrict', 'lat', 'lng', 'station_name', 'station_dist_m', 'interchange', 'pier_dist_m', 'land_sqw', 'frontage_m', 'depth_m', 'plot_shape', 'neck_width_m', 'existing_building', 'road1_name', 'road1_row_m', 'road2_name', 'road2_row_m', 'road_status', 'road_continuity', 'zone_current', 'zone_draft', 'far_known', 'osr_known', 'planned_road', 'water_body', 'special_area', 'adjacent_rowhouses', 'product', 'floors_units', 'avg_unit_sqm', 'share_60sqm_pct', 'parking_type', 'bonus_far', 'eff_pct', 'land_price_sqw', 'brand_tier', 'rise', 'target_price_sqm', 'concost_sqm', 'gp_target_pct', 'spec_level', 'fitout', 'start_month', 'vat'];
+var A2_SUBJ = [['valuation_date', 'วันประเมิน', 'date'], ['area_sqw', 'ขนาด (ตร.ว.)', 'number'], ['frontage_m', 'หน้ากว้าง (ม.)', 'number'], ['road_kind', 'ประเภทถนน', 'road'], ['road_width_m', 'ความกว้างถนน (ม.)', 'number'], ['shape', 'รูปแปลง', 'text'], ['zoning_colour', 'สีผังเมือง', 'text'], ['far', 'FAR', 'number']];
+var A2_COMP = [['kind', 'ประเภทราคา', 'kind'], ['price_sqw', 'ราคา บ./ตร.ว.', 'number'], ['ask_discount_pct', 'ส่วนลดเสนอขาย %', 'number'], ['date', 'เดือนของราคา', 'month'], ['area_sqw', 'ขนาด (ตร.ว.)', 'number'], ['frontage_m', 'หน้ากว้าง (ม.)', 'number'], ['road_kind', 'ประเภทถนน', 'road'], ['road_width_m', 'ความกว้างถนน (ม.)', 'number'], ['shape', 'รูปแปลง', 'text'], ['zoning_colour', 'สีผังเมือง', 'text'], ['dist_km', 'ระยะห่าง (กม.)', 'number'], ['time_pct', 'ปรับเวลา %', 'number'], ['adj_location', 'ปรับทำเล %', 'number'], ['adj_potential_hbu', 'ปรับศักยภาพ %', 'number'], ['adj_size', 'ปรับขนาด %', 'number'], ['adj_shape', 'ปรับรูปแปลง %', 'number'], ['adj_frontage', 'ปรับหน้ากว้าง %', 'number'], ['adj_road_access', 'ปรับถนน %', 'number'], ['adj_zoning', 'ปรับผังเมือง %', 'number'], ['adj_other', 'ปรับอื่นๆ %', 'number']];
+var A2_OPTS = { road: [['', '-'], ['main_road', 'ถนนใหญ่'], ['soi', 'ซอย'], ['poor', 'ทางเข้าไม่ดี']], kind: [['', '-'], ['asking', 'เสนอขาย'], ['sale', 'ซื้อขายแล้ว'], ['transaction', 'โอนแล้ว (กรมที่ดิน)']] };
+var SNIPPETS = ['[F] ', '[A] ', '[J] ', 'ถ้าราคาขายลด 10% ', 'ถ้าขายช้ากว่าเป้า 6 เดือน ', 'ต้องตรวจก่อนตัดสิน: '];
+var QA = ['ข้อสรุปตามมาจากตัวเลข ไม่กระโดด', 'หน่วย ช่วงเวลา และฐานเทียบตรงกัน', 'รวมต้นทุนแฝงของที่ดินและทดสอบความอ่อนไหวแล้ว', 'ข้อสรุปอยู่ย่อหน้าแรก', 'ไม่มีตัวเลขที่ไม่มีที่มา'];
+
+/* ---------- small helpers ---------- */
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function clone(x) { return JSON.parse(JSON.stringify(x === undefined ? null : x)); }
+function toast(t) { var b = $('#toast'); b.innerHTML = '<span>' + esc(t) + '</span>'; clearTimeout(toast.t); toast.t = setTimeout(function () { b.innerHTML = ''; }, 2600); }
+function nowText() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function ownerName(k) { var o = OWNERS.filter(function (x) { return x[0] === k; })[0]; return o ? o[1] : k; }
+
+/* ---------- local storage: IndexedDB key-value + outbox (falls back to memory) ---------- */
+var DB = (function () {
+  var mem = {}, dbp = null;
+  function open() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (res) {
+      try {
+        var r = indexedDB.open('stratcom', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+    return dbp;
+  }
+  /* op: 'get' | 'put' | 'delete'. Falls back to memory when IndexedDB is missing. */
+  function run(op, k, v) {
+    return open().then(function (db) {
+      if (!db) { if (op === 'get') return mem[k] === undefined ? null : mem[k]; if (op === 'put') mem[k] = v; else delete mem[k]; return null; }
+      return new Promise(function (res, rej) {
+        var t = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'), s = t.objectStore('kv');
+        var q = op === 'get' ? s.get(k) : op === 'put' ? s.put(v, k) : s.delete(k);
+        t.oncomplete = function () { res(op === 'get' && q.result !== undefined ? q.result : null); };
+        t.onerror = function () { rej(t.error); };
+      });
+    });
+  }
+  return { get: function (k) { return run('get', k); }, set: function (k, v) { return run('put', k, v); }, del: function (k) { return run('delete', k); } };
+})();
+
+/* ---------- sign-in and device ---------- */
+var AUTH = { token: '', device: '', email: '', approved: DEMO };
+function deviceId() {
+  return DB.get('device').then(function (d) {
+    if (d) return d;
+    var a = new Uint8Array(18); crypto.getRandomValues(a);
+    d = 'and_' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    return DB.set('device', d).then(function () { return d; });
+  });
+}
+function loadGis() {
+  return new Promise(function (res, rej) {
+    if (window.google && google.accounts && google.accounts.id) return res();
+    var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = res; s.onerror = function () { rej(new Error('โหลดหน้าล็อกอิน Google ไม่ได้')); }; document.head.appendChild(s);
+  });
+}
+function signIn() {
+  return loadGis().then(function () {
+    return new Promise(function (res) {
+      google.accounts.id.initialize({ client_id: CFG.clientId, auto_select: true, cancel_on_tap_outside: false, callback: function (r) { AUTH.token = r.credential; res(); } });
+      google.accounts.id.prompt();
+      Splash.say('ลงชื่อเข้าใช้ด้วยบัญชี Google ของคุณ');
+      Splash.done();
+      view('ลงชื่อเข้าใช้', 'ใช้บัญชี Google เจ้าของ Stratcom', '<div class="pad"><p>แตะปุ่มด้านล่างเพื่อลงชื่อเข้าใช้</p><div id="gbtn"></div></div>');
+      google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th' });
+    });
+  });
+}
+
+/* ---------- server calls (the same functions google.script.run calls in the Hub) ---------- */
+var API = {
+  call: function (fn, arg) {
+    if (DEMO) return Demo.call(fn, arg);
+    if (!navigator.onLine) return Promise.reject({ code: 'offline', message: 'ไม่มีเน็ต' });
+    return post({ v: 1, token: AUTH.token, device: AUTH.device, call: fn, arg: arg }).then(function (r) {
+      if (!r.ok) throw r.error;
+      return r.result;
+    }).catch(function (e) {
+      if (e && e.code === 'unauthorized') return signIn().then(function () { return API.call(fn, arg); });
+      throw e;
+    });
+  },
+  batch: function (items) {
+    if (DEMO) return Promise.all(items.map(function (q) { return Demo.call(q.call, q.arg).then(function (r) { return { id: q.id, ok: true, result: r }; }, function (e) { return { id: q.id, ok: false, error: e }; }); }));
+    return post({ v: 1, token: AUTH.token, device: AUTH.device, batch: items }).then(function (r) { if (!r.ok) throw r.error; return r.results; });
+  }
+};
+function post(body) {
+  /* text/plain keeps this a simple request: no CORS preflight, which Apps Script cannot answer */
+  return fetch(CFG.apiUrl + (CFG.apiUrl.indexOf('?') < 0 ? '?' : '&') + 'api=stratcom', { method: 'POST', body: JSON.stringify(body), redirect: 'follow' })
+    .then(function (r) { return r.json(); })
+    .catch(function (e) { throw (e && e.code) ? e : { code: 'network', message: 'ติดต่อเซิร์ฟเวอร์ไม่ได้' }; });
+}
+
+/* ---------- outbox: work done offline, sent in order when back online ---------- */
+var Outbox = {
+  list: function () { return DB.get('outbox').then(function (l) { return l || []; }); },
+  add: function (item) {
+    return Outbox.list().then(function (l) { item.qid = 'q' + Date.now() + Math.floor(Math.random() * 1000); item.at = nowText(); l.push(item); return DB.set('outbox', l); }).then(Outbox.badge);
+  },
+  remove: function (qid) { return Outbox.list().then(function (l) { return DB.set('outbox', l.filter(function (x) { return x.qid !== qid; })); }).then(Outbox.badge); },
+  badge: function () { return Outbox.list().then(function (l) { $('#outcount').textContent = l.length ? '(' + l.length + ')' : ''; return l; }); },
+  flush: function () {
+    if (!navigator.onLine || Outbox.busy) return Promise.resolve();
+    Outbox.busy = true;
+    return Outbox.list().then(function (l) {
+      var send = l.filter(function (x) { return !x.conflict; });
+      return send.reduce(function (p, item) {
+        return p.then(function () { return sendItem(item); }).then(function (res) {
+          if (res === 'conflict') return Outbox.list().then(function (all) { all.forEach(function (x) { if (x.qid === item.qid) x.conflict = true; }); return DB.set('outbox', all); });
+          return Outbox.remove(item.qid);
+        }, function (e) { item.error = e && e.message; });
+      }, Promise.resolve());
+    }).then(function () { Outbox.busy = false; return Outbox.badge(); }, function () { Outbox.busy = false; });
+  }
+};
+
+/* The judgement part of answer_json. The chain, DE and Owner results in the same answer keep changing
+   while Owners work, so a save only checks and writes these fields, merged onto the latest answer. */
+var DEC = ['verdict', 'bottomLine', 'exec', 'judgement', 'risks', 'assumptions', 'checks', 'facts', 'nextStep', 'notes', 'approved'];
+var SEC_EDIT = ['judge', 'reviewed', 'include', 'hide'];
+function decisionPrint(a) {
+  a = normAnswer(clone(a));
+  var o = {};
+  DEC.forEach(function (k) { o[k] = a[k] === undefined ? null : a[k]; });
+  o.sec = {};
+  a.sections.forEach(function (s) { var e = {}; SEC_EDIT.forEach(function (k) { e[k] = s[k] === undefined ? null : s[k]; }); o.sec[s.p] = e; });
+  return JSON.stringify(o);
+}
+function mergeDecision(latest, mine) {
+  var out = normAnswer(clone(latest)), m = normAnswer(clone(mine));
+  DEC.forEach(function (k) { if (m[k] !== undefined) out[k] = m[k]; });
+  m.sections.forEach(function (ms) {
+    var t = out.sections.filter(function (s) { return s.p === ms.p; })[0];
+    if (!t) { out.sections.push(ms); return; }
+    SEC_EDIT.forEach(function (k) { if (ms[k] !== undefined) t[k] = ms[k]; });
+  });
+  return out;
+}
+function sendItem(item) {
+  if (item.call === 'stratcomSaveDecision') {
+    return API.call('stratcomGetCase', item.arg.id).then(function (c) {
+      if (!item.force && item.base !== undefined && decisionPrint(c.answer) !== item.base) return 'conflict';
+      return API.call('stratcomSaveDecision', { id: item.arg.id, answer: mergeDecision(c.answer, item.mine), casePatch: item.arg.casePatch || {} });
+    });
+  }
+  return API.call(item.call, item.arg);
+}
+/* Sends now when online, else keeps it in the outbox. */
+function doWork(label, fn, arg, extra) {
+  var item = Object.assign({ label: label, call: fn, arg: arg }, extra || {});
+  if (!navigator.onLine && !DEMO) return Outbox.add(item).then(function () { toast('เก็บไว้ในเครื่อง จะส่งเมื่อออนไลน์'); return { queued: true }; });
+  return sendItem(item).then(function (r) {
+    if (r === 'conflict') return { conflict: true };
+    return { result: r };
+  });
+}
+/* Runs one Hub action and shows what came back: most return the case, Owner Desk actions return the desk. */
+function act(label, fn, arg, done, btn) {
+  var old = btn && btn.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = 'กำลังส่ง…'; }
+  return doWork(label, fn, arg).then(function (r) {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+    if (r.queued) return;
+    var res = r.result;
+    if (res && res.case_id) applyCase(res);
+    else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData);
+    else if (res && Array.isArray(res.owners) && res.decision !== undefined) S.desk = res;
+    toast(done);
+    drawCase();
+  }, function (e) { if (btn) { btn.disabled = false; btn.textContent = old; } fail(e); });
+}
+
+/* ---------- screens ---------- */
+var S = { cases: [], c: null, a: null, base: null, tab: 'chain', sel: 'nitiq', qa: {}, desk: null, hos: [] };
+function view(title, sub, html, back) {
+  $('#title').textContent = title; $('#sub').textContent = sub || '';
+  $('#back').hidden = !back; $('#back').onclick = back || null;
+  $('#view').innerHTML = html; $('#view').scrollTop = 0;
+  var r = (location.hash.slice(1).split('/')[0]) || 'queue';
+  $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === (r === 'case' ? 'queue' : r)); });
+}
+function fail(e) { toast((e && e.message) || 'ทำไม่สำเร็จ'); }
+/* The cover shown while the app opens. It stays at least 1.2 s, and goes as soon as the first real screen is drawn. */
+var Splash = {
+  t0: Date.now(),
+  done: function () {
+    if (Splash.gone) return; Splash.gone = true;
+    var el = $('#splash'); if (!el) return;
+    setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.hidden = true; }, 400); }, Math.max(0, 1200 - (Date.now() - Splash.t0)));
+  },
+  say: function (t) { var e = $('#sp-sub'); if (e) e.textContent = t; }
+};
+
+function route() {
+  var p = location.hash.slice(1).split('/');
+  if (p[0] === 'case' && p[1]) return openCase(decodeURIComponent(p[1]), p[2]);
+  if (p[0] === 'outbox') return showOutbox();
+  if (p[0] === 'settings') return showSettings();
+  return showQueue();
+}
+
+var LIST_KEYS = ['id', 'created', 'question', 'tier', 'tier_raw', 'status', 'payment', 'screened'];
+function caseRow(x) { if (!Array.isArray(x)) return x || {}; var o = {}; LIST_KEYS.forEach(function (k, i) { o[k] = x[i]; }); return o; }
+function caseGroup(c) {
+  if (!/^checked by Top: OK/.test(c.screened || '')) return /excluded/.test(c.screened || '') ? 'out' : 'triage';
+  if (c.status === 'result_ready' || c.status === 'declined' || c.status === 'moved_advisory') return 'done';
+  return 'work';
+}
+function firstText(o, keys) { for (var i = 0; i < keys.length; i++) if (o && o[keys[i]]) return String(o[keys[i]]); return ''; }
+function showQueue() {
+  view('คิวงาน Stratcom', DEMO ? 'โหมดตัวอย่าง ข้อมูลสมมติ' : AUTH.email, '<p class="muted">กำลังโหลด…</p>');
+  var draw = function (boot, stale) {
+    S.cases = ((boot && boot.caseList) || []).map(caseRow);
+    var drafts = (boot && boot.intakeDrafts) || [];
+    var g = { triage: [], work: [], done: [], out: [] };
+    S.cases.forEach(function (c) { g[caseGroup(c)].push(c); });
+    var sec = function (name, items) {
+      if (!items.length) return '';
+      return '<h2>' + name + ' <span class="muted small">' + items.length + ' เคส</span></h2>' + items.map(function (c) {
+        return '<button class="card" data-open="' + esc(c.id) + '"><div class="row between small muted"><span>' + esc(c.id) + '</span><span>' + esc(c.created) + '</span></div>' +
+          '<div style="font-weight:600;margin:4px 0">' + esc(String(c.question || '(ไม่มีคำถาม)').slice(0, 200)) + '</div>' +
+          '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(c.tier) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span></div></button>';
+      }).join('');
+    };
+    var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
+      return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
+    }).join('') : '';
+    $('#view').innerHTML = (stale ? '<div class="banner warn">ไม่มีเน็ต แสดงรายการล่าสุดที่เก็บไว้</div>' : '') +
+      '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
+      '<div id="ql">' + sec('รอผ่าน Triage', g.triage) + sec('กำลังทำ', g.work) + sec('ปิดแล้ว', g.done) + sec('ตัดออก', g.out) + (S.cases.length ? '' : '<p class="muted">ยังไม่มีเคส</p>') + '</div>' + dr;
+    Splash.done();
+    $('#q').oninput = function () { var t = this.value.toLowerCase(); $$('#ql .card').forEach(function (b) { b.hidden = t && b.textContent.toLowerCase().indexOf(t) < 0; }); };
+    $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; });
+  };
+  API.call('stratcomBootstrap', null).then(function (b) { DB.set('boot', b); draw(b); }, function (e) {
+    DB.get('boot').then(function (b) { if (b) draw(b, true); else { Splash.done(); $('#view').innerHTML = '<p class="bad">' + esc(e.message || 'โหลดไม่ได้') + '</p>'; } });
+  });
+}
+
+function openCase(id, tab) {
+  S.tab = tab || S.tab || 'chain';
+  var back = function () { location.hash = 'queue'; };
+  if (!S.c || S.c.case_id !== id) { S.desk = null; S.hos = []; view(id, 'กำลังโหลด…', '<p class="muted">กำลังโหลดเคส…</p>', back); }
+  Promise.all([
+    API.call('stratcomGetCase', id).then(function (c) { DB.set('case:' + id, c); return c; }, function (e) {
+      return DB.get('case:' + id).then(function (c) { if (!c) throw e; c._stale = true; return c; });
+    }),
+    API.call('adminListHandoffs', id).then(function (h) { DB.set('hos:' + id, h); return h; }, function () { return DB.get('hos:' + id); }),
+    DB.get('draft:' + id)
+  ]).then(function (r) {
+    var c = r[0], draft = r[2];
+    S.hos = Array.isArray(r[1]) ? r[1] : ((r[1] && r[1].handoffs) || []);
+    S.c = c; S.base = decisionPrint(c.answer);
+    S.a = draft && draft.base === S.base ? mergeDecision(c.answer, draft.a) : normAnswer(clone(c.answer));
+    S.dirty = !!(draft && draft.base === S.base);
+    if (draft && draft.base !== S.base) S.a._oldDraft = draft.a;
+    drawCase();
+  }).catch(function (e) { Splash.done(); view(id, '', '<p class="bad">' + esc(e.message || 'เปิดเคสไม่ได้') + '</p>', back); });
+}
+/* Takes a fresh case from the server. A judgement draft in progress is kept and laid over it. */
+function applyCase(c) {
+  var old = S.a && S.a._oldDraft;
+  S.c = c; DB.set('case:' + c.case_id, c);
+  if (S.dirty) S.a = mergeDecision(c.answer, S.a);
+  else { S.base = decisionPrint(c.answer); S.a = normAnswer(clone(c.answer)); }
+  if (old) S.a._oldDraft = old;
+}
+function normAnswer(a) {
+  a = a || {};
+  ['exec', 'judgement', 'risks', 'assumptions', 'checks'].forEach(function (k) { if (!Array.isArray(a[k])) a[k] = []; });
+  if (!Array.isArray(a.facts)) a.facts = [];
+  if (!Array.isArray(a.sections)) a.sections = [];
+  ['verdict', 'bottomLine', 'nextStep', 'notes'].forEach(function (k) { if (a[k] === undefined || a[k] === null) a[k] = ''; });
+  return a;
+}
+function sc() { var st = (S.c.answer && S.c.answer.stratcom) || {}; return st; }
+function chainOf() { return sc().chain || {}; }
+function sectionOf(k) { return S.a.sections.filter(function (s) { return s.p === k; })[0]; }
+function stateText(v) { if (v && typeof v === 'object') v = v.status || v.state || v.code || ''; return String(v || ''); }
+function chainState(k) { var st = chainOf().state || {}; return stateText(st[k]); }
+var CHAIN_TH = { running: 'กำลังทำ', working: 'กำลังทำ', requested: 'ส่งแล้ว รอผล', waiting: 'รอคิว', queued: 'รอคิว', blocked: 'รอข้อมูล', need_data: 'รอข้อมูล', returned: 'ส่งผลกลับแล้ว', done: 'เสร็จ', confirmed: 'ยืนยันแล้ว', stopped: 'หยุดอยู่', error: 'มีปัญหา', failed: 'มีปัญหา', skipped: 'ข้าม' };
+function chainLabel(s) { return CHAIN_TH[s] || s || 'ยังไม่เริ่ม'; }
+function saveDraftLocal() {
+  S.dirty = true;
+  clearTimeout(saveDraftLocal.t);
+  saveDraftLocal.t = setTimeout(function () { DB.set('draft:' + S.c.case_id, { base: S.base, a: S.a, at: nowText() }); var n = $('#autosave'); if (n) n.textContent = 'ร่างเก็บในเครื่องแล้ว ' + nowText(); }, 500);
+}
+function screened() { return /^checked by Top: OK/.test(S.c.excluded_check || ''); }
+
+var TABS = [['chain', 'Hand off'], ['owners', 'Owner'], ['judge', 'Judgement'], ['quick', 'ตอบเร็ว'], ['report', 'รายงาน'], ['info', 'ข้อมูลเคส'], ['marq', 'Marq'], ['calq', 'Calq inputs'], ['a2', 'Valiq A2'], ['files', 'ไฟล์']];
+function drawCase() {
+  var c = S.c;
+  if (!TABS.some(function (t) { return t[0] === S.tab; })) S.tab = 'chain';
+  var stale = (c.staleList || []).filter(Boolean);
+  var html = (c._stale ? '<div class="banner warn">ไม่มีเน็ต แสดงข้อมูลล่าสุดที่เก็บไว้ งานที่ทำจะรอส่ง</div>' : '') +
+    (S.a._oldDraft ? '<div class="banner warn">มีร่างเก่าในเครื่องที่เขียนก่อนเคสนี้ถูกแก้จากที่อื่น <button class="btn" id="useold">ใช้ร่างเก่า</button> <button class="btn" id="dropold">ทิ้งร่างเก่า</button></div>' : '') +
+    (!screened() ? '<div class="banner warn"><b>ยังไม่ผ่าน Triage</b> ต้องผ่านก่อนจึงจะ Hand off ได้<div class="row" style="margin-top:8px"><button class="btn primary" id="tri-ok">ผ่าน Triage</button><button class="btn danger" id="tri-out">ตัดเคสออก</button></div></div>' : '') +
+    (stale.length ? '<div class="banner warn"><b>ผลบางส่วนอาจไม่ตรงกับข้อมูลล่าสุด</b><br>' + stale.map(function (x) { return esc(typeof x === 'string' ? x : (x.step || x.owner || '') + ' ' + (x.reason || '')); }).join('<br>') + '</div>' : '') +
+    '<div class="card" style="background:var(--soft)"><div class="small muted">' + esc(c.tier) + ' · ' + esc(STATUS[c.status] || c.status) + ' · ' + esc(c.asset_type) + '</div><div style="font-weight:600">' + esc(c.question) + '</div>' +
+    (c.location_text ? '<div class="small muted">' + esc(c.location_text) + '</div>' : '') + '</div>' +
+    '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
+  view(c.case_id, (c.name || '') + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
+  Splash.done();
+  $$('[data-tab]').forEach(function (b) { b.onclick = function () { S.tab = b.getAttribute('data-tab'); history.replaceState(null, '', '#case/' + encodeURIComponent(c.case_id) + '/' + S.tab); drawCase(); }; });
+  if ($('#tri-ok')) $('#tri-ok').onclick = function () { act('Triage ' + c.case_id, 'stratcomSetExcludedCheck', { id: c.case_id, excludedCheck: 'checked by Top: OK' }, 'ผ่าน Triage แล้ว', this); };
+  if ($('#tri-out')) $('#tri-out').onclick = function () { confirmSheet('ตัดเคส ' + c.case_id + ' ออก?', 'เคสจะไม่ถูกส่งให้ Owner', 'ตัดออก', function () { act('ตัดเคส ' + c.case_id, 'stratcomSetExcludedCheck', { id: c.case_id, excludedCheck: 'checked by Top: excluded' }, 'ตัดเคสออกแล้ว'); }); };
+  if ($('#useold')) $('#useold').onclick = function () { S.a = mergeDecision(S.c.answer, S.a._oldDraft); saveDraftLocal(); drawCase(); };
+  if ($('#dropold')) $('#dropold').onclick = function () { delete S.a._oldDraft; DB.del('draft:' + c.case_id); drawCase(); };
+  ({ chain: tabChain, owners: tabOwners, judge: tabJudge, quick: tabQuick, report: tabReport, info: tabInfo, marq: tabMarq, calq: tabCalq, a2: tabA2, files: tabFiles })[S.tab]();
+}
+
+/* ---------- Hand off and the chain: the same stratcomChainPlan + stratcomHandOff as the Hub's Hand off button ---------- */
+function needList() {
+  var nd = chainOf().need_data, out = [];
+  if (Array.isArray(nd)) nd.forEach(function (x) { if (typeof x === 'string') out.push({ key: x, label: x }); else if (x && (x.key || x.field)) out.push({ key: x.key || x.field, label: x.label || x.question || x.key || x.field, owner: x.owner }); });
+  else if (nd && typeof nd === 'object') Object.keys(nd).forEach(function (o) { (Array.isArray(nd[o]) ? nd[o] : [nd[o]]).forEach(function (x) { if (typeof x === 'string') out.push({ key: x, label: x, owner: o }); else if (x) out.push({ key: x.key || x.field, label: x.label || x.key || x.field, owner: o }); }); });
+  return out.filter(function (x) { return x.key; });
+}
+function tabChain() {
+  var c = S.c, ch = chainOf(), on = screened(), inputs = sc().inputs || {};
+  var owners = (ch.owners && ch.owners.length ? ch.owners : []);
+  var need = needList();
+  var lastHo = function (k) { var hs = S.hos.filter(function (h) { return h.target === k; }); return hs[hs.length - 1]; };
+  var rows = OWNERS.map(function (o) {
+    var st = chainState(o[0]), inChain = owners.indexOf(o[0]) >= 0, last = lastHo(o[0]);
+    var why = (ch.reasons || {})[o[0]] || (ch.skipped || {})[o[0]];
+    var dep = (ch.deps || {})[o[0]];
+    return '<div class="card"><div class="row between"><div><div style="font-weight:600">' + o[1] + '</div><div class="small muted">' + o[2] + '</div></div>' +
+      '<span class="badge">' + esc(inChain || st ? chainLabel(st) : 'ไม่อยู่ในรอบนี้') + '</span></div>' +
+      (why ? '<div class="small" style="margin-top:6px">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
+      (dep && dep.length ? '<div class="small muted">รอ ' + esc([].concat(dep).map(ownerName).join(', ')) + ' ก่อน</div>' : '') +
+      (last ? '<div class="small muted" style="margin-top:6px">ส่งล่าสุด ' + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? ' · กลับ ' + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + (last.ask ? '<br>คำสั่ง: ' + esc(last.ask) : '') + '</div>' : '') +
+      (inChain || st ? '<div class="row" style="margin-top:8px"><button class="btn" data-confirm="' + o[0] + '"' + (on ? '' : ' disabled') + '>ยืนยันผล</button><button class="btn" data-wake="' + o[0] + '"' + (on ? '' : ' disabled') + '>ปลุกอีกครั้ง</button></div>' : '') + '</div>';
+  }).join('');
+  var needHtml = need.length ? '<div class="card" style="border-color:var(--gold)"><b>Owner ขอข้อมูลเพิ่ม</b>' + need.map(function (n) {
+    return '<label class="f">' + esc(n.label) + (n.owner ? ' <span class="muted small">(' + esc(ownerName(n.owner)) + ')</span>' : '') + '<input data-need="' + esc(n.key) + '" value="' + esc(inputs[n.key] || '') + '"></label><button class="btn" data-needsave="' + esc(n.key) + '">บันทึก</button>';
+  }).join('') + '</div>' : '';
+  $('#tab').innerHTML = (on ? '' : '<div class="banner warn">ผ่าน Triage ก่อนจึงจะ Hand off ได้</div>') +
+    '<button class="btn primary wide" id="handoff"' + (on ? '' : ' disabled') + '>Hand off</button>' +
+    '<div class="row" style="margin:8px 0 12px"><button class="btn grow" id="chain-stop">หยุดรอบนี้</button><button class="btn grow" id="chain-resume">ทำต่อ</button><button class="btn grow" id="ho-import">ดึงผลกลับ</button></div>' +
+    (ch.outcome ? '<div class="banner">' + esc(typeof ch.outcome === 'string' ? ch.outcome : JSON.stringify(ch.outcome)) + '</div>' : '') +
+    needHtml + rows;
+  $('#handoff').onclick = function () { handoffPlan(this); };
+  $('#chain-stop').onclick = function () { confirmSheet('หยุดรอบ Hand off ของ ' + c.case_id + '?', 'Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก กดทำต่อได้ภายหลัง', 'หยุด', function () { act('หยุด chain ' + c.case_id, 'stratcomChainStop', { id: c.case_id }, 'หยุดแล้ว'); }); };
+  $('#chain-resume').onclick = function () { act('ทำต่อ ' + c.case_id, 'stratcomChainResume', { id: c.case_id }, 'ทำต่อแล้ว', this); };
+  $('#ho-import').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = 'กำลังดึงผล…';
+    API.call('adminImportHandoffs', c.case_id).then(function (r) { toast('ดึงผลแล้ว ' + ((r && r.imported) || 0) + ' รายการ'); openCase(c.case_id, 'chain'); }, function (e) { b.disabled = false; b.textContent = 'ดึงผลกลับ'; fail(e); });
+  };
+  $$('[data-wake]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-wake'); act('ปลุก ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainWake', { id: c.case_id, owner: k }, 'ปลุก ' + ownerName(k) + ' แล้ว', b); }; });
+  $$('[data-confirm]').forEach(function (b) {
+    b.onclick = function () {
+      var k = b.getAttribute('data-confirm');
+      textSheet('ยืนยันผล ' + ownerName(k), 'หมายเหตุ (ไม่ใส่ก็ได้)', '', 'ยืนยันผล', function (t) { act('ยืนยันผล ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainConfirm', { id: c.case_id, owner: k, note: t }, 'ยืนยันผลแล้ว'); });
+    };
+  });
+  $$('[data-needsave]').forEach(function (b) {
+    b.onclick = function () { var k = b.getAttribute('data-needsave'), v = $('[data-need="' + k + '"]').value.trim(); if (!v) return toast('ใส่ข้อมูลก่อน'); act('ข้อมูลเพิ่ม ' + k + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: k, value: v }, 'บันทึกแล้ว', b); };
+  });
+}
+function handoffPlan(btn) {
+  var c = S.c; btn.disabled = true; btn.textContent = 'กำลังวางแผน…';
+  API.call('stratcomChainPlan', { id: c.case_id }).then(function (p) {
+    btn.disabled = false; btn.textContent = 'Hand off';
+    p = p || {};
+    var pick = p.owners || [], ready = p.ready || [], all = (p.all && p.all.length ? p.all : OWNERS.map(function (o) { return o[0]; }));
+    sheet('<h2>Hand off ' + esc(c.case_id) + '</h2><p class="small muted">ระบบเลือก Owner ตามโจทย์ให้แล้ว เปลี่ยนได้ก่อนส่ง</p>' +
+      all.map(function (k) { return '<label class="check"><input type="checkbox" data-hp="' + esc(k) + '"' + (pick.indexOf(k) >= 0 ? ' checked' : '') + '> ' + esc(ownerName(k)) + (ready.indexOf(k) >= 0 ? ' <span class="small ok">เริ่มได้ทันที</span>' : pick.indexOf(k) >= 0 ? ' <span class="small muted">เริ่มหลัง Owner ก่อนหน้า</span>' : '') + '</label>'; }).join('') +
+      ((p.wake || []).length ? '<p class="small muted">จะปลุกใหม่: ' + esc(p.wake.map(ownerName).join(', ')) + '</p>' : '') +
+      '<button class="btn primary wide" id="hp-send">ส่ง Hand off</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
+    $('#hp-send').onclick = function () {
+      var ks = $$('[data-hp]:checked').map(function (x) { return x.getAttribute('data-hp'); });
+      if (!ks.length) return toast('เลือก Owner ก่อน');
+      closeSheet();
+      act('Hand off ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: ks }, 'ส่ง Hand off แล้ว').then(function () {
+        API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'chain') drawCase(); }, function () {});
+      });
+    };
+  }, function (e) { btn.disabled = false; btn.textContent = 'Hand off'; fail(e); });
+}
+
+/* ---------- Owner: result, Owner Desk (accept, revise, instruct, ack) and the owner's DE ---------- */
+function tabOwners() {
+  var k = S.sel, s = sectionOf(k);
+  var tabs = '<div class="tabs">' + OWNERS.map(function (o) { var st = chainState(o[0]); return '<button data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (/done|confirmed|returned/.test(st) ? ' ✓' : /running|requested|work/.test(st) ? ' …' : /error|fail/.test(st) ? ' !' : '') + '</button>'; }).join('') + '</div>';
+  var body;
+  if (!s || (!s.headline && !(s.figures || []).length)) {
+    body = '<p class="muted">ยังไม่มีผลจาก ' + ownerName(k) + '</p>';
+  } else {
+    body = '<div class="small muted">' + esc(OWNERS.filter(function (o) { return o[0] === k; })[0][2]) + (s.confidence ? ' · ความเชื่อมั่น ' + esc(s.confidence) : '') + '</div>' +
+      '<div style="font-size:18px;font-weight:600;margin:6px 0">' + esc(s.headline) + '</div>' + (s.verdict ? '<span class="badge">' + esc(s.verdict) + '</span>' : '') +
+      ((s.figures || []).length ? '<h2>ตัวเลขสำคัญ</h2>' + s.figures.map(function (f) { return '<div class="kv"><span>' + esc(f.k) + '</span><span>' + esc(f.v) + (f.src ? '<br><span class="muted small" style="font-weight:400">' + esc(f.src) + '</span>' : '') + '</span></div>'; }).join('') : '') +
+      list('ข้อค้นพบ', s.findings) + list('สัญญาณเตือน', s.red_flags, 'bad') + list('สมมติฐาน', s.assumptions) + list('ขั้นตอนถัดไป', s.next_steps) + list('แหล่งที่มา', s.sources) +
+      (s.full_url ? '<p><a href="' + esc(safeUrl(s.full_url)) + '" target="_blank" rel="noopener">เปิดผลฉบับเต็ม</a></p>' : '') +
+      '<h2>ความเห็นของคุณต่อผลนี้</h2><textarea id="judge-one" rows="3" placeholder="judgement ต่อ ' + ownerName(k) + '">' + esc(s.judge || '') + '</textarea>' +
+      '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
+      '<button class="btn primary" style="margin-top:8px" id="save-one">บันทึก</button><p class="small muted" id="autosave"></p>';
+  }
+  $('#tab').innerHTML = tabs + '<div class="card">' + body + '</div><div id="desk"><p class="muted small">กำลังโหลด Owner Desk…</p></div>' + deHtml(k);
+  $$('[data-sel]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-sel'); tabOwners(); }; });
+  if (s && $('#judge-one')) {
+    $('#judge-one').oninput = function () { s.judge = this.value; saveDraftLocal(); };
+    $('#rv').onchange = function () { s.reviewed = this.checked; saveDraftLocal(); };
+    $('#inc').onchange = function () { s.include = this.checked; saveDraftLocal(); };
+    $('#save-one').onclick = saveAnswer;
+  }
+  wireDE(k);
+  if (S.desk && S.desk.caseId === S.c.case_id) drawDesk(k);
+  else API.call('stratcomOwnerGetCaseDesk', S.c.case_id).then(function (d) { S.desk = d; if (S.tab === 'owners' && S.sel === k) drawDesk(k); }, function (e) { var el = $('#desk'); if (el) el.innerHTML = '<p class="bad small">' + esc(e.message || 'โหลด Owner Desk ไม่ได้') + '</p>'; });
+}
+function drawDesk(k) {
+  var el = $('#desk'); if (!el) return;
+  var d = S.desk || {}, o = (d.owners || []).filter(function (x) { return x.owner === k; })[0] || {}, l = o.latest, cid = S.c.case_id;
+  var cmds = (d.commands || []).filter(function (x) { return x.owner === k; });
+  el.innerHTML = '<h2>Owner Desk</h2><div class="card">' +
+    '<div class="row between"><b>' + esc(ownerName(k)) + '</b><span class="badge">' + esc(o.chip_status || 'ยังไม่ส่งงาน') + '</span></div>' +
+    (l ? '<div class="small muted" style="margin-top:6px">ฉบับที่ ' + esc(l.version) + ' · ส่ง ' + esc(l.submitted_at) + (l.confidence ? ' · ความเชื่อมั่น ' + esc(l.confidence) : '') + ' · ' + esc(l.status) + '</div>' +
+      (l.judgement ? '<div style="margin-top:6px"><b>' + esc(l.judgement) + '</b></div>' : '') + (l.detail_summary ? '<div class="small" style="white-space:pre-line">' + esc(l.detail_summary) + '</div>' : '') +
+      (l.top_note ? '<div class="small">หมายเหตุของคุณ: ' + esc(l.top_note) + '</div>' : '') + (l.detail_url ? '<p class="small"><a href="' + esc(safeUrl(l.detail_url)) + '" target="_blank" rel="noopener">เปิดรายละเอียด</a></p>' : '') +
+      '<div class="row" style="margin-top:8px"><button class="btn primary" data-accept="' + esc(l.submission_id) + '">รับผลนี้</button><button class="btn" data-revise="' + esc(l.submission_id) + '">ขอให้แก้</button></div>'
+      : '<p class="small muted">ยังไม่มีงานที่ส่งเข้า Desk</p>') +
+    '<button class="btn wide" style="margin-top:8px" id="ds-instr">ส่งคำสั่งให้ ' + esc(ownerName(k)) + '</button></div>' +
+    (cmds.length ? '<h2>คำสั่งที่ส่งแล้ว</h2>' + cmds.map(function (m) { return '<div class="card"><div class="small muted">' + esc(m.sent_at) + ' · ' + esc(m.type) + ' · ' + esc(m.ack_status || 'รอรับทราบ') + '</div><div>' + esc(m.message) + '</div>' + (m.ack_note ? '<div class="small">' + esc(m.ack_note) + '</div>' : '') + (/ack|done/.test(m.ack_status || '') ? '' : '<button class="btn" style="margin-top:6px" data-ack="' + esc(m.command_id) + '">ทำเครื่องหมายว่ารับทราบ</button>') + '</div>'; }).join('') : '');
+  $$('[data-accept]').forEach(function (b) { b.onclick = function () { textSheet('รับผล ' + ownerName(k), 'หมายเหตุ (ไม่ใส่ก็ได้)', '', 'รับผลนี้', function (t) { act('รับผล ' + ownerName(k) + ' ' + cid, 'stratcomOwnerAccept', { submission_id: b.getAttribute('data-accept'), note: t }, 'รับผลแล้ว'); }); }; });
+  $$('[data-revise]').forEach(function (b) { b.onclick = function () { textSheet('ขอให้ ' + ownerName(k) + ' แก้', 'ต้องแก้อะไร', '', 'ส่งคำขอแก้', function (t) { if (!t) return toast('ใส่สิ่งที่ต้องแก้ก่อน'); act('ขอแก้ ' + ownerName(k) + ' ' + cid, 'stratcomOwnerRequestRevision', { submission_id: b.getAttribute('data-revise'), instruction: t }, 'ส่งคำขอแก้แล้ว'); }); }; });
+  $('#ds-instr').onclick = function () { textSheet('ส่งคำสั่งให้ ' + ownerName(k), 'คำสั่ง', '', 'ส่งคำสั่ง', function (t) { if (!t) return toast('ใส่คำสั่งก่อน'); act('คำสั่ง ' + ownerName(k) + ' ' + cid, 'stratcomOwnerSendInstruction', { owner: k, case_id: cid, message: t }, 'ส่งคำสั่งแล้ว'); }); };
+  $$('[data-ack]').forEach(function (b) { b.onclick = function () { act('รับทราบคำสั่ง ' + cid, 'stratcomOwnerAck', { command_id: b.getAttribute('data-ack'), note: '' }, 'บันทึกแล้ว', b); }; });
+}
+/* DE: the owner's parameters, your manual figures and judgement, saved or sent back to the owner */
+function deOf(k) { return (sc().de || {})[k] || {}; }
+function kvRows(prefix, obj) {
+  var keys = Object.keys(obj || {});
+  return '<div data-kv="' + prefix + '">' + keys.concat(['']).map(function (key, i) { var v = obj && key ? obj[key] : ''; return '<div class="grid2"><input data-' + prefix + 'k="' + i + '" value="' + esc(key) + '" placeholder="ชื่อค่า" aria-label="ชื่อค่า"><input data-' + prefix + 'v="' + i + '" value="' + esc(typeof v === 'object' ? JSON.stringify(v) : v) + '" placeholder="ค่า" aria-label="ค่า"></div>'; }).join('') + '</div>';
+}
+function readKv(prefix) {
+  var out = {};
+  $$('[data-' + prefix + 'k]').forEach(function (x) { var i = x.getAttribute('data-' + prefix + 'k'), key = x.value.trim(), v = $('[data-' + prefix + 'v="' + i + '"]').value.trim(); if (key) out[key] = v; });
+  return out;
+}
+function deHtml(k) {
+  var de = deOf(k);
+  return '<h2>DE ของ ' + esc(ownerName(k)) + '</h2><div class="card"><p class="small muted">ค่าที่ Owner ใช้ ตัวเลขที่คุณกำหนดเอง และ judgement ของคุณ ส่งกลับให้ Owner คิดใหม่ได้</p>' +
+    '<b class="small">พารามิเตอร์</b>' + kvRows('dp', de.params) + '<b class="small">ตัวเลขที่กำหนดเอง</b>' + kvRows('dm', de.manual_values || de.manual_figures) +
+    '<label class="f">Judgement ของคุณต่อ ' + esc(ownerName(k)) + '<textarea id="de-judge" rows="3">' + esc(de.judgement || '') + '</textarea></label>' +
+    '<label class="check"><input type="checkbox" id="de-rv"' + (de.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label>' +
+    '<div class="row" style="margin-top:8px"><button class="btn primary grow" id="de-save">บันทึก DE</button><button class="btn grow" id="de-dispatch">ส่งให้ ' + esc(ownerName(k)) + ' คิดใหม่</button><button class="btn grow" id="de-refresh">ดึงค่าล่าสุด</button></div></div>';
+}
+function deArg(k) {
+  var de = deOf(k), params = readKv('dp'), man = readKv('dm');
+  var over = Object.keys(params).filter(function (x) { return !de.params || String(de.params[x]) !== String(params[x]); }).concat(de.overridden_keys || []);
+  return { id: S.c.case_id, target: k, params: params, manual_figures: man, judgement: $('#de-judge').value, reviewed: $('#de-rv').checked, overridden_keys: over.filter(function (x, i) { return over.indexOf(x) === i; }) };
+}
+function wireDE(k) {
+  var cid = S.c.case_id;
+  $('#de-save').onclick = function () { act('DE ' + ownerName(k) + ' ' + cid, 'stratcomSaveDE', deArg(k), 'บันทึก DE แล้ว', this); };
+  $('#de-dispatch').onclick = function () { var arg = deArg(k); textSheet('ส่ง DE ให้ ' + ownerName(k) + ' คิดใหม่', 'คำสั่งเพิ่ม (ไม่ใส่ก็ได้)', '', 'ส่ง', function (t) { arg.ask = t; act('ส่ง DE ' + ownerName(k) + ' ' + cid, 'stratcomDispatchDE', arg, 'ส่งให้ ' + ownerName(k) + ' แล้ว'); }); };
+  $('#de-refresh').onclick = function () { act('ดึง DE ' + ownerName(k) + ' ' + cid, 'stratcomRefreshDE', { id: cid, target: k }, 'ดึงค่าล่าสุดแล้ว', this); };
+}
+function list(title, arr, cls) { arr = (arr || []).filter(Boolean); return arr.length ? '<h2>' + title + '</h2><ul class="' + (cls || '') + '" style="margin:0;padding-left:20px">' + arr.map(function (x) { return '<li>' + esc(typeof x === 'string' ? x : x.t || x.k || JSON.stringify(x)) + '</li>'; }).join('') + '</ul>' : ''; }
+function safeUrl(u) { return /^(https:\/\/|blob:)/.test(String(u || '')) ? u : '#'; }
+/* A Drive file link -> a page to review it and a link that saves it to the phone. */
+function pdfUrls(u) {
+  u = String(u || ''); if (!/^(https:\/\/|blob:)/.test(u)) return null;
+  if (/^blob:/.test(u)) return { view: u, save: u };
+  var m = u.match(/\/d\/([A-Za-z0-9_-]{20,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{20,})/);
+  if (!m || !/^https:\/\/(drive|docs)\.google\.com\//.test(u)) return { view: u, save: u };
+  return { view: 'https://drive.google.com/file/d/' + m[1] + '/view', save: 'https://drive.google.com/uc?export=download&id=' + m[1] };
+}
+function pdfLinks(u, name) {
+  var L = pdfUrls(u); if (!L) return '';
+  return '<a href="' + esc(L.view) + '" target="_blank" rel="noopener">เปิดดู</a> · <a href="' + esc(L.save) + '" download="' + esc(name || 'report.pdf') + '" target="_blank" rel="noopener">บันทึกลงเครื่อง</a>';
+}
+
+/* ---------- Judgement ---------- */
+function tabJudge() {
+  var a = S.a;
+  $('#tab').innerHTML = '<h2>ผลการตัดสินใจ</h2><div class="row">' + VERDICTS.map(function (v) { return '<button class="chip' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
+    '<h2><label for="bl">ข้อสรุปหลัก (Bottom line)</label></h2><textarea id="bl" rows="5">' + esc(a.bottomLine) + '</textarea>' +
+    '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(s.trim()) + '</button>'; }).join('') + '</div>' +
+    editList('บทสรุปผู้บริหาร (ต้องมีก่อนปล่อยผล)', 'exec') + editList('Judgement', 'judgement') + editList('ความเสี่ยง', 'risks') + editList('สมมติฐาน', 'assumptions') + editList('สิ่งที่ต้องตรวจ', 'checks') +
+    '<h2>ข้อเท็จจริงพร้อมแหล่งที่มา</h2><div id="facts">' + a.facts.map(function (f, i) { return '<div class="grid2"><input data-ft="' + i + '" value="' + esc(f.t) + '" placeholder="ข้อเท็จจริง" aria-label="ข้อเท็จจริง"><input data-fs="' + i + '" value="' + esc(f.src) + '" placeholder="แหล่ง" aria-label="แหล่ง"></div>'; }).join('') + '</div><button class="chip dash" id="addfact">+ เพิ่มข้อเท็จจริง</button>' +
+    '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
+    '<h2><label for="nt">บันทึกภายใน</label></h2><textarea id="nt" rows="3">' + esc(a.notes) + '</textarea>' +
+    '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
+    '<div class="sticky-foot"><button class="btn primary grow" id="save">บันทึกเข้าระบบ</button><button class="btn grow" id="toreport">ดูรายงาน</button></div>';
+  $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); tabJudge(); }; });
+  $('#bl').oninput = function () { a.bottomLine = this.value; saveDraftLocal(); };
+  $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; a.bottomLine = t.value; saveDraftLocal(); t.focus(); }; });
+  wireLists();
+  $$('[data-ft]').forEach(function (x) { x.oninput = function () { a.facts[+x.getAttribute('data-ft')].t = x.value; saveDraftLocal(); }; });
+  $$('[data-fs]').forEach(function (x) { x.oninput = function () { a.facts[+x.getAttribute('data-fs')].src = x.value; saveDraftLocal(); }; });
+  $('#addfact').onclick = function () { a.facts.push({ t: '', src: '' }); saveDraftLocal(); tabJudge(); };
+  $('#nx').onchange = function () { a.nextStep = this.value; saveDraftLocal(); };
+  $('#nt').oninput = function () { a.notes = this.value; saveDraftLocal(); };
+  $('#save').onclick = saveAnswer;
+  $('#toreport').onclick = function () { S.tab = 'report'; drawCase(); };
+}
+function editList(title, key) {
+  var arr = S.a[key].length ? S.a[key] : [''];
+  return '<h2>' + title + '</h2><div class="list-edit" data-list="' + key + '">' + arr.map(function (v, i) { return '<div class="li"><textarea rows="2" data-li="' + key + ':' + i + '" aria-label="' + esc(title) + ' ข้อ ' + (i + 1) + '">' + esc(v) + '</textarea><button class="icon" data-del="' + key + ':' + i + '" aria-label="ลบข้อ ' + (i + 1) + '">✕</button></div>'; }).join('') + '</div><button class="chip dash" data-add="' + key + '">+ เพิ่มข้อ</button>';
+}
+function wireLists() {
+  $$('[data-li]').forEach(function (t) { t.oninput = function () { var p = t.getAttribute('data-li').split(':'); while (S.a[p[0]].length <= +p[1]) S.a[p[0]].push(''); S.a[p[0]][+p[1]] = t.value; saveDraftLocal(); }; });
+  $$('[data-del]').forEach(function (b) { b.onclick = function () { var p = b.getAttribute('data-del').split(':'); S.a[p[0]].splice(+p[1], 1); saveDraftLocal(); tabJudge(); }; });
+  $$('[data-add]').forEach(function (b) { b.onclick = function () { S.a[b.getAttribute('data-add')].push(''); saveDraftLocal(); tabJudge(); }; });
+}
+function cleanAnswer(a) {
+  a = clone(a); delete a._oldDraft;
+  ['exec', 'judgement', 'risks', 'assumptions', 'checks'].forEach(function (k) { a[k] = a[k].filter(function (x) { return String(x).trim(); }); });
+  a.facts = a.facts.filter(function (f) { return String(f.t).trim(); });
+  return a;
+}
+/* stratcomSaveDecision, as the Hub's save, after checking nobody changed the judgement meanwhile.
+   Only the judgement fields are laid over the latest answer, so Owner results that came in are kept. */
+function saveAnswer(force) {
+  var id = S.c.case_id;
+  return doWork('บันทึก judgement ' + id, 'stratcomSaveDecision', { id: id, casePatch: {} }, { base: S.base, mine: cleanAnswer(S.a), force: force === true }).then(function (r) {
+    if (r.queued) return;
+    if (r.conflict) return conflictSheet();
+    DB.del('draft:' + id); S.dirty = false;
+    if (r.result && r.result.case_id) applyCase(r.result);
+    toast('บันทึกเข้าระบบแล้ว ' + nowText());
+    if (r.result && r.result.case_id) drawCase(); else openCase(id, S.tab);
+  }, fail);
+}
+function conflictSheet() {
+  sheet('<h2>เคสนี้ถูกแก้จากที่อื่น</h2><p>มีคนแก้ judgement ของ ' + esc(S.c.case_id) + ' จากเว็บ Hub หรือเครื่องอื่นหลังจากคุณเปิดเคส</p>' +
+    '<button class="btn primary wide" id="cf-mine">บันทึกของผมทับ</button><button class="btn wide" style="margin-top:8px" id="cf-theirs">เปิดฉบับล่าสุด (ร่างของผมเก็บไว้)</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
+  $('#cf-mine').onclick = function () { closeSheet(); saveAnswer(true); };
+  $('#cf-theirs').onclick = function () { closeSheet(); openCase(S.c.case_id, S.tab); };
+}
+
+/* ---------- Quick reply: opinion, quick figures, close, upgrade to paid ---------- */
+var QF = [['unitPrice', 'ราคาต่อหน่วย'], ['areaSqM', 'พื้นที่ (ตร.ม.)'], ['monthlyRent', 'ค่าเช่าต่อเดือน'], ['annualOpex', 'ค่าใช้จ่ายต่อปี']];
+function tabQuick() {
+  var c = S.c, st = sc(), qf = st.qf || {}, ops = st.opinions || [];
+  var last = ops.length ? ops[ops.length - 1] : null;
+  $('#tab').innerHTML = '<p class="small muted">สำหรับเคสที่ตอบได้เลยโดยไม่ต้องส่ง Owner</p>' +
+    '<label class="f">ความเห็นถึงลูกค้า<textarea id="op" rows="6">' + esc(last ? (last.opinion || last.text || (typeof last === 'string' ? last : '')) : '') + '</textarea></label>' +
+    '<h2>ตัวเลขประกอบ</h2><div class="grid2">' + QF.map(function (q) { return '<label class="f">' + q[1] + '<input type="number" step="any" data-qf="' + q[0] + '" value="' + esc(qf[q[0]] || '') + '"></label>'; }).join('') + '</div>' +
+    '<label class="check"><input type="checkbox" id="op-notify" checked> แจ้งลูกค้าเมื่อปิดเคส</label>' +
+    '<div class="row" style="margin-top:8px"><button class="btn primary grow" id="op-send">ส่งความเห็น</button><button class="btn grow" id="op-close">ส่งและปิดเคส</button></div>' +
+    (/paid/.test(c.payment_status || '') ? '' : '<button class="btn wide gold" style="margin-top:12px" id="upgrade">อัปเกรดเป็นงานมีค่าบริการ</button>') +
+    (ops.length > 1 ? '<h2>ความเห็นก่อนหน้า</h2>' + ops.slice(0, -1).reverse().map(function (o) { return '<div class="card small">' + esc(o.at || o.sent_at || '') + '<div>' + esc(o.opinion || o.text || (typeof o === 'string' ? o : '')) + '</div></div>'; }).join('') : '');
+  var arg = function () { var q = {}; $$('[data-qf]').forEach(function (x) { if (x.value !== '') q[x.getAttribute('data-qf')] = Number(x.value); }); return { id: c.case_id, opinion: $('#op').value.trim(), qf: q }; };
+  $('#op-send').onclick = function () { var a = arg(); if (!a.opinion) return toast('เขียนความเห็นก่อน'); confirmSheet('ส่งความเห็นของ ' + c.case_id + '?', 'ความเห็นนี้จะถูกบันทึกและส่งตามที่ Hub ตั้งไว้', 'ส่งความเห็น', function () { act('ความเห็น ' + c.case_id, 'stratcomSendOpinion', a, 'ส่งความเห็นแล้ว'); }); };
+  $('#op-close').onclick = function () { var a = arg(); a.notifyClient = $('#op-notify').checked; if (!a.opinion) return toast('เขียนความเห็นก่อน'); confirmSheet('ปิดเคส ' + c.case_id + '?', a.notifyClient ? 'ระบบจะส่งความเห็นและแจ้งลูกค้าว่าเคสปิดแล้ว' : 'ปิดเคสโดยไม่แจ้งลูกค้า', 'ปิดเคส', function () { act('ปิดเคส ' + c.case_id, 'stratcomCloseCase', a, 'ปิดเคสแล้ว'); }); };
+  if ($('#upgrade')) $('#upgrade').onclick = function () { confirmSheet('อัปเกรด ' + c.case_id + ' เป็นงานมีค่าบริการ?', 'เคสจะย้ายไปขั้นตอนชำระเงินตามที่ Hub ตั้งไว้', 'อัปเกรด', function () { act('อัปเกรด ' + c.case_id, 'stratcomUpgradeToPaid', { id: c.case_id }, 'อัปเกรดแล้ว'); }); };
+}
+
+/* ---------- Report: preview, QA, draft PDF, approve, release ---------- */
+function tabReport() {
+  var a = S.a, c = S.c, deep = c.tier !== 'scan', qa = S.qa[c.case_id] || (S.qa[c.case_id] = {});
+  var unrev = a.sections.filter(function (s) { return s.p !== 'sloq' && s.include !== false && !s.hide && !s.reviewed; });
+  var execOk = a.exec.some(function (x) { return String(x).trim(); });
+  var blockers = [];
+  if (!screened()) blockers.push('ยังไม่ผ่าน Triage');
+  if (deep && !execOk) blockers.push('ยังไม่มีบทสรุปผู้บริหาร');
+  if (deep && unrev.length) blockers.push('ยังไม่ได้ตรวจผล ' + unrev.map(function (s) { return ownerName(s.p); }).join(', '));
+  if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
+  $('#tab').innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
+    '<div style="white-space:pre-line">' + esc(a.bottomLine) + '</div>' + list('บทสรุปผู้บริหาร', a.exec) + list('Judgement', a.judgement) + list('ความเสี่ยง', a.risks) +
+    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(s.p) + '</h3><div>' + esc(s.headline) + '</div>' + (s.judge ? '<div class="small"><b>ความเห็น:</b> ' + esc(s.judge) + '</div>' : ''); }).join('') + '</div>' +
+    '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') +
+    (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
+    '<div class="row" style="margin-top:12px"><select id="pdf-lang" aria-label="ภาษา PDF" style="width:auto"><option value="th"' + (c.report_lang === 'en' ? '' : ' selected') + '>ไทย</option><option value="en"' + (c.report_lang === 'en' ? ' selected' : '') + '>English</option></select><button class="btn grow" id="pdf">ออก PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'ยกเลิกอนุมัติ' : 'อนุมัติ') + '</button></div>' +
+    '<label class="check" style="margin-top:8px"><input type="checkbox" id="rel-notify" checked> แจ้งลูกค้าเมื่อปล่อยผล</label>' +
+    '<button class="btn gold wide" style="margin-top:8px" id="rel"' + (blockers.length || !a.approved ? ' disabled' : '') + '>ปล่อยผลให้ลูกค้า</button>' +
+    (c.result_url ? '<p class="small">ผลที่ปล่อยแล้ว: ' + pdfLinks(c.result_url, 'ผล_' + c.case_id + '.pdf') + '</p>' : '') + '<p class="small" id="pdfout"></p>';
+  $$('[data-qa]').forEach(function (x) { x.onchange = function () { qa[x.getAttribute('data-qa')] = x.checked; }; });
+  $('#pdf').onclick = function () {
+    var b = this, lang = $('#pdf-lang').value;
+    /* open the viewer tab now, inside the tap, so the phone does not block it; it shows the PDF once it is made */
+    var win = null; try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px sans-serif;padding:24px">กำลังสร้าง PDF ' + esc(c.case_id) + '…</p>'); } catch (e) { win = null; }
+    b.disabled = true; b.textContent = 'กำลังสร้าง…';
+    API.call('stratcomGenerateDraftPdf', { id: c.case_id, lang: lang }).then(function (r) {
+      b.disabled = false; b.textContent = 'ออก PDF';
+      var u = typeof r === 'string' ? r : (r && (r.url || r.fileUrl || r.pdfUrl)) || '', name = (r && r.fileName) || ('DRAFT_' + c.case_id + '_' + lang + '.pdf'), L = pdfUrls(u);
+      if (!L) { if (win) win.close(); $('#pdfout').textContent = 'สร้างแล้ว ' + name + ' อยู่ในโฟลเดอร์ Drive ของเคส'; return; }
+      if (win) win.location.href = L.view; else window.open(L.view, '_blank');
+      $('#pdfout').innerHTML = esc(name) + '<br>' + pdfLinks(u, name);
+      sheet('<h2>PDF พร้อมแล้ว</h2><p class="small muted">' + esc(name) + '</p><a class="btn primary wide" href="' + esc(L.view) + '" target="_blank" rel="noopener">เปิดดู PDF</a><a class="btn wide" style="margin-top:8px" href="' + esc(L.save) + '" download="' + esc(name) + '" target="_blank" rel="noopener">บันทึกลงเครื่อง</a><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ปิด</button>');
+    }, function (e) { if (win) win.close(); b.disabled = false; b.textContent = 'ออก PDF'; fail(e); });
+  };
+  $('#appr').onclick = function () { a.approved = !a.approved; saveDraftLocal(); saveAnswer(); };
+  $('#rel').onclick = function () {
+    var n = $('#rel-notify').checked;
+    confirmSheet('ปล่อยผล ' + c.case_id + ' ให้ลูกค้า?', 'ระบบจะลงชื่อคุณ สร้าง PDF ผล' + (n ? ' และแจ้งลูกค้า' : ' โดยไม่แจ้งลูกค้า') + ' แก้ภายหลังต้องแจ้งลูกค้าใหม่', 'ยืนยันปล่อยผล', function () {
+      API.call('stratcomReleaseResult', { id: c.case_id, notifyClient: n }).then(function (r) { if (r && r.caseData && r.caseData.case_id) applyCase(r.caseData); toast('ปล่อยผลแล้ว'); drawCase(); }, fail);
+    });
+  };
+}
+
+/* ---------- Case info: status, route, payment, language, map ---------- */
+function tabInfo() {
+  var c = S.c;
+  var sel = function (id, map, v) { return '<select id="' + id + '">' + Object.keys(map).map(function (k) { return '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(map[k]) + '</option>'; }).join('') + '</select>'; };
+  var kv = [['ชื่อลูกค้า', c.name], ['อีเมล', c.email], ['ประเภททรัพย์', c.asset_type], ['ทำเล', c.location_text], ['ขนาด', c.size_value ? c.size_value + ' ' + c.size_unit : ''], ['หน้ากว้าง', c.frontage_m ? c.frontage_m + ' ม.' : ''], ['ราคา', c.price_value], ['แพ็กเกจ', c.tier_raw || c.tier], ['Triage', c.excluded_check]];
+  $('#tab').innerHTML = '<div class="card">' + kv.filter(function (x) { return x[1]; }).map(function (x) { return '<div class="kv"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join('') + '<div id="geo-box" class="small muted" style="margin-top:8px">กำลังหาพิกัด…</div></div>' +
+    '<label class="f">สถานะ' + sel('st', STATUS, c.status) + '</label><label class="f">เส้นทางบริการ' + sel('rt', ROUTES, c.route_to || '') + '</label>' +
+    '<label class="f">การชำระเงิน' + sel('py', PAY, c.payment_status || 'n/a') + '</label><label class="f">ภาษารายงาน' + sel('lg', { th: 'ไทย', en: 'English' }, c.report_lang || 'th') + '</label>' +
+    '<button class="btn primary wide" id="upd">บันทึกข้อมูลเคส</button>' +
+    (screened() ? '<button class="btn wide" style="margin-top:8px" id="tri-redo">ตัดเคสนี้ออก</button>' : '');
+  $('#upd').onclick = function () {
+    var patch = { status: $('#st').value, route_to: $('#rt').value, payment_status: $('#py').value, report_lang: $('#lg').value };
+    doWork('ข้อมูลเคส ' + c.case_id, 'adminUpdateCase', { id: c.case_id, patch: patch }).then(function (r) { if (!r.queued) { toast('บันทึกแล้ว'); openCase(c.case_id, 'info'); } }, fail);
+  };
+  if ($('#tri-redo')) $('#tri-redo').onclick = function () { confirmSheet('ตัดเคส ' + c.case_id + ' ออก?', 'เคสจะไม่ถูกส่งให้ Owner', 'ตัดออก', function () { act('ตัดเคส ' + c.case_id, 'stratcomSetExcludedCheck', { id: c.case_id, excludedCheck: 'checked by Top: excluded' }, 'ตัดเคสออกแล้ว'); }); };
+  API.call('stratcomGetCaseGeo', c.case_id).then(function (g) {
+    var el = $('#geo-box'); if (!el) return;
+    var p = (g && (g.point || g.geo || g.site)) || g || {};
+    var lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
+    el.innerHTML = isFinite(lat) && isFinite(lng) && lat && lng ? '<a id="geo" href="https://www.google.com/maps?q=' + lat + ',' + lng + '" target="_blank" rel="noopener">เปิดแผนที่ ' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</a>' : 'ยังไม่มีพิกัดของเคสนี้';
+  }, function () { var el = $('#geo-box'); if (el) el.textContent = 'โหลดพิกัดไม่ได้'; });
+}
+
+/* ---------- Marq: the client's record and activity log ---------- */
+function tabMarq() {
+  var c = S.c;
+  $('#tab').innerHTML = '<label class="f">อีเมลลูกค้า<input id="mq-email" type="email" value="' + esc(c.email || '') + '"></label><button class="btn wide" id="mq-go">ค้นใน Marq</button><div id="mq-out"></div>' +
+    '<h2>บันทึกกิจกรรม</h2><label class="f">ประเภท<select id="mq-type"><option value="call">โทร</option><option value="meeting">ประชุม</option><option value="line">LINE</option><option value="email">อีเมล</option><option value="note">บันทึก</option></select></label>' +
+    '<label class="f">สรุป<textarea id="mq-sum" rows="3"></textarea></label><div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="mq-next"></label><label class="f">วันที่ต้องทำ<input id="mq-nextd" type="date"></label></div>' +
+    '<button class="btn primary wide" id="mq-save">บันทึกกิจกรรม</button>';
+  var person = '';
+  $('#mq-go').onclick = function () {
+    var b = this, em = $('#mq-email').value.trim(); if (!em) return toast('ใส่อีเมลก่อน');
+    b.disabled = true; b.textContent = 'กำลังค้น…';
+    API.call('stratcomMarqSearchByEmail', em).then(function (r) {
+      b.disabled = false; b.textContent = 'ค้นใน Marq'; r = r || {};
+      var ppl = r.people || r.persons || r.contacts || r.results || r.items || [], acts = r.activities || r.recent || [];
+      if (ppl[0]) person = ppl[0].person_id || ppl[0].id || '';
+      $('#mq-out').innerHTML = '<p class="small muted">พบ ' + esc(r.total !== undefined ? r.total : ppl.length) + ' รายการ</p>' + ppl.map(function (p) { return '<div class="card"><b>' + esc(p.name || p.display_name || p.email) + '</b><div class="small muted">' + esc(p.person_id || p.id || '') + ' · ' + esc(p.company || p.org || p.stage || '') + '</div></div>'; }).join('') +
+        (acts.length ? '<h2>กิจกรรมล่าสุด</h2>' + acts.slice(0, 10).map(function (x) { return '<div class="card small"><div class="muted">' + esc(x.date || x.at || '') + ' · ' + esc(x.type || '') + '</div>' + esc(x.summary || '') + '</div>'; }).join('') : '');
+    }, function (e) { b.disabled = false; b.textContent = 'ค้นใน Marq'; fail(e); });
+  };
+  $('#mq-save').onclick = function () {
+    var s = $('#mq-sum').value.trim(); if (!s) return toast('ใส่สรุปก่อน');
+    var d = new Date(), today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    var b = this;
+    doWork('Marq ' + c.case_id, 'stratcomMarqSaveActivity', { person_id: person, email: $('#mq-email').value.trim(), case_id: c.case_id, type: $('#mq-type').value, summary: s, next_action: $('#mq-next').value.trim(), next_action_date: $('#mq-nextd').value, date: today }).then(function (r) {
+      if (r.queued) return; toast('บันทึกกิจกรรมแล้ว'); $('#mq-sum').value = ''; $('#mq-next').value = ''; if (person || $('#mq-email').value) $('#mq-go').click();
+    }, fail);
+  };
+}
+
+/* ---------- Calq inputs ---------- */
+function tabCalq() {
+  var v = S.c.calqInputs || {};
+  $('#tab').innerHTML = '<p class="small muted">ข้อมูลที่ตรวจก่อนส่ง Calq (HABU + feasibility) ช่องว่างจะไม่ถูกบันทึก</p><div class="grid2">' +
+    CALQ_FIELDS.map(function (k) { return '<label class="f">' + esc(k) + '<input data-cq="' + k + '" value="' + esc(v[k] || '') + '"></label>'; }).join('') + '</div><button class="btn primary wide" id="cq-save">บันทึก Calq inputs</button>';
+  $('#cq-save').onclick = function () {
+    var out = {}; $$('[data-cq]').forEach(function (x) { if (x.value.trim()) out[x.getAttribute('data-cq')] = x.value.trim(); });
+    doWork('Calq inputs ' + S.c.case_id, 'adminSaveCalqInputs', { id: S.c.case_id, inputs: out }).then(function (r) { if (!r.queued) { S.c.calqInputs = out; toast('บันทึก Calq inputs แล้ว'); } }, fail);
+  };
+}
+
+/* Valiq A2 desk, same server functions as the Hub's A2 button */
+function tabA2() {
+  $('#tab').innerHTML = '<p class="muted">กำลังโหลด A2…</p>';
+  API.call('stratcomA2DeskGet', S.c.case_id).then(function (r) {
+    var subj = {}, comps = [];
+    (r.rows || []).forEach(function (x) { if (x.row_type === 'subject') subj = x; else if (x.row_type === 'comp') comps.push(x); });
+    var pre = r.prefill || {};
+    if (!(r.rows || []).length) subj = { area_sqw: pre.area_sqw, frontage_m: pre.frontage_m, road_width_m: pre.road_width_m, shape: pre.shape, zoning_colour: pre.zoning_colour };
+    while (comps.length < 3) comps.push({});
+    var field = function (d, val, pfx) {
+      var id = pfx + d[0], inp;
+      if (d[2] === 'road' || d[2] === 'kind') inp = '<select id="' + id + '">' + A2_OPTS[d[2]].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === (val || '') ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+      else { var v = String(val || ''); if (d[2] === 'month' && /^\d{4}-\d{2}-\d{2}/.test(v)) v = v.slice(0, 7); inp = '<input id="' + id + '" type="' + (d[2] === 'number' ? 'number" step="any' : d[2]) + '" value="' + esc(v) + '">'; }
+      return '<label class="f">' + d[1] + inp + '</label>';
+    };
+    var compHtml = function (c, i) { return '<div class="card a2c" data-i="' + i + '"><b>แปลงเปรียบเทียบ ' + (i + 1) + '</b><div class="grid2">' + A2_COMP.map(function (d) { return field(d, c[d[0]], 'a2c' + i + '_'); }).join('') + '</div><label class="f">เหตุผลของค่าปรับที่ตั้งแต่ 10% หรือผิดปกติ<textarea id="a2c' + i + '_reasons" rows="2">' + esc(c.reasons) + '</textarea></label></div>'; };
+    $('#tab').innerHTML = '<div class="banner" id="a2msg">' + esc(a2Msg(r.status)) + '</div>' + (pre.location_text ? '<p class="small muted">ลูกค้าแจ้ง: ' + esc(pre.location_text) + '</p>' : '') +
+      '<h2>แปลงที่ประเมิน</h2><div class="grid2">' + A2_SUBJ.map(function (d) { return field(d, subj[d[0]], 'a2s_'); }).join('') + '</div>' +
+      '<h2>แปลงเปรียบเทียบ (อย่างน้อย 3 แปลง ช่องที่ไม่ปรับใส่ 0)</h2><div id="a2comps">' + comps.map(compHtml).join('') + '</div>' +
+      '<div class="row"><button class="btn grow" id="a2add">เพิ่มแปลงเปรียบเทียบ</button><button class="btn primary grow" id="a2save">บันทึกและตรวจ</button></div>';
+    $('#a2add').onclick = function () { var n = $$('.a2c').length; $('#a2comps').insertAdjacentHTML('beforeend', compHtml({}, n)); };
+    $('#a2save').onclick = function () {
+      var val = function (id) { var e = document.getElementById(id); return e ? String(e.value).trim() : ''; };
+      var p = { case_id: S.c.case_id, subject: {}, comps: [] };
+      A2_SUBJ.forEach(function (d) { p.subject[d[0]] = val('a2s_' + d[0]); });
+      $$('.a2c').forEach(function (el, i) { var c = { comp_id: String(i + 1), reasons: val('a2c' + i + '_reasons') }; A2_COMP.forEach(function (d) { c[d[0]] = val('a2c' + i + '_' + d[0]); }); p.comps.push(c); });
+      var b = this; b.disabled = true; b.textContent = 'กำลังบันทึก…';
+      doWork('Valiq A2 ' + S.c.case_id, 'stratcomA2DeskSave', p).then(function (res) {
+        b.disabled = false; b.textContent = 'บันทึกและตรวจ';
+        if (res.result) { $('#a2msg').textContent = a2Msg(res.result.status); toast('บันทึก A2 แล้ว'); }
+      }, function (e) { b.disabled = false; b.textContent = 'บันทึกและตรวจ'; fail(e); });
+    };
+  }, function (e) { $('#tab').innerHTML = '<p class="bad">' + esc(e.message || 'โหลด A2 ไม่ได้') + '</p>'; });
+}
+function a2Msg(s) {
+  if (!s || s.code === 'NONE') return 'ยังไม่มีข้อมูล A2 ของเคสนี้ ถ้าส่ง Valiq ตอนนี้ Valiq จะใช้วิธีเดิม';
+  if (s.code === 'INCOMPLETE') return 'ยังส่ง Valiq แบบ A2 ไม่ได้ ขาด: ' + (s.errors || []).join(', ');
+  var t = 'ครบแล้ว ค่าเฉลี่ยหลังปรับ ' + Number(s.value_per_sqw).toLocaleString() + ' บ./ตร.ว. (กระจาย ' + Math.round((s.cv || 0) * 100) + '%)';
+  if (s.flags && s.flags.length) t += ' · ข้อสังเกต: ' + s.flags.join(', ');
+  return t;
+}
+
+/* Files: work files and an uploaded result PDF */
+function tabFiles() {
+  var c = S.c;
+  $('#tab').innerHTML = '<h2>ไฟล์ทำงาน</h2>' + ((c.fileList || []).length ? c.fileList.map(function (f) { return '<p><a href="' + esc(safeUrl(f.url)) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a></p>'; }).join('') : '<p class="muted">ยังไม่มี</p>') +
+    (c.files ? '<h2>ไฟล์จากลูกค้า</h2>' + String(c.files).split(/[\s,]+/).filter(function (u) { return /^https:\/\//.test(u); }).map(function (u, i) { return '<p><a href="' + esc(u) + '" target="_blank" rel="noopener">ไฟล์ ' + (i + 1) + '</a></p>'; }).join('') : '') +
+    '<h2>อัปโหลด</h2><label class="f">ไฟล์ทำงาน (รูปถ่ายหน้างาน เอกสาร)<input type="file" id="fw"></label><label class="f">PDF ผลที่ทำเอง (แทน PDF ที่ระบบสร้าง)<input type="file" id="fr" accept="application/pdf"></label>';
+  var up = function (inp, kind) {
+    inp.onchange = function () {
+      var f = inp.files[0]; if (!f) return;
+      if (f.size > 10 * 1024 * 1024) return toast('ไฟล์ใหญ่เกิน 10 MB');
+      var rd = new FileReader();
+      rd.onload = function () {
+        toast('กำลังอัปโหลด…');
+        API.call('adminUploadFile', { id: c.case_id, kind: kind, file: { name: f.name, type: f.type, data: String(rd.result).split(',')[1] } }).then(function () { toast('อัปโหลดแล้ว'); openCase(c.case_id, 'files'); }, fail);
+      };
+      rd.readAsDataURL(f);
+    };
+  };
+  up($('#fw'), 'work'); up($('#fr'), 'result');
+}
+
+/* ---------- outbox and settings ---------- */
+function showOutbox() {
+  Outbox.list().then(function (l) {
+    Splash.done();
+    view('กล่องรอส่ง', l.length ? l.length + ' รายการ' : 'ส่งครบแล้ว',
+      '<p class="muted">งานที่ทำตอนไม่มีเน็ตรออยู่ที่นี่ และจะส่งเองเมื่อกลับมาออนไลน์</p>' +
+      (l.length ? l.map(function (x) { return '<div class="card"><div style="font-weight:600">' + esc(x.label) + '</div><div class="small muted">บันทึกตอน ' + esc(x.at) + (x.error ? ' · <span class="bad">' + esc(x.error) + '</span>' : '') + '</div>' +
+        (x.conflict ? '<div class="banner warn" style="margin-top:8px">เคสถูกแก้จากที่อื่นระหว่างนั้น <button class="btn" data-force="' + x.qid + '">ส่งของผมทับ</button> <button class="btn danger" data-drop="' + x.qid + '">ทิ้ง</button></div>' : '<button class="btn danger" style="margin-top:8px" data-drop="' + x.qid + '">ลบออก</button>') + '</div>'; }).join('') + '<button class="btn primary wide" id="flush">ส่งตอนนี้</button>'
+        : '<p class="pad muted" style="text-align:center">ไม่มีงานรอส่ง</p>'));
+    $$('[data-drop]').forEach(function (b) { b.onclick = function () { Outbox.remove(b.getAttribute('data-drop')).then(showOutbox); }; });
+    $$('[data-force]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (y) { return y.qid === b.getAttribute('data-force'); })[0]; x.force = true; sendItem(x).then(function () { return Outbox.remove(x.qid); }).then(showOutbox, fail); }; });
+    if ($('#flush')) $('#flush').onclick = function () { Outbox.flush().then(showOutbox); };
+  });
+}
+function showSettings() {
+  Splash.done();
+  view('ตั้งค่า', '', '<div class="card"><div class="kv"><span>บัญชี</span><span>' + esc(AUTH.email || (DEMO ? 'โหมดตัวอย่าง' : '-')) + '</span></div><div class="kv"><span>รหัสเครื่องนี้</span><span style="word-break:break-all">' + esc(AUTH.device) + '</span></div><div class="kv"><span>สถานะเครื่อง</span><span>' + (AUTH.approved ? 'อนุมัติแล้ว' : 'รออนุมัติ') + '</span></div><div class="kv"><span>เชื่อมต่อ</span><span>' + (DEMO ? 'ข้อมูลตัวอย่างในเครื่อง' : 'Stratcom App API') + '</span></div></div>' +
+    '<button class="btn wide" id="copyid">คัดลอกรหัสเครื่อง</button><button class="btn wide danger" style="margin-top:8px" id="clear">ล้างข้อมูลในเครื่อง</button>' +
+    '<p class="small muted" style="margin-top:16px">แอปเรียกฟังก์ชันชุดเดียวกับเว็บ Hub ทุกปุ่ม ประวัติการทำงานจึงลงบันทึกของ Hub เหมือนกด Hub เอง</p>');
+  $('#copyid').onclick = function () { navigator.clipboard.writeText(AUTH.device).then(function () { toast('คัดลอกแล้ว'); }, function () { toast('คัดลอกไม่ได้'); }); };
+  $('#clear').onclick = function () { confirmSheet('ล้างข้อมูลในเครื่อง?', 'ร่างที่ยังไม่บันทึกและกล่องรอส่งจะหายไป', 'ล้างข้อมูล', function () { indexedDB.deleteDatabase('stratcom'); location.reload(); }); };
+}
+
+/* ---------- bottom sheet ---------- */
+function sheet(html) { var s = $('#sheet'); s.innerHTML = '<div class="in" role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; var c = $('#sh-close'); if (c) c.onclick = closeSheet; s.onclick = function (e) { if (e.target === s) closeSheet(); }; }
+function closeSheet() { var s = $('#sheet'); s.hidden = true; s.innerHTML = ''; }
+function confirmSheet(title, body, okLabel, fn) {
+  sheet('<h2>' + esc(title) + '</h2><p>' + esc(body) + '</p><button class="btn primary wide" id="cf-ok">' + esc(okLabel) + '</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
+  $('#cf-ok').onclick = function () { closeSheet(); fn(); };
+}
+function textSheet(title, label, value, okLabel, fn) {
+  sheet('<h2>' + esc(title) + '</h2><label class="f">' + esc(label) + '<textarea id="ds-text" rows="4" maxlength="2000">' + esc(value) + '</textarea></label><button class="btn primary wide" id="ds-ok">' + esc(okLabel) + '</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">ยกเลิก</button>');
+  $('#ds-ok').onclick = function () { var t = $('#ds-text').value.trim(); closeSheet(); fn(t); };
+}
+
+/* ---------- start ---------- */
+function setNet() { var on = navigator.onLine; var n = $('#net'); n.textContent = DEMO ? 'ตัวอย่าง' : on ? 'ออนไลน์' : 'ออฟไลน์'; n.classList.toggle('off', !on && !DEMO); if (on) Outbox.flush(); }
+function start() {
+  window.addEventListener('online', setNet); window.addEventListener('offline', setNet);
+  window.addEventListener('hashchange', route);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  setNet(); Outbox.badge();
+  setTimeout(Splash.done, 8000);   // never keep the cover up if something hangs
+  deviceId().then(function (d) {
+    AUTH.device = d;
+    if (DEMO) return;
+    return signIn().then(function () { return API.call('appHello', { name: navigator.userAgent.indexOf('Android') >= 0 ? 'Android' : 'อุปกรณ์' }); }).then(function (h) {
+      AUTH.email = h.email; AUTH.approved = h.approved;
+      if (!h.approved) {
+        Splash.done();
+        view('รออนุมัติเครื่องนี้', h.email, '<div class="pad"><p>เครื่องนี้ยังไม่ได้รับอนุญาตให้ใช้ Stratcom</p><p>เปิด Apps Script แล้วรัน <b>stratcomAppApproveDevice</b> ด้วยรหัสนี้:</p><p class="card" style="word-break:break-all;font-weight:600">' + esc(d) + '</p><button class="btn primary wide" onclick="location.reload()">อนุมัติแล้ว เปิดใหม่</button></div>');
+        throw { code: 'waiting' };
+      }
+    });
+  }).then(function () { if (!location.hash) location.hash = 'queue'; else route(); Outbox.flush(); if (location.hash.indexOf('#outbox') === 0 || location.hash.indexOf('#settings') === 0) Splash.done(); }, function (e) {
+    if (e && e.code === 'waiting') return;
+    Splash.done();
+    view('เปิด Stratcom ไม่ได้', '', '<p class="pad bad">' + esc((e && e.message) || 'เกิดข้อผิดพลาด') + '</p>');
+  });
+}
+
+/* ---------- demo mode: sample cases in memory, same function names and return shapes as the Hub ---------- */
+var Demo = (function () {
+  var KEYS = OWNERS.map(function (o) { return o[0]; });
+  var cases = [
+    { case_id: 'MB-SAMPLE-01', created_at: '2026-12-24 08:10', name: 'ลูกค้าตัวอย่าง A', email: 'sample-a@example.com', asset_type: 'land', tier: 'quick', tier_raw: 'Quick Check', status: 'in_analysis', excluded_check: 'checked by Top: OK (2026-12-24 08:20)', question: 'ที่ดิน 4 ไร่ ถนนบางนา-ตราด ควรซื้อที่ราคา 120,000 บ./ตร.ว. ไหม', location_text: 'ถนนบางนา-ตราด กม.8 (ตัวอย่าง)', size_value: '4', size_unit: 'rai', frontage_m: '40', price_value: '120000', route_to: 'quick_check', payment_status: 'paid', report_lang: 'th', calqInputs: { land_sqw: '1600', frontage_m: '40', road1_row_m: '16', zone_current: '5' }, fileList: [], staleList: [],
+      answer: { verdict: 'Go with Conditions', bottomLine: 'ซื้อได้ถ้าต่อราคาลงไม่เกิน 112,000 บ./ตร.ว.', exec: [''], judgement: [], risks: [], assumptions: [], checks: [], facts: [], nextStep: 'quick_check', notes: '', approved: false,
+        sections: [
+          { p: 'nitiq', headline: 'โฉนดพร้อมโอน ผังสีส้ม ย.5 ทำที่อยู่อาศัยได้', verdict: 'Clear with Conditions', confidence: '85%', figures: [{ k: 'ผังเมือง', v: 'ย.5 FAR 3:1', src: 'HABU' }, { k: 'เขตทางหน้าแปลง', v: '16 ม.', src: 'Bkk.Road' }], red_flags: ['ตรวจแนวเวนคืนถนนตัดใหม่ก่อนวางมัดจำ'], findings: ['ไม่พบภาระจำยอมในข้อมูลที่ให้มา'], reviewed: true, include: true, judge: '' },
+          { p: 'calq', headline: 'สร้างพื้นที่อาคารรวมได้ราว 19,200 ตร.ม.', verdict: 'ทำได้', confidence: '80%', figures: [{ k: 'พื้นที่อาคารรวมสูงสุด', v: '19,200 ตร.ม.' }, { k: 'ค่าก่อสร้าง', v: 'ราว 18,500 บ./ตร.ม.' }], red_flags: ['เกิน 80 ห้องต้องทำ EIA'], reviewed: false, include: true, judge: '' },
+          { p: 'valiq', headline: 'ช่วงราคากลาง 105,000 ถึง 118,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอ', confidence: '75%', figures: [{ k: 'ค่ากลาง', v: '112,000 บ./ตร.ว.' }], red_flags: ['ราคาเสนอขายสูงกว่าค่ากลาง 7%'], reviewed: false, include: true, judge: '' }],
+        stratcom: { inputs: {}, qf: {}, opinions: [], de: { calq: { params: { far: '3', eff_pct: '70' }, manual_values: {}, overridden_keys: [], judgement: '' } },
+          chain: { owners: ['nitiq', 'calq', 'valiq', 'finq'], state: { nitiq: 'confirmed', calq: 'returned', valiq: 'returned', finq: 'waiting' }, deps: { finq: ['calq', 'valiq'] }, reasons: { finq: 'รอผล Calq และ Valiq ก่อนคิดผลตอบแทน' }, need_data: [] } } },
+      handoffs: [{ request_id: 'MB-SAMPLE-01-nitiq-1', target: 'nitiq', status: 'done', created_at: '2026-12-24 08:21', returned_at: '2026-12-24 08:40' }, { request_id: 'MB-SAMPLE-01-calq-1', target: 'calq', status: 'done', created_at: '2026-12-24 08:41', returned_at: '2026-12-24 09:05' }] },
+    { case_id: 'MB-SAMPLE-02', created_at: '2026-12-24 07:02', name: 'ลูกค้าตัวอย่าง B', email: 'sample-b@example.com', asset_type: 'condo', tier: 'scan', tier_raw: 'Free scan', status: 'received', excluded_check: '', payment_status: 'n/a', question: 'คอนโด 1 ห้อง สุขุมวิท 22 ควรตั้งราคาขายเท่าไร', location_text: 'สุขุมวิท 22 (ตัวอย่าง)', answer: null, handoffs: [], calqInputs: null, fileList: [], staleList: [] }
+  ];
+  var desks = {
+    'MB-SAMPLE-01': { caseId: 'MB-SAMPLE-01', decision: { decision_id: 'D-SAMPLE-01', title: 'ซื้อที่ดินบางนา (ตัวอย่าง)', status: 'open', required_owners: ['nitiq', 'calq', 'valiq', 'finq'] },
+      owners: [
+        { owner: 'nitiq', chip_status: 'accepted', active: true, is_required: true, version_count: 1, latest: { submission_id: 'S-SAMPLE-N1', version: 1, submitted_at: '2026-12-24 08:40', judgement: 'โอนได้ มีเงื่อนไขเรื่องแนวเวนคืน', confidence: '85%', status: 'accepted', detail_summary: 'ตรวจโฉนดและผังเมืองแล้ว', top_note: '' } },
+        { owner: 'calq', chip_status: 'submitted', active: true, is_required: true, version_count: 1, latest: { submission_id: 'S-SAMPLE-C1', version: 1, submitted_at: '2026-12-24 09:05', judgement: 'ทำคอนโด 8 ชั้นได้ พื้นที่รวมราว 19,200 ตร.ม.', confidence: '80%', status: 'submitted', detail_summary: 'FAR 3:1 ประสิทธิภาพ 70%' } },
+        { owner: 'valiq', chip_status: 'submitted', active: true, is_required: true, version_count: 1, latest: { submission_id: 'S-SAMPLE-V1', version: 1, submitted_at: '2026-12-24 09:12', judgement: 'ค่ากลาง 112,000 บ./ตร.ว.', confidence: '75%', status: 'submitted' } },
+        { owner: 'finq', chip_status: 'waiting', active: true, is_required: true, version_count: 0, latest: null }],
+      commands: [], liveSections: [] }
+  };
+  var a2 = {}, marq = [], seq = 1;
+  /* a tiny real PDF (ASCII text) so the demo can open and save something */
+  function samplePdf(lines) {
+    var text = 'BT /F1 16 Tf 56 780 Td 22 TL ' + lines.map(function (l) { return '(' + String(l).replace(/[^\x20-\x7e]/g, '?').replace(/[()\\]/g, '') + ') Tj T*'; }).join(' ') + ' ET';
+    var objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      '<< /Length ' + text.length + ' >>\nstream\n' + text + '\nendstream', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    var out = '%PDF-1.4\n', offs = [];
+    objs.forEach(function (o, i) { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+    var x = out.length;
+    out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map(function (n) { return ('000000000' + n).slice(-10) + ' 00000 n \n'; }).join('') + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF';
+    try { return URL.createObjectURL(new Blob([out], { type: 'application/pdf' })); } catch (e) { return ''; }
+  }
+  function find(id) { var c = cases.filter(function (x) { return x.case_id === id; })[0]; if (!c) throw { code: 'error', message: 'Case not found' }; return c; }
+  function dto(c) { var o = clone(c); delete o.handoffs; return o; }
+  function st(c) { c.answer = c.answer || { verdict: '', bottomLine: '', exec: [], judgement: [], risks: [], assumptions: [], checks: [], facts: [], nextStep: '', notes: '', approved: false, sections: [] }; c.answer.stratcom = c.answer.stratcom || { inputs: {}, qf: {}, opinions: [], de: {}, chain: { owners: [], state: {}, need_data: [] } }; return c.answer.stratcom; }
+  function mustScreen(c) { if (!/^checked by Top: OK/.test(c.excluded_check || '')) throw { code: 'error', message: 'ยังไม่ผ่าน Triage' }; }
+  function deskOf(id) { if (!desks[id]) desks[id] = { caseId: id, decision: { decision_id: '', title: '', status: 'none', required_owners: [] }, owners: KEYS.map(function (k) { return { owner: k, chip_status: 'waiting', latest: null }; }), commands: [], liveSections: [] }; return desks[id]; }
+  function deskBySub(sid) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].owners.forEach(function (o) { if (o.latest && o.latest.submission_id === sid) out = { d: desks[k], o: o }; }); }); if (!out) throw { code: 'error', message: 'Submission not found' }; return out; }
+  function cmd(d, owner, type, msg) { d.commands.push({ command_id: 'CMD-' + (seq++), owner: owner, case_id: d.caseId, type: type, message: msg, sent_at: nowText(), sent_by: 'Top', channel: 'app', ack_status: '', ack_at: '', ack_note: '' }); }
+  function ho(c, k, ask) { c.handoffs.push({ request_id: c.case_id + '-' + k + '-' + (seq++), target: k, status: 'requested', created_at: nowText(), ask: ask || '' }); }
+  var fns = {
+    stratcomBootstrap: function () { return { caseList: cases.map(function (c) { return { id: c.case_id, created: c.created_at, question: c.question, tier: c.tier, tier_raw: c.tier_raw, status: c.status, payment: c.payment_status, screened: c.excluded_check }; }), selectedCaseId: null, selectedCase: null, serverTime: nowText(),
+      intakeDrafts: [{ draft_id: 'DRAFT-SAMPLE-1', name: 'ผู้ติดต่อตัวอย่าง', updated: '2026-12-24 09:40', summary: 'ถามเรื่องที่ดินแปลงเล็กย่านลาดกระบัง ยังไม่ได้ส่งเป็นเคส (ตัวอย่าง)' }] }; },
+    stratcomGetCase: function (id) { return dto(find(id)); },
+    adminListHandoffs: function (id) { return clone(find(id).handoffs); },
+    stratcomSetExcludedCheck: function (p) { var c = find(p.id); c.excluded_check = p.excludedCheck + ' (' + nowText() + ')'; return dto(c); },
+    stratcomUpgradeToPaid: function (p) { var c = find(p.id); c.tier = 'quick'; c.tier_raw = 'Quick Check'; c.payment_status = 'awaiting_slip'; return dto(c); },
+    stratcomSendOpinion: function (p) { var c = find(p.id), s = st(c); s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
+    stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
+    stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
+    stratcomReleaseResult: function (p) { var c = find(p.id); if (!c.answer || !c.answer.approved) throw { code: 'error', message: 'ยังไม่ได้อนุมัติ' }; c.status = 'result_ready'; c.result_url = samplePdf(['MeBhumi Advisory - result', 'Case ' + p.id, 'SAMPLE (demo data)']); return { caseData: dto(c), releaseResult: { ok: true, notified: !!p.notifyClient } }; },
+    stratcomGenerateDraftPdf: function (p) { var c = find(p.id); return { fileName: 'DRAFT_' + p.id + '_' + (p.lang || 'th') + '.pdf', url: samplePdf(['MeBhumi Advisory - Stratcom', 'SAMPLE DRAFT (demo data)', 'Case ' + p.id, 'Verdict: ' + ((c.answer && c.answer.verdict) || '-'), 'Generated ' + nowText()]), caseId: p.id, generatedAt: nowText() }; },
+    stratcomChainPlan: function (p) { var c = find(p.id); mustScreen(c); var ch = st(c).chain; var want = KEYS.filter(function (k) { return !/confirmed|done/.test(ch.state[k] || ''); }); return { owners: want, ready: want.filter(function (k) { return k !== 'finq'; }), all: KEYS, wake: want.filter(function (k) { return ch.state[k]; }), chain: clone(ch) }; },
+    stratcomHandOff: function (p) {
+      var c = find(p.id); mustScreen(c); var s = st(c), ch = s.chain;
+      (p.owners || []).forEach(function (k) { if (ch.owners.indexOf(k) < 0) ch.owners.push(k); ch.state[k] = k === 'finq' ? 'waiting' : 'running'; ho(c, k); });
+      if ((p.owners || []).indexOf('finq') >= 0 && !s.inputs.target_irr) ch.need_data = [{ key: 'target_irr', label: 'IRR เป้าหมายของลูกค้า (%)', owner: 'finq' }];
+      ch.stopped = false; if (c.status === 'received') c.status = 'in_analysis';
+      return dto(c);
+    },
+    stratcomChainStop: function (p) { var c = find(p.id), ch = st(c).chain; ch.stopped = true; Object.keys(ch.state).forEach(function (k) { if (/running|waiting/.test(ch.state[k])) ch.state[k] = 'stopped'; }); ch.outcome = 'หยุดไว้ ' + nowText(); return dto(c); },
+    stratcomChainResume: function (p) { var c = find(p.id), ch = st(c).chain; ch.stopped = false; Object.keys(ch.state).forEach(function (k) { if (ch.state[k] === 'stopped') ch.state[k] = 'running'; }); ch.outcome = ''; return dto(c); },
+    stratcomChainWake: function (p) { var c = find(p.id), ch = st(c).chain; ch.state[p.owner] = 'running'; ch.wake = (ch.wake || []).concat([p.owner]); ho(c, p.owner, 'ปลุกอีกครั้ง'); return dto(c); },
+    stratcomChainConfirm: function (p) { var c = find(p.id), ch = st(c).chain; ch.state[p.owner] = 'confirmed'; ch.notes = ch.notes || {}; ch.notes[p.owner] = p.note || ''; return dto(c); },
+    stratcomChainSaveInput: function (p) { var c = find(p.id), s = st(c); s.inputs[p.key] = p.value; s.chain.need_data = (s.chain.need_data || []).filter(function (x) { return (x.key || x) !== p.key; }); return dto(c); },
+    stratcomSaveDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = { params: p.params, manual_values: p.manual_figures, overridden_keys: p.overridden_keys, judgement: p.judgement, reviewed: p.reviewed, saved_at: nowText() }; return dto(c); },
+    stratcomDispatchDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = { params: p.params, manual_values: p.manual_figures, overridden_keys: p.overridden_keys, judgement: p.judgement, reviewed: p.reviewed, dispatched_at: nowText() }; s.chain.state[p.target] = 'running'; ho(c, p.target, p.ask); return dto(c); },
+    stratcomRefreshDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = s.de[p.target] || { params: {}, manual_values: {} }; s.de[p.target].refreshed_at = nowText(); return dto(c); },
+    stratcomOwnerGetCaseDesk: function (id) { find(id); return deskOf(id); },
+    stratcomOwnerAccept: function (p) { var x = deskBySub(p.submission_id); x.o.latest.status = 'accepted'; x.o.chip_status = 'accepted'; x.o.latest.top_note = p.note || ''; return x.d; },
+    stratcomOwnerRequestRevision: function (p) { var x = deskBySub(p.submission_id); x.o.latest.status = 'revision_requested'; x.o.chip_status = 'revision_requested'; cmd(x.d, x.o.owner, 'revision', p.instruction); return x.d; },
+    stratcomOwnerSendInstruction: function (p) { var d = deskOf(p.case_id); cmd(d, p.owner, 'instruction', p.message); return d; },
+    stratcomOwnerAck: function (p) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].commands.forEach(function (m) { if (m.command_id === p.command_id) { m.ack_status = 'acked'; m.ack_at = nowText(); m.ack_note = p.note || ''; out = desks[k]; } }); }); if (!out) throw { code: 'error', message: 'Command not found' }; return out; },
+    stratcomGetCaseGeo: function (id) { find(id); return id === 'MB-SAMPLE-01' ? { caseId: id, lat: 13.6612, lng: 100.6891, source: 'ตัวอย่าง' } : { caseId: id }; },
+    stratcomMarqSearchByEmail: function (em) { var hit = cases.filter(function (c) { return c.email === em; })[0]; return { total: hit ? 1 : 0, people: hit ? [{ person_id: 'P-SAMPLE-' + hit.case_id.slice(-2), name: hit.name, email: em, stage: 'ลูกค้าตัวอย่าง' }] : [], activities: marq.filter(function (a) { return a.email === em; }) }; },
+    stratcomMarqSaveActivity: function (p) { marq.unshift(clone(p)); return { ok: true }; },
+    adminImportHandoffs: function (id) { var c = find(id); return { imported: 0, handoffs: c.handoffs }; },
+    adminUpdateCase: function (p) { var c = find(p.id), q = p.patch || {}; Object.keys(q).forEach(function (k) { c[k] = q[k]; }); return { ok: true }; },
+    adminSaveCalqInputs: function (p) { find(p.id).calqInputs = p.inputs; return { ok: true }; },
+    adminUploadFile: function (p) { find(p.id).fileList.push({ name: 'WORK_' + p.file.name, url: 'https://drive.google.com/' }); return { ok: true }; },
+    stratcomA2DeskGet: function (id) { var c = find(id); return { case_id: id, rows: a2[id] || [], prefill: { area_sqw: c.size_unit === 'rai' ? String(c.size_value * 400) : '', location_text: c.location_text }, status: a2[id] ? { code: 'READY', value_per_sqw: 112000, cv: 0.06, flags: [] } : { code: 'NONE' } }; },
+    stratcomA2DeskSave: function (p) { var rows = [Object.assign({ row_type: 'subject' }, p.subject)].concat(p.comps.filter(function (c) { return c.price_sqw; }).map(function (c) { return Object.assign({ row_type: 'comp' }, c); })); a2[p.case_id] = rows; return { ok: true, status: rows.length >= 4 ? { code: 'READY', value_per_sqw: 112000, cv: 0.06, flags: [] } : { code: 'INCOMPLETE', errors: ['ต้องมีแปลงเปรียบเทียบอย่างน้อย 3 แปลง'] } }; }
+  };
+  return { call: function (fn, arg) { return new Promise(function (res, rej) { setTimeout(function () { try { if (!fns[fn]) throw { code: 'not_allowed', message: fn }; res(clone(fns[fn](clone(arg)))); } catch (e) { rej(e); } }, 120); }); } };
+})();
+
+start();
+})();
