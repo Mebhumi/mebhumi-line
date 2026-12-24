@@ -584,10 +584,15 @@ function wireNeedCard() {
 
 /* Owner keys from a plan, whatever shape it comes in: 'Calq', 'calq' or { owner: 'calq' } */
 function ownerKeys(x) { return [].concat(x || []).map(function (o) { return String(typeof o === 'string' ? o : (o && (o.owner || o.key || o.p || o.name)) || '').toLowerCase(); }).filter(Boolean); }
+/* The Hand off pop-up: opens at once, fills in when the plan comes back, stays open while sending and closes itself once the Hub has taken the Hand off. */
+function hoHead() { return '<div class="sh-head"><h2>Hand off</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">×</button></div>'; }
+function hoBindX() { var x = $('#sh-x'); if (x) x.onclick = closeSheet; }
 function handoffPlan(btn, only) {
   var c = S.c; btn.disabled = true; btn.textContent = 'Planning…';
+  sheet(hoHead() + '<div class="sh-load" id="hp-wait" role="status"><i class="spin" aria-hidden="true"></i>Choosing Owners for ' + esc(c.case_id) + '…</div>'); hoBindX();
   var open = function (p, err) {
     btn.disabled = false; btn.textContent = 'Hand off';
+    if (!$('#hp-wait') || S.c !== c) return;
     p = (p && (p.plan || p)) || {};
     var ch = p.chain || {}, pick = ownerKeys(p.owners || ch.owners), ready = ownerKeys(p.ready), wake = ownerKeys(p.wake);
     var reasons = p.reasons || ch.reasons || {}, skipped = p.skipped || ch.skipped || {};
@@ -604,14 +609,15 @@ function handoffPlan(btn, only) {
       if (pick.indexOf(k) >= 0 || ready.indexOf(k) >= 0) return '<small class="ok">เริ่มได้ทันที</small>';
       return '<small>ระบบไม่ได้แนะนำสำหรับโจทย์นี้</small>';
     };
-    sheet('<h2>Hand off</h2>' + (err ? '<div class="banner warn">ระบบวางแผนให้ไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
+    sheet(hoHead() + (err ? '<div class="banner warn">ระบบวางแผนให้ไม่ได้ (' + esc(err) + ') เลือก Owner เองได้เลย</div>' : '') +
       '<div class="row between step-h"><div class="step-t">1 Choose Owners</div><button class="linkbtn" id="hp-all">Select all</button></div>' +
       '<div class="pick-list">' + all.map(function (k) { var d = OWNERS.filter(function (o) { return o[0] === k; })[0], w = why(k);
         return '<label class="pick2"><input type="checkbox" data-hp="' + esc(k) + '"' + (isOn(k) ? ' checked' : '') + '><span class="box" aria-hidden="true"></span><span class="txt"><b>' + odot(k) + esc(ownerName(k)) + '</b> <small>' + esc(d ? d[2] : '') + '</small>' +
           line(k) + (w ? '<small class="why">' + esc(w) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' +
       '<div class="step-t">2 Attach files (optional)</div><p class="small muted">รูปหน้างาน โฉนด ผังเมือง ไฟล์ละไม่เกิน 10 MB</p>' +
       '<label class="sq file-btn">+ Attach files<input type="file" id="hp-files" multiple hidden></label><div id="hp-list" class="small"></div>' +
-      '<div class="sheet-foot"><button class="sq main wide-sq" id="hp-send">Send Hand off</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+      '<div class="sheet-foot"><div id="hp-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="hp-send">Send Hand off</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+    hoBindX();
     var count = function () { var n = $$('[data-hp]:checked').length, b = $('#hp-send'); b.textContent = n ? 'Send to ' + n + (n === 1 ? ' Owner' : ' Owners') : 'Choose an Owner first'; b.disabled = !n; $('#hp-all').textContent = n === $$('[data-hp]').length ? 'Clear all' : 'Select all'; };
     $$('[data-hp]').forEach(function (x) { x.onchange = count; }); count();
     $('#hp-all').onclick = function () { var all1 = $$('[data-hp]:checked').length === $$('[data-hp]').length; $$('[data-hp]').forEach(function (x) { x.checked = !all1; }); count(); };
@@ -622,10 +628,13 @@ function handoffPlan(btn, only) {
       $('#hp-list').innerHTML = files.map(function (f, i) { return '<div class="file-i"><span>' + esc(f.name) + '</span><button class="linkbtn" data-rmf="' + i + '">Remove</button></div>'; }).join('');
       $$('[data-rmf]').forEach(function (b) { b.onclick = function () { files.splice(Number(b.getAttribute('data-rmf')), 1); $('#hp-files').onchange.call({ files: [], value: '' }); }; });
     };
+    var showErr = function (t) { var e = $('#hp-err'); if (!e) return toast(t); e.textContent = t; e.hidden = false; };
+    $('#sheet').onkeydown = function (e) { var sb = $('#hp-send'); if (e.key === 'Enter' && sb && !/TEXTAREA|BUTTON/.test(e.target.tagName) && !sb.disabled) { e.preventDefault(); sb.click(); } };
     $('#hp-send').onclick = function () {
       var ks = $$('[data-hp]:checked').map(function (x) { return x.getAttribute('data-hp'); });
       if (!ks.length) return toast('เลือก Owner ก่อน');
-      var b = this; b.disabled = true;
+      var b = this; b.disabled = true; $('#hp-err').hidden = true;
+      var label = function () { return files.length ? 'อัปโหลด ' + files.length + ' ไฟล์และส่ง Hand off ให้ ' + ks.length + ' Owner แล้ว' : 'ส่ง Hand off ให้ ' + ks.length + ' Owner แล้ว'; };
       var upload = files.reduce(function (pr, f, i) {
         return pr.then(function () {
           b.textContent = 'Uploading ' + (i + 1) + '/' + files.length + '…';
@@ -634,11 +643,17 @@ function handoffPlan(btn, only) {
         });
       }, Promise.resolve());
       upload.then(function () {
-        closeSheet();
-        return act('Hand off ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: ks }, files.length ? 'อัปโหลด ' + files.length + ' ไฟล์และส่ง Hand off แล้ว' : 'ส่ง Hand off แล้ว');
-      }, function (e) { b.disabled = false; count(); toast('อัปโหลดไฟล์ไม่สำเร็จ ยังไม่ได้ส่ง Hand off'); throw e; }).then(function () {
-        API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
-      }).catch(function () {});
+        b.textContent = 'Sending…';
+        return doWork('Hand off ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: ks }).then(function (r) {
+          if (r.conflict) { b.disabled = false; count(); showErr('เคสนี้ถูกแก้จากที่อื่น ยังไม่ได้ส่ง Hand off ลองปิดแล้วเปิดใหม่'); return; }
+          closeSheet();
+          if (r.queued) return;
+          var res = r.result;
+          if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData);
+          toast(label()); drawCase();
+          API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
+        }, function (e) { b.disabled = false; count(); showErr('ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง ลองกดส่งอีกครั้ง'); });
+      }, function () { b.disabled = false; count(); showErr('อัปโหลดไฟล์ไม่สำเร็จ ยังไม่ได้ส่ง Hand off ลองกดส่งอีกครั้ง'); });
     };
   };
   API.call('stratcomChainPlan', { id: c.case_id }).then(function (p) { open(p); }, function (e) { open({}, (e && e.message) || 'เกิดข้อผิดพลาด'); });

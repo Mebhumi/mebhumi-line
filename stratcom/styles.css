@@ -350,3 +350,13 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .tmap-l img.tmap-lbl{pointer-events:none}
 .cmap .cm-r{fill:rgba(255,255,255,.10);stroke:#fff;stroke-width:2}
 .cmap .cm-t{fill:#0A1F3C}
+
+/* Hand off pop-up: header with a close button, loading state, error inside the pop-up */
+.sh-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 4px}
+.sh-head h2{margin:0}
+.sh-x{width:44px;height:44px;min-height:44px;flex:none;border:0;background:transparent;color:inherit;font-size:28px;line-height:1;padding:0;cursor:pointer}
+.sh-load{display:flex;align-items:center;gap:10px;min-height:120px;justify-content:center;color:var(--muted)}
+.sh-load .spin{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:hpspin .8s linear infinite}
+@keyframes hpspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sh-load .spin{animation:none}}
+#hp-err{margin:0 0 8px}
