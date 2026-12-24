@@ -502,7 +502,11 @@ function needItems(k) {
   var ch = chainOf(), byItem = {}, waiting = Object.keys(ch.state || {}).filter(function (o) { return /need_data|blocked/.test(stateText(ch.state[o])); });
   [].concat(ch.notes || []).forEach(function (nt) { if (nt && /need_data/.test(String(nt.kind || nt.gate || '')) && nt.owner) [].concat(nt.items || []).forEach(function (it) { byItem[String(typeof it === 'string' ? it : (it && (it.key || it.label)) || '')] = String(nt.owner).toLowerCase(); }); });
   var whose = function (n) { return String(n.owner || byItem[n.key] || byItem[n.label] || (waiting.length === 1 ? waiting[0] : '')).toLowerCase(); };
-  needList().filter(function (n) { var o = whose(n); return !o || o === k; }).forEach(function (n) {
+  // the Owner's latest request note keeps the whole list, also after the Hub drops answered items from need_data
+  var mine = [].concat(ch.notes || []).filter(function (nt) { return nt && /need_data/.test(String(nt.kind || nt.gate || '')) && String(nt.owner || '').toLowerCase() === k; }).pop();
+  var raw = mine ? [].concat(mine.items || []).map(function (it) { var t = String(typeof it === 'string' ? it : (it && (it.label || it.key)) || ''); return { key: t, label: t }; }) : [];
+  needList().filter(function (n) { var o = whose(n); return (!o || o === k) && !raw.some(function (r) { return r.key === n.key; }); }).forEach(function (n) { raw.push(n); });
+  raw.forEach(function (n) {
     var p = out[out.length - 1], l = String(n.label || n.key).trim();
     if (!l) return;
     if (p && /^\d/.test(l) && /\d$/.test(p.label)) { p.label += ',' + l; p.keys.push(n.key); }
@@ -512,7 +516,9 @@ function needItems(k) {
   var inputs = sc().inputs || {};
   out.forEach(function (n) {
     n.val = ''; n.at = '';
-    n.keys.concat([n.label]).forEach(function (key) { var v = inputVal(inputs[key]); if (v && !n.val) { n.val = v; n.at = (inputs[key] && inputs[key].at) || ''; } });
+    // the Hub keeps an answer to a request under need_<hash> with the request text as q
+    var ks = n.keys.concat([n.label]);
+    Object.keys(inputs).filter(function (key) { return inputs[key] && ks.indexOf(String(inputs[key].q || '')) >= 0; }).concat(ks).forEach(function (key) { var v = inputVal(inputs[key]); if (v && !n.val) { n.val = v; n.at = (inputs[key] && inputs[key].at) || ''; } });
   });
   return out;
 }
@@ -522,7 +528,7 @@ function needCardHtml(k) {
   var sec = sectionOf(k), back = String((sec && sec.returnedAt) || ''), lastAt = done.map(function (n) { return String(n.at); }).sort().pop() || '';
   // every item answered and the Owner already sent a result after the last answer: nothing left to do here
   if (!open.length && /^\d{4}-\d\d-\d\d/.test(back) && /^\d{4}-\d\d-\d\d/.test(lastAt) && back > lastAt) return '';
-  var field = function (n) { return '<label class="f need-f">' + esc(n.label) + '<textarea rows="2" data-need="' + esc(n.key) + '" data-was="' + esc(n.val) + '" placeholder="ใส่ข้อมูลหรือที่มา">' + esc(n.val) + '</textarea></label>'; };
+  var field = function (n) { return '<label class="f need-f">' + esc(n.label) + '<textarea rows="2" data-need="' + esc(n.label) + '" data-was="' + esc(n.val) + '" placeholder="ใส่ข้อมูลหรือที่มา">' + esc(n.val) + '</textarea></label>'; };
   var name = esc(ownerName(k));
   return '<div class="card need-card" id="need-' + esc(k) + '" data-owner="' + esc(k) + '">' +
     '<div class="need-h"><b>' + (open.length ? name + ' ขอข้อมูลเพิ่ม ' + open.length + ' ข้อ' : 'ให้ข้อมูล ' + name + ' ครบแล้ว') + '</b>' +
@@ -541,8 +547,8 @@ function saveNeed(k, btn) {
   if (!ch.length) return Promise.resolve(0);
   if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก…'; }
   return ch.reduce(function (pr, x) {
-    return pr.then(function () { return doWork('ข้อมูลเพิ่ม ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: x.key, value: x.v }); })
-      .then(function (r) { var res = r && r.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData); else { var st = sc(); st.inputs = st.inputs || {}; st.inputs[x.key] = { v: x.v, at: '', by: 'top' }; } });
+    return pr.then(function () { return doWork('ข้อมูลเพิ่ม ' + ownerName(k) + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: 'need', need: x.key, value: x.v }); })
+      .then(function (r) { var res = r && r.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData); else { var st = sc(); st.inputs = st.inputs || {}; st.inputs['need_local:' + x.key] = { v: x.v, at: '', q: x.key }; } });
   }, Promise.resolve()).then(function () { if (btn) btn.disabled = false; return ch.length; }, function (e) { if (btn) { btn.disabled = false; btn.textContent = 'บันทึกข้อมูล'; } throw e; });
 }
 function wireNeedCard() {
@@ -1478,7 +1484,7 @@ var Demo = (function () {
     stratcomChainResume: function (p) { var c = find(p.id), ch = st(c).chain; ch.stopped = false; Object.keys(ch.state).forEach(function (k) { if (ch.state[k] === 'stopped') ch.state[k] = 'running'; }); ch.outcome = ''; return dto(c); },
     stratcomChainWake: function (p) { var c = find(p.id), ch = st(c).chain; ch.state[p.owner] = 'running'; ch.wake = (ch.wake || []).concat([p.owner]); ho(c, p.owner, 'ปลุกอีกครั้ง'); return dto(c); },
     stratcomChainConfirm: function (p) { var c = find(p.id), ch = st(c).chain; ch.state[p.owner] = 'confirmed'; ch.notes = ch.notes || {}; ch.notes[p.owner] = p.note || ''; return dto(c); },
-    stratcomChainSaveInput: function (p) { var c = find(p.id), s = st(c); s.inputs[p.key] = p.value; s.chain.need_data = (s.chain.need_data || []).filter(function (x) { return (x.key || x) !== p.key; }); return dto(c); },
+    stratcomChainSaveInput: function (p) { var c = find(p.id), s = st(c); if (p.need) s.inputs['need_' + p.need.length + '_' + Object.keys(s.inputs).length] = { v: p.value, at: '2026-12-24 18:00', q: p.need }; else s.inputs[p.key] = p.value; s.chain.need_data = (s.chain.need_data || []).filter(function (x) { return (x.key || x) !== p.key; }); return dto(c); },
     stratcomSaveDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = { params: p.params, manual_values: p.manual_figures, overridden_keys: p.overridden_keys, judgement: p.judgement, reviewed: p.reviewed, saved_at: nowText() }; return dto(c); },
     stratcomDispatchDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = { params: p.params, manual_values: p.manual_figures, overridden_keys: p.overridden_keys, judgement: p.judgement, reviewed: p.reviewed, dispatched_at: nowText() }; s.chain.state[p.target] = 'running'; ho(c, p.target, p.ask); return dto(c); },
     stratcomRefreshDE: function (p) { var c = find(p.id), s = st(c); s.de[p.target] = s.de[p.target] || { params: {}, manual_values: {} }; s.de[p.target].refreshed_at = nowText(); return dto(c); },
