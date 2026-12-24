@@ -1,5 +1,6 @@
 :root{color-scheme:light dark;--bg:light-dark(#FFFFFF,#0B1220);--ink:light-dark(#0A1F3C,#E8ECF3);--muted:light-dark(#5B6577,#9AA4B5);--line:light-dark(#D9DCE3,#253048);--soft:light-dark(#F3F5F8,#131C2E);--navy:#0A1F3C;--gold:#C9A24B;--bad:light-dark(#A33A2A,#F08A76);--ok:light-dark(#1B6B3A,#7FD3A0)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'IBM Plex Sans Thai',system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
