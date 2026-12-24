@@ -1,5 +1,5 @@
 /* Keeps the app's own files for offline use. Never caches API calls or Google sign-in. */
-const VERSION = 'stratcom-2026-12-24c';
+const VERSION = 'stratcom-2026-12-24d';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/mb-logo-full-white.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

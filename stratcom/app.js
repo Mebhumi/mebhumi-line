@@ -55,7 +55,7 @@ var DB = (function () {
 })();
 
 /* ---------- sign-in and device ---------- */
-var AUTH = { token: '', device: '', email: '', approved: DEMO };
+var AUTH = { token: '', session: '', device: '', email: '', approved: DEMO };
 function deviceId() {
   return DB.get('device').then(function (d) {
     if (d) return d;
@@ -84,22 +84,43 @@ function signIn() {
   });
 }
 
+/* Remembered sign-in: after one Google sign-in on an approved phone the API hands back a session key,
+   kept on this phone, so opening the app again needs no sign-in. It works only from this phone and only
+   while the phone stays approved; it lapses after 30 days unused. ตั้งค่า > ออกจากระบบ ends it. */
+function authBody(b) {
+  b.v = 1; b.device = AUTH.device;
+  if (AUTH.token) b.token = AUTH.token; else if (AUTH.session) b.session = AUTH.session;
+  return b;
+}
+function reSignIn(fn) {   // the sign-in was refused (ended, expired or phone removed): forget it, ask Google again
+  AUTH.session = ''; AUTH.token = '';
+  return DB.set('session', '').then(signIn).then(function () { if (fn !== 'appHello') return hello(); });
+}
+function hello() {
+  return API.call('appHello', { name: navigator.userAgent.indexOf('Android') >= 0 ? 'Android' : 'อุปกรณ์' }).then(function (h) {
+    AUTH.email = h.email; AUTH.approved = h.approved;
+    var keep = [DB.set('email', h.email || '')];
+    if (h.session) { AUTH.session = h.session; AUTH.token = ''; keep.push(DB.set('session', h.session)); }   // the Google token lasts an hour; the session key is used from now on
+    return Promise.all(keep).then(function () { return h; });
+  });
+}
+
 /* ---------- server calls (the same functions google.script.run calls in the Hub) ---------- */
 var API = {
   call: function (fn, arg) {
     if (DEMO) return Demo.call(fn, arg);
     if (!navigator.onLine) return Promise.reject({ code: 'offline', message: 'ไม่มีเน็ต' });
-    return post({ v: 1, token: AUTH.token, device: AUTH.device, call: fn, arg: arg }).then(function (r) {
+    return post(authBody({ call: fn, arg: arg })).then(function (r) {
       if (!r.ok) throw r.error;
       return r.result;
     }).catch(function (e) {
-      if (e && e.code === 'unauthorized') return signIn().then(function () { return API.call(fn, arg); });
+      if (e && e.code === 'unauthorized') return reSignIn(fn).then(function () { return API.call(fn, arg); });
       throw e;
     });
   },
   batch: function (items) {
     if (DEMO) return Promise.all(items.map(function (q) { return Demo.call(q.call, q.arg).then(function (r) { return { id: q.id, ok: true, result: r }; }, function (e) { return { id: q.id, ok: false, error: e }; }); }));
-    return post({ v: 1, token: AUTH.token, device: AUTH.device, batch: items }).then(function (r) { if (!r.ok) throw r.error; return r.results; });
+    return post(authBody({ batch: items })).then(function (r) { if (!r.ok) throw r.error; return r.results; });
   }
 };
 function post(body) {
@@ -402,7 +423,7 @@ function tabOwners() {
   var k = S.sel, s = sectionOf(k);
   var tabs = '<div class="tabs">' + OWNERS.map(function (o) { var st = chainState(o[0]); return '<button data-sel="' + o[0] + '" class="' + (o[0] === k ? 'on' : '') + '">' + o[1] + (/done|confirmed|returned/.test(st) ? ' ✓' : /running|requested|work/.test(st) ? ' …' : /error|fail/.test(st) ? ' !' : '') + '</button>'; }).join('') + '</div>';
   var body;
-  if (!s || (!s.headline && !(s.figures || []).length)) {
+  if (!hasResult(s)) {
     body = '<p class="muted">ยังไม่มีผลจาก ' + ownerName(k) + '</p>';
   } else {
     body = '<div class="small muted">' + esc(OWNERS.filter(function (o) { return o[0] === k; })[0][2]) + (s.confidence ? ' · ความเชื่อมั่น ' + esc(s.confidence) : '') + '</div>' +
@@ -410,6 +431,7 @@ function tabOwners() {
       ((s.figures || []).length ? '<h2>ตัวเลขสำคัญ</h2>' + s.figures.map(function (f) { return '<div class="kv"><span>' + esc(f.k) + '</span><span>' + esc(f.v) + (f.src ? '<br><span class="muted small" style="font-weight:400">' + esc(f.src) + '</span>' : '') + '</span></div>'; }).join('') : '') +
       list('ข้อค้นพบ', s.findings) + list('สัญญาณเตือน', s.red_flags, 'bad') + list('สมมติฐาน', s.assumptions) + list('ขั้นตอนถัดไป', s.next_steps) + list('แหล่งที่มา', s.sources) +
       (s.full_url ? '<p><a href="' + esc(safeUrl(s.full_url)) + '" target="_blank" rel="noopener">เปิดผลฉบับเต็ม</a></p>' : '') +
+      '<details class="full" open><summary>ผลเต็มจาก ' + esc(ownerName(k)) + '</summary>' + fullHtml(s) + '</details>' +
       '<h2>ความเห็นของคุณต่อผลนี้</h2><textarea id="judge-one" rows="3" placeholder="judgement ต่อ ' + ownerName(k) + '">' + esc(s.judge || '') + '</textarea>' +
       '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
       '<button class="btn primary" style="margin-top:8px" id="save-one">บันทึก</button><p class="small muted" id="autosave"></p>';
@@ -434,7 +456,8 @@ function drawDesk(k) {
     '<div class="row between"><b>' + esc(ownerName(k)) + '</b><span class="badge">' + esc(o.chip_status || 'ยังไม่ส่งงาน') + '</span></div>' +
     (l ? '<div class="small muted" style="margin-top:6px">ฉบับที่ ' + esc(l.version) + ' · ส่ง ' + esc(l.submitted_at) + (l.confidence ? ' · ความเชื่อมั่น ' + esc(l.confidence) : '') + ' · ' + esc(l.status) + '</div>' +
       (l.judgement ? '<div style="margin-top:6px"><b>' + esc(l.judgement) + '</b></div>' : '') + (l.detail_summary ? '<div class="small" style="white-space:pre-line">' + esc(l.detail_summary) + '</div>' : '') +
-      (l.top_note ? '<div class="small">หมายเหตุของคุณ: ' + esc(l.top_note) + '</div>' : '') + (l.detail_url ? '<p class="small"><a href="' + esc(safeUrl(l.detail_url)) + '" target="_blank" rel="noopener">เปิดรายละเอียด</a></p>' : '') +
+      (l.top_note ? '<div class="small">หมายเหตุของคุณ: ' + esc(l.top_note) + '</div>' : '') +
+      '<details class="full"><summary>งานที่ส่งเข้า Desk ฉบับเต็ม</summary>' + fullHtml(l) + '</details>' + (l.detail_url ? '<p class="small"><a href="' + esc(safeUrl(l.detail_url)) + '" target="_blank" rel="noopener">เปิดรายละเอียด</a></p>' : '') +
       '<div class="row" style="margin-top:8px"><button class="btn primary" data-accept="' + esc(l.submission_id) + '">รับผลนี้</button><button class="btn" data-revise="' + esc(l.submission_id) + '">ขอให้แก้</button></div>'
       : '<p class="small muted">ยังไม่มีงานที่ส่งเข้า Desk</p>') +
     '<button class="btn wide" style="margin-top:8px" id="ds-instr">ส่งคำสั่งให้ ' + esc(ownerName(k)) + '</button></div>' +
@@ -475,6 +498,36 @@ function wireDE(k) {
   $('#de-refresh').onclick = function () { act('ดึง DE ' + ownerName(k) + ' ' + cid, 'stratcomRefreshDE', { id: cid, target: k }, 'ดึงค่าล่าสุดแล้ว', this); };
 }
 function list(title, arr, cls) { arr = (arr || []).filter(Boolean); return arr.length ? '<h2>' + title + '</h2><ul class="' + (cls || '') + '" style="margin:0;padding-left:20px">' + arr.map(function (x) { return '<li>' + esc(typeof x === 'string' ? x : x.t || x.k || JSON.stringify(x)) + '</li>'; }).join('') + '</ul>' : ''; }
+/* Full result: every field an Owner sent back, in full, whatever its shape. Nothing is cut or summarised. */
+var FULL_LABEL = { headline: 'สรุป', verdict: 'ข้อสรุป', confidence: 'ความเชื่อมั่น', figures: 'ตัวเลข', findings: 'ข้อค้นพบ', red_flags: 'สัญญาณเตือน',
+  assumptions: 'สมมติฐาน', next_steps: 'ขั้นตอนถัดไป', sources: 'แหล่งที่มา', summary: 'สรุป', detail: 'รายละเอียด', details: 'รายละเอียด',
+  detail_summary: 'รายละเอียด', judgement: 'ผลวิเคราะห์', analysis: 'การวิเคราะห์', method: 'วิธีคิด', risks: 'ความเสี่ยง', notes: 'หมายเหตุ',
+  submitted_at: 'ส่งเมื่อ', version: 'ฉบับที่', status: 'สถานะ', p: 'Owner' };
+var FULL_SKIP = { judge: 1, reviewed: 1, include: 1, hide: 1 };
+function fullLabel(k) { return FULL_LABEL[k] || String(k).replace(/_/g, ' '); }
+function fullHtml(v, depth) {
+  depth = depth || 0;
+  if (v === null || v === undefined || v === '') return '<span class="muted">-</span>';
+  if (typeof v === 'string') {
+    if (/^https:\/\//.test(v) && v.indexOf(' ') < 0) return '<a href="' + esc(safeUrl(v)) + '" target="_blank" rel="noopener">' + esc(v) + '</a>';
+    return '<div class="full-text">' + esc(v) + '</div>';
+  }
+  if (typeof v !== 'object') return '<span>' + esc(v) + '</span>';
+  if (depth > 6) return '<div class="full-text">' + esc(JSON.stringify(v, null, 1)) + '</div>';
+  if (Array.isArray(v)) {
+    if (!v.length) return '<span class="muted">-</span>';
+    return '<ol class="full-list">' + v.map(function (x) { return '<li>' + fullHtml(x, depth + 1) + '</li>'; }).join('') + '</ol>';
+  }
+  var keys = Object.keys(v).filter(function (k) { return !FULL_SKIP[k]; });
+  if (!keys.length) return '<span class="muted">-</span>';
+  return '<div class="full-obj">' + keys.map(function (k) {
+    var x = v[k], simple = x === null || typeof x !== 'object';
+    return simple && String(x === null || x === undefined ? '' : x).length < 60 && !/^https:/.test(String(x))
+      ? '<div class="kv"><span>' + esc(fullLabel(k)) + '</span><span>' + esc(x === '' || x === null || x === undefined ? '-' : x) + '</span></div>'
+      : '<div class="full-sec"><div class="full-k">' + esc(fullLabel(k)) + '</div>' + fullHtml(x, depth + 1) + '</div>';
+  }).join('') + '</div>';
+}
+function hasResult(sec) { return !!sec && Object.keys(sec).some(function (k) { return !FULL_SKIP[k] && k !== 'p' && sec[k] !== '' && sec[k] !== null && sec[k] !== undefined && !(Array.isArray(sec[k]) && !sec[k].length); }); }
 function safeUrl(u) { return /^(https:\/\/|blob:)/.test(String(u || '')) ? u : '#'; }
 /* A Drive file link -> a page to review it and a link that saves it to the phone. */
 function pdfUrls(u) {
@@ -752,9 +805,14 @@ function showOutbox() {
 function showSettings() {
   Splash.done();
   view('ตั้งค่า', '', '<div class="card"><div class="kv"><span>บัญชี</span><span>' + esc(AUTH.email || (DEMO ? 'โหมดตัวอย่าง' : '-')) + '</span></div><div class="kv"><span>รหัสเครื่องนี้</span><span style="word-break:break-all">' + esc(AUTH.device) + '</span></div><div class="kv"><span>สถานะเครื่อง</span><span>' + (AUTH.approved ? 'อนุมัติแล้ว' : 'รออนุมัติ') + '</span></div><div class="kv"><span>เชื่อมต่อ</span><span>' + (DEMO ? 'ข้อมูลตัวอย่างในเครื่อง' : 'Stratcom App API') + '</span></div></div>' +
-    '<button class="btn wide" id="copyid">คัดลอกรหัสเครื่อง</button><button class="btn wide danger" style="margin-top:8px" id="clear">ล้างข้อมูลในเครื่อง</button>' +
+    '<button class="btn wide" id="copyid">คัดลอกรหัสเครื่อง</button>' + (DEMO ? '' : '<button class="btn wide" style="margin-top:8px" id="signout">ออกจากระบบ</button>') + '<button class="btn wide danger" style="margin-top:8px" id="clear">ล้างข้อมูลในเครื่อง</button>' +
+    (DEMO ? '' : '<p class="small muted" style="margin-top:12px">เครื่องนี้จำการลงชื่อไว้ เปิดแอปครั้งต่อไปไม่ต้องลงชื่อใหม่ ถ้าไม่ได้ใช้ 30 วันจะให้ลงชื่ออีกครั้ง</p>') +
     '<p class="small muted" style="margin-top:16px">แอปเรียกฟังก์ชันชุดเดียวกับเว็บ Hub ทุกปุ่ม ประวัติการทำงานจึงลงบันทึกของ Hub เหมือนกด Hub เอง</p>');
   $('#copyid').onclick = function () { navigator.clipboard.writeText(AUTH.device).then(function () { toast('คัดลอกแล้ว'); }, function () { toast('คัดลอกไม่ได้'); }); };
+  if ($('#signout')) $('#signout').onclick = function () { confirmSheet('ออกจากระบบ?', 'เปิดแอปครั้งต่อไปต้องลงชื่อด้วย Google อีกครั้ง', 'ออกจากระบบ', function () {
+    var done = function () { DB.set('session', '').then(function () { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); location.reload(); }); };
+    API.call('appSignOut', null).then(done, done);
+  }); };
   $('#clear').onclick = function () { confirmSheet('ล้างข้อมูลในเครื่อง?', 'ร่างที่ยังไม่บันทึกและกล่องรอส่งจะหายไป', 'ล้างข้อมูล', function () { indexedDB.deleteDatabase('stratcom'); location.reload(); }); };
 }
 
@@ -781,8 +839,11 @@ function start() {
   deviceId().then(function (d) {
     AUTH.device = d;
     if (DEMO) return;
-    return signIn().then(function () { return API.call('appHello', { name: navigator.userAgent.indexOf('Android') >= 0 ? 'Android' : 'อุปกรณ์' }); }).then(function (h) {
-      AUTH.email = h.email; AUTH.approved = h.approved;
+    return Promise.all([DB.get('session'), DB.get('email')]).then(function (v) {
+      AUTH.session = v[0] || ''; AUTH.email = v[1] || '';
+      if (AUTH.session) { Splash.say('กำลังเปิดคิวงาน'); return hello(); }   // remembered: no Google sign-in
+      return signIn().then(hello);
+    }).then(function (h) {
       if (!h.approved) {
         Splash.done();
         view('รออนุมัติเครื่องนี้', h.email, '<div class="pad"><p>เครื่องนี้ยังไม่ได้รับอนุญาตให้ใช้ Stratcom</p><p>เปิด Apps Script แล้วรัน <b>stratcomAppApproveDevice</b> ด้วยรหัสนี้:</p><p class="card" style="word-break:break-all;font-weight:600">' + esc(d) + '</p><button class="btn primary wide" onclick="location.reload()">อนุมัติแล้ว เปิดใหม่</button></div>');
