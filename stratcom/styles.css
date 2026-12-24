@@ -326,3 +326,5 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .tabs.owners button.on .odot.off{box-shadow:0 0 0 1.5px #fff}
 .tabs.owners .on-name{display:inline-flex;align-items:center;justify-content:center}
 @media (prefers-reduced-motion:reduce){.odot.on::after{display:none}}
+/* A returned result reads in navy everywhere (Owner tabs, Hand off list, status row) */
+.got,.tabs.owners button small.got,.tabs.owners button.on small.got,.ho-st.got{color:#0A1F3C;font-weight:700}
