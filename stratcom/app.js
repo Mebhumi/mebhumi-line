@@ -505,7 +505,7 @@ function tabOwners() {
   if (!hasResult(s)) {
     body = '<p class="muted">ยังไม่มีผลจาก ' + ownerName(k) + '</p>';
   } else {
-    body = secHtml(s, k) +
+    body = ownerResultHtml(s, k) +
       '<h2>ความเห็นของคุณต่อผลนี้</h2><textarea id="judge-one" rows="3" placeholder="judgement ต่อ ' + ownerName(k) + '">' + esc(s.judge || '') + '</textarea>' +
       '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
       '<button class="btn primary" style="margin-top:8px" id="save-one">บันทึก</button><p class="small muted" id="autosave"></p>';
@@ -513,7 +513,7 @@ function tabOwners() {
   var extra = k === 'calq' ? '<details class="info-box" id="ox"><summary>ข้อมูลส่ง Calq (HABU + feasibility)</summary><div id="ox-in"></div></details>'
             : k === 'valiq' ? '<details class="info-box" id="ox"><summary>Valiq A2: แปลงเปรียบเทียบ</summary><div id="ox-in"></div></details>' : '';
   tabBox().innerHTML = tabs + ownerChainHtml(k) + '<div class="card">' + body + '</div>' + extra + '<div id="desk"><p class="muted small">กำลังโหลด Owner Desk…</p></div>' + deHtml(k);
-  wireChainButtons();
+  wireChainButtons(); if (hasResult(s)) wireOwnerTabs(k);
   if ($('#ox')) $('#ox').ontoggle = function () { if (this.open && !$('#ox-in').innerHTML) renderInto($('#ox-in'), k === 'calq' ? tabCalq : tabA2); };
   $$('[data-sel]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-sel'); tabOwners(); }; });
   if (s && $('#judge-one')) {
@@ -654,6 +654,161 @@ function secHtml(s, k) {
     mdList('แหล่งที่มา', s.sources, 'small') +
     (s.full_url ? '<p><a href="' + esc(safeUrl(s.full_url)) + '" target="_blank" rel="noopener">เปิดผลฉบับเต็ม</a></p>' : '') +
   '</div>';
+}
+
+/* ---------- One Owner's full answer, in sub-tabs like the Hub: summary, findings, then what that Owner
+   sends besides text (Rooq competitors and map, Calq 2H section and check tables, Valiq comparables),
+   and sources. Everything the Owner returned is shown; nothing is cut. ---------- */
+S.osub = S.osub || {};
+var OWNER_KNOWN = { p: 1, step: 1, name: 1, request_id: 1, headline: 1, hc: 1, verdict: 1, confidence: 1, figures: 1, findings: 1, red_flags: 1,
+  assumptions: 1, next_steps: 1, sources: 1, files: 1, visuals: 1, sec: 1, competitors: 1, extra: 1, returnedAt: 1, judge: 1, reviewed: 1,
+  include: 1, hide: 1, full_url: 1, off: 1, auto: 1 };
+function offList(s, key) {
+  var arr = [].concat(s[key] || []), off = (s.off && s.off[key]) || [];
+  return arr.filter(function (x, i) { return off.indexOf(i) < 0 && x !== null && x !== undefined && String(typeof x === 'string' ? x : 1).trim() !== ''; });
+}
+function blockList(title, arr, cls) {
+  if (!arr.length) return '';
+  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + ' <span class="muted">(' + arr.length + ')</span></div><ul class="md-list">' + arr.map(function (x) {
+    return '<li>' + (typeof x === 'string' ? mdInline(esc(x)) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }).join('') + '</ul></div>';
+}
+function figList(figs) {
+  figs = figs.filter(function (f) { return f && !f.off && f.show !== false && (f.k || f.v || f.c); });
+  if (!figs.length) return '';
+  return '<div class="rp-blk"><div class="rp-t">ตัวเลขสำคัญ <span class="muted">(' + figs.length + ')</span></div><div class="fig-list">' + figs.map(function (f) {
+    var v = f.v !== undefined && f.v !== '' ? f.v : f.c;
+    return '<div class="fig"><div class="fig-k">' + mdInline(esc(f.k || '')) + '</div><div class="fig-v">' + mdInline(esc(v)) + '</div>' +
+      (f.v0 !== undefined && f.v0 !== f.v ? '<div class="fig-s">เดิม ' + esc(f.v0) + '</div>' : '') +
+      (f.src ? '<div class="fig-s">ที่มา: ' + mdInline(esc(f.src)) + '</div>' : '') + '</div>';
+  }).join('') + '</div></div>';
+}
+function tableHtml(cols, rows) {
+  cols = cols || []; rows = rows || [];
+  var n = Math.max(cols.length, rows.reduce(function (m, r) { return Math.max(m, (r || []).length); }, 0));
+  return '<div class="md-table"><table>' + (cols.length ? '<thead><tr>' + cols.map(function (c) { return '<th>' + mdInline(esc(c)) + '</th>'; }).join('') + '</tr></thead>' : '') +
+    '<tbody>' + rows.map(function (r) { r = [].concat(r || []); var cells = []; for (var i = 0; i < n; i++) cells.push('<td class="' + (/^(ผ่าน|pass)/i.test(String(r[i] || '')) ? 'ok' : /^(ไม่ผ่าน|fail)/i.test(String(r[i] || '')) ? 'bad' : '') + '">' + mdInline(esc(r[i] === undefined || r[i] === null ? '' : r[i])) + '</td>'); return '<tr>' + cells.join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+}
+function visualsHtml(vis) {
+  return vis.map(function (v) {
+    if (v && (v.type === 'table' || v.rows)) return '<div class="rp-blk"><div class="rp-t">' + esc(v.title || 'ตาราง') + '</div>' + (v.note ? '<div class="small muted" style="margin-bottom:4px">' + mdInline(esc(v.note)) + '</div>' : '') + tableHtml(v.cols, v.rows) + '</div>';
+    var u = typeof v === 'string' ? v : v && (v.url || v.src || v.image);
+    if (u && /^https:\/\//.test(u)) return '<div class="rp-blk"><div class="rp-t">' + esc((v && v.title) || 'ภาพประกอบ') + '</div>' + (/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(u) || /googleusercontent/.test(u) ? '<img class="rp-img" src="' + esc(u) + '" alt="' + esc((v && v.title) || 'ภาพประกอบ') + '" loading="lazy">' : '<a href="' + esc(u) + '" target="_blank" rel="noopener">เปิดภาพ</a>') + '</div>';
+    return '<div class="rp-blk">' + fullHtml(v, 1) + '</div>';
+  }).join('');
+}
+
+/* Calq: the building section against the 2H line, drawn from sec { row, D, front, x, bd, rear, H, floors, hCap, h2front } */
+function sec2hSvg(sec) {
+  var num = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
+  var row = num(sec.row), D = num(sec.D), front = num(sec.front), bx = sec.x !== undefined ? num(sec.x) : num(sec.front), bd = num(sec.bd), rear = num(sec.rear), H = num(sec.H), hCap = num(sec.hCap), floors = num(sec.floors);
+  if (!D || !H) return '';
+  var cap = hCap && hCap < 900 ? hCap : 0;
+  var top = Math.max(H, cap || 0, 2 * (row + front)) * 1.18, x0 = -row, x1 = D;
+  var W = 360, Hh = 250, padL = 10, padR = 10, padT = 16, padB = 50;
+  var sx = function (x) { return padL + (x - x0) / (x1 - x0) * (W - padL - padR); }, sy = function (y) { return Hh - padB - y / top * (Hh - padT - padB); };
+  var bx0 = bx, bx1 = Math.min(D, bx + bd);
+  var lineEnd = Math.min(x1, top / 2 - row);
+  var t = function (x, y, s, cls, anchor) { return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" class="' + (cls || '') + '" text-anchor="' + (anchor || 'middle') + '">' + esc(s) + '</text>'; };
+  var floorLines = '';
+  if (floors > 1 && floors < 80) for (var i = 1; i < floors; i++) { var fy = sy(H / floors * i); floorLines += '<line x1="' + sx(bx0).toFixed(1) + '" x2="' + sx(bx1).toFixed(1) + '" y1="' + fy.toFixed(1) + '" y2="' + fy.toFixed(1) + '" class="s2-floor"/>'; }
+  return '<svg class="s2h" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="ภาพตัดอาคารเทียบเส้น 2H">' +
+    '<rect x="' + sx(x0).toFixed(1) + '" y="' + sy(0).toFixed(1) + '" width="' + (sx(0) - sx(x0)).toFixed(1) + '" height="6" class="s2-road"/>' +
+    '<line x1="' + sx(0).toFixed(1) + '" x2="' + sx(D).toFixed(1) + '" y1="' + sy(0).toFixed(1) + '" y2="' + sy(0).toFixed(1) + '" class="s2-ground"/>' +
+    '<rect x="' + sx(bx0).toFixed(1) + '" y="' + sy(H).toFixed(1) + '" width="' + Math.max(2, sx(bx1) - sx(bx0)).toFixed(1) + '" height="' + (sy(0) - sy(H)).toFixed(1) + '" class="s2-bldg"/>' + floorLines +
+    '<line x1="' + sx(x0).toFixed(1) + '" y1="' + sy(0).toFixed(1) + '" x2="' + sx(lineEnd).toFixed(1) + '" y2="' + sy(2 * (lineEnd + row)).toFixed(1) + '" class="s2-2h"/>' +
+    (cap ? '<line x1="' + sx(0).toFixed(1) + '" x2="' + sx(D).toFixed(1) + '" y1="' + sy(cap).toFixed(1) + '" y2="' + sy(cap).toFixed(1) + '" class="s2-cap"/>' + t(sx(D) - 2, sy(cap) - 4, 'เพดาน ' + cap + ' ม.', 's2-tcap', 'end') : '') +
+    t((sx(x0) + sx(0)) / 2, sy(0) + 16, 'ถนน ' + row) +
+    t((sx(bx0) + sx(bx1)) / 2, sy(H) + 16, 'สูง ' + H + ' ม.' + (floors ? ' · ' + floors + ' ชั้น' : ''), 's2-tb') +
+    t(sx(lineEnd) - 4, sy(2 * (lineEnd + row)) + 12, '2H', 's2-t2h', 'end') +
+    '<line x1="' + sx(front).toFixed(1) + '" x2="' + sx(front).toFixed(1) + '" y1="' + sy(0).toFixed(1) + '" y2="' + (sy(0) - 14).toFixed(1) + '" class="s2-set"/>' +
+    t(sx(bx0), sy(0) + 30, 'ถอยหน้า ' + bx + ' ม.', '', 'start') + t(sx(D), sy(0) + 30, 'ถอยหลัง ' + Math.round((D - bx1) * 10) / 10 + ' ม.', '', 'end') +
+    t((sx(0) + sx(D)) / 2, Hh - 4, 'แปลงลึก ' + D + ' ม. · อาคารลึก ' + Math.round(bd * 10) / 10 + ' ม. · เขตทาง ' + row + ' ม.', 'muted') +
+  '</svg>';
+}
+
+/* Rooq: competitors by distance (rings to scale, directions only for display) */
+function compRings(comps) {
+  var pts = comps.map(function (c) { return { c: c, d: parseFloat(String(c.distance_km || c.distance || '').replace(/[^0-9.]/g, '')) }; }).filter(function (p) { return isFinite(p.d); });
+  if (!pts.length) return '';
+  var maxD = Math.max.apply(null, pts.map(function (p) { return p.d; })), R = Math.max(0.5, Math.ceil(maxD * 2) / 2), W = 300, C = 150, r = 130;
+  var rings = []; for (var k = R / 3; k <= R + 1e-9; k += R / 3) rings.push(k);
+  return '<svg class="rings" viewBox="0 0 300 300" role="img" aria-label="ระยะคู่แข่งจากแปลง">' +
+    rings.map(function (k) { var rr = k / R * r; return '<circle cx="' + C + '" cy="' + C + '" r="' + rr.toFixed(1) + '" class="rg"/><text x="' + C + '" y="' + (C - rr - 3).toFixed(1) + '" class="rg-t" text-anchor="middle">' + (Math.round(k * 100) / 100) + ' กม.</text>'; }).join('') +
+    '<circle cx="' + C + '" cy="' + C + '" r="7" class="rg-site"/>' +
+    pts.map(function (p, i) { var a = (i / pts.length) * 2 * Math.PI - Math.PI / 2, rr = p.d / R * r, x = C + rr * Math.cos(a), y = C + rr * Math.sin(a);
+      return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="10" class="rg-c"/><text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" class="rg-n" text-anchor="middle">' + esc(p.c.no || i + 1) + '</text>'; }).join('') +
+  '</svg><div class="small muted">ระยะจากแปลงตามข้อมูล Rooq ทิศทางในภาพใช้แสดงเท่านั้น</div>';
+}
+function compCards(comps) {
+  return '<div class="comp-list">' + comps.map(function (c, i) {
+    var sold = parseFloat(String(c.sold_pct || '').replace(/[^0-9.]/g, ''));
+    var extra = Object.keys(c).filter(function (k) { return ['no', 'name', 'distance_km', 'distance', 'price', 'sold_pct', 'src'].indexOf(k) < 0 && c[k] !== '' && c[k] !== null; });
+    return '<div class="comp"><div class="comp-h"><span class="comp-no">' + esc(c.no || i + 1) + '</span><b>' + esc(c.name || '-') + '</b></div>' +
+      '<div class="comp-g"><span>ระยะ<b>' + esc(c.distance_km || c.distance || '-') + ' กม.</b></span><span>ราคา<b>' + esc(c.price || '-') + '</b></span><span>ขายแล้ว<b>' + esc(c.sold_pct || '-') + '</b></span></div>' +
+      (isFinite(sold) ? '<div class="comp-bar"><i style="width:' + Math.max(0, Math.min(100, sold)) + '%"></i></div>' : '') +
+      extra.map(function (k) { return '<div class="small"><span class="muted">' + esc(fullLabel(k)) + ':</span> ' + esc(typeof c[k] === 'object' ? JSON.stringify(c[k]) : c[k]) + '</div>'; }).join('') +
+      (c.src ? '<div class="small muted">ที่มา: ' + esc(c.src) + '</div>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+function siteMapHtml() {
+  var g = S.geo && S.geo.caseId === S.c.case_id ? S.geo : null;
+  if (!g) return '<p class="small muted" id="map-wait">กำลังหาพิกัดแปลง…</p>';
+  var p = g.point || g.geo || g.site || g, lat = Number(p.lat || p.latitude), lng = Number(p.lng || p.lon || p.longitude);
+  if (!(isFinite(lat) && isFinite(lng) && lat && lng)) return '<p class="small muted">ยังไม่มีพิกัดของแปลงนี้</p>';
+  var d = 0.012, bbox = [lng - d, lat - d * 0.8, lng + d, lat + d * 0.8].map(function (v) { return v.toFixed(5); }).join('%2C');
+  return '<div class="map-box"><iframe title="แผนที่แปลง" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&amp;layer=mapnik&amp;marker=' + lat.toFixed(6) + '%2C' + lng.toFixed(6) + '"></iframe></div>' +
+    '<a class="sq wide-sq map-go" href="https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6) + '" target="_blank" rel="noopener">เปิดใน Google Maps</a>';
+}
+function valiqRange(r) {
+  if (!r) return '';
+  var cell = function (l, v) { return v === undefined || v === null || v === '' ? '' : '<span>' + esc(l) + '<b>' + esc(typeof v === 'number' ? v.toLocaleString() : v) + '</b></span>'; };
+  return '<div class="rp-blk"><div class="rp-t">ช่วงราคากลาง' + (r.unit ? ' (' + esc(r.unit) + ')' : '') + '</div><div class="comp-g big">' + cell('ล่าง', r.low) + cell('กลาง', r.mid) + cell('บน', r.high) + '</div>' +
+    '<div class="comp-g">' + cell('รวมล่าง', r.total_low_thb) + cell('รวมกลาง', r.total_mid_thb) + cell('รวมบน', r.total_high_thb) + '</div>' +
+    ['status', 'primary', 'cross_check', 'half_width_pct'].filter(function (k) { return r[k] !== undefined && r[k] !== null && r[k] !== ''; }).map(function (k) { return '<div class="small"><span class="muted">' + esc({ status: 'สถานะ', primary: 'วิธีหลัก', cross_check: 'ตรวจไขว้', half_width_pct: 'ความกว้างครึ่งช่วง' }[k]) + ':</span> ' + esc(typeof r[k] === 'object' ? JSON.stringify(r[k]) : r[k]) + '</div>'; }).join('') + '</div>';
+}
+function ownerTabs(s, k) {
+  var t = [['sum', 'สรุป']];
+  if (offList(s, 'findings').length || offList(s, 'red_flags').length || offList(s, 'assumptions').length || offList(s, 'next_steps').length) t.push(['find', 'ข้อค้นพบ']);
+  if ((s.competitors || []).length) t.push(['comp', 'คู่แข่ง']);
+  if (k === 'rooq') t.push(['map', 'แผนที่']);
+  if (s.sec && s.sec.H) t.push(['2h', 'ภาพตัด 2H']);
+  if ((s.visuals || []).length) t.push(['tbl', 'ตาราง']);
+  if (s.extra && ((s.extra.comparables || []).length || s.extra.range)) t.push(['cmp', 'เทียบเคียง']);
+  var rest = Object.keys(s).filter(function (x) { return !OWNER_KNOWN[x] && s[x] !== '' && s[x] !== null && s[x] !== undefined && !(Array.isArray(s[x]) && !s[x].length); });
+  if (rest.length) t.push(['more', 'อื่น ๆ']);
+  if (offList(s, 'sources').length || (s.files || []).length || s.full_url) t.push(['src', 'ที่มา']);
+  return { tabs: t, rest: rest };
+}
+function ownerResultHtml(s, k) {
+  var o = ownerTabs(s, k), cur = S.osub[k];
+  if (!o.tabs.some(function (x) { return x[0] === cur; })) cur = 'sum';
+  var body;
+  if (cur === 'sum') body =
+    '<div class="row between"><span class="small muted">' + esc(ownerName(k)) + (s.returnedAt ? ' · ส่งกลับ ' + esc(s.returnedAt) : '') + '</span>' + (s.confidence ? '<span class="badge soft">ความเชื่อมั่น ' + esc(s.confidence) + '</span>' : '') + '</div>' +
+    (s.verdict ? '<div class="rp-verdict">' + mdInline(esc(s.verdict)) + '</div>' : '') +
+    (s.headline || s.hc ? '<div class="rp-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
+    blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + figList([].concat(s.figures || []));
+  else if (cur === 'find') body = blockList('ข้อค้นพบ', offList(s, 'findings')) + blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps'));
+  else if (cur === 'comp') body = compRings(s.competitors) + compCards(s.competitors);
+  else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + ((s.competitors || []).length ? '<div class="rp-blk"><div class="rp-t">ระยะคู่แข่งรอบแปลง</div>' + compRings(s.competitors) + '</div>' : '');
+  else if (cur === '2h') body = '<div class="rp-blk"><div class="rp-t">ภาพตัดอาคารเทียบเส้น 2H</div>' + sec2hSvg(s.sec) + '<div class="s2-legend"><span class="lg-b"></span>อาคาร <span class="lg-2h"></span>เส้น 2H' + (s.sec.hCap && s.sec.hCap < 900 ? ' <span class="lg-cap"></span>เพดานความสูง' : '') + '</div></div>' +
+    tableHtml(['รายการ', 'ค่า'], [['เขตทางถนน', s.sec.row + ' ม.'], ['ความลึกแปลง', s.sec.D + ' ม.'], ['ถอยร่นด้านหน้า', s.sec.front + ' ม.'], ['ความลึกอาคาร', (Math.round(Number(s.sec.bd) * 10) / 10) + ' ม.'], ['ถอยด้านหลัง', (Math.round(Number(s.sec.rear) * 10) / 10) + ' ม.'], ['ความสูงอาคาร', s.sec.H + ' ม. · ' + s.sec.floors + ' ชั้น'], ['สูงได้ตาม 2H ที่แนวอาคาร', s.sec.h2front + ' ม.'], ['เพดานความสูงอื่น', s.sec.hCap && s.sec.hCap < 900 ? s.sec.hCap + ' ม.' : 'ไม่มี']]);
+  else if (cur === 'tbl') body = visualsHtml([].concat(s.visuals || []));
+  else if (cur === 'cmp') body = valiqRange(s.extra.range) + ((s.extra.comparables || []).length ? '<div class="rp-blk"><div class="rp-t">แปลงเทียบเคียง <span class="muted">(' + s.extra.comparables.length + ')</span></div><div class="comp-list">' + s.extra.comparables.map(function (c, i) {
+      return '<div class="comp"><div class="comp-h"><span class="comp-no">' + (i + 1) + '</span><b>' + esc(c.name || '-') + '</b></div><div class="comp-g"><span>ราคา<b>' + esc(c.price_per_unit || '-') + '</b></span><span>วันที่<b>' + esc(c.date || '-') + '</b></span><span>ขนาด<b>' + esc(c.area || '-') + '</b></span></div>' +
+        '<div class="small"><span class="muted">ชนิด:</span> ' + esc(c.kind || '-') + ' · <span class="muted">ปรับรวม:</span> ' + esc(c.gross_adj_pct || '-') + '</div>' + (c.src ? '<div class="small muted">ที่มา: ' + esc(c.src) + '</div>' : '') + '</div>'; }).join('') + '</div></div>' : '') +
+    Object.keys(s.extra).filter(function (x) { return x !== 'range' && x !== 'comparables'; }).map(function (x) { return '<div class="rp-blk"><div class="rp-t">' + esc(fullLabel(x)) + '</div>' + fullHtml(s.extra[x], 1) + '</div>'; }).join('');
+  else if (cur === 'more') body = o.rest.map(function (x) { return '<div class="rp-blk"><div class="rp-t">' + esc(fullLabel(x)) + '</div>' + fullHtml(s[x], 1) + '</div>'; }).join('');
+  else body = blockList('แหล่งที่มา', offList(s, 'sources'), 'src') +
+    ((s.files || []).length ? '<div class="rp-blk"><div class="rp-t">ไฟล์</div>' + [].concat(s.files).map(function (f) { var u = typeof f === 'string' ? f : f.url; return '<div><a href="' + esc(safeUrl(u)) + '" target="_blank" rel="noopener">' + esc((f && f.name) || u) + '</a></div>'; }).join('') + '</div>' : '') +
+    (s.full_url ? '<a class="sq wide-sq map-go" href="' + esc(safeUrl(s.full_url)) + '" target="_blank" rel="noopener">เปิดไฟล์ผลเต็มของ ' + esc(ownerName(k)) + '</a>' : '');
+  return '<div class="tabs osub" role="tablist">' + o.tabs.map(function (x) { return '<button role="tab" data-osub="' + x[0] + '" class="' + (x[0] === cur ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div><div class="rp">' + body + '</div>';
+}
+function wireOwnerTabs(k) {
+  $$('[data-osub]').forEach(function (b) { b.onclick = function () { S.osub[k] = b.getAttribute('data-osub'); tabOwners(); }; });
+  if (S.osub[k] === 'map' && !(S.geo && S.geo.caseId === S.c.case_id)) {
+    API.call('stratcomGetCaseGeo', S.c.case_id).then(function (g) { S.geo = Object.assign({ caseId: S.c.case_id }, g || {}); if (S.tab === 'owners' && S.sel === k && S.osub[k] === 'map') tabOwners(); }, function () { var w = $('#map-wait'); if (w) w.textContent = 'โหลดพิกัดไม่ได้'; });
+  }
 }
 
 /* Full result: every field an Owner sent back, in full, whatever its shape. Nothing is cut or summarised. */
