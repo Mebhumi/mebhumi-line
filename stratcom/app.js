@@ -22,7 +22,9 @@ function esc(s) { return String(s === undefined || s === null ? '' : s).replace(
 function clone(x) { return JSON.parse(JSON.stringify(x === undefined ? null : x)); }
 function toast(t) { var b = $('#toast'); b.innerHTML = '<span>' + esc(t) + '</span>'; clearTimeout(toast.t); toast.t = setTimeout(function () { b.innerHTML = ''; }, 2600); }
 function nowText() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-function ownerName(k) { var o = OWNERS.filter(function (x) { return x[0] === k; })[0]; return o ? o[1] : k; }
+function ownerName(k) { k = String(k || '').toLowerCase(); var o = OWNERS.filter(function (x) { return x[0] === k; })[0]; return o ? o[1] : k; }
+/* Which Owner a section belongs to, read the way the Hub reads it: p, step or name, any case. */
+function secKey(s) { return String((s && (s.p || s.step || s.name)) || '').toLowerCase(); }
 
 /* ---------- local storage: IndexedDB key-value + outbox (falls back to memory) ---------- */
 var DB = (function () {
@@ -162,14 +164,14 @@ function decisionPrint(a) {
   var o = {};
   DEC.forEach(function (k) { o[k] = a[k] === undefined ? null : a[k]; });
   o.sec = {};
-  a.sections.forEach(function (s) { var e = {}; SEC_EDIT.forEach(function (k) { e[k] = s[k] === undefined ? null : s[k]; }); o.sec[s.p] = e; });
+  a.sections.forEach(function (s) { var e = {}; SEC_EDIT.forEach(function (k) { e[k] = s[k] === undefined ? null : s[k]; }); o.sec[secKey(s)] = e; });
   return JSON.stringify(o);
 }
 function mergeDecision(latest, mine) {
   var out = normAnswer(clone(latest)), m = normAnswer(clone(mine));
   DEC.forEach(function (k) { if (m[k] !== undefined) out[k] = m[k]; });
   m.sections.forEach(function (ms) {
-    var t = out.sections.filter(function (s) { return s.p === ms.p; })[0];
+    var t = out.sections.filter(function (s) { return secKey(s) === secKey(ms); })[0];
     if (!t) { out.sections.push(ms); return; }
     SEC_EDIT.forEach(function (k) { if (ms[k] !== undefined) t[k] = ms[k]; });
   });
@@ -314,7 +316,13 @@ function normAnswer(a) {
 }
 function sc() { var st = (S.c.answer && S.c.answer.stratcom) || {}; return st; }
 function chainOf() { return sc().chain || {}; }
-function sectionOf(k) { return S.a.sections.filter(function (s) { return s.p === k; })[0]; }
+function sectionOf(k) {
+  var s = (S.a.sections || []).filter(function (x) { return secKey(x) === k; })[0];
+  if (hasResult(s)) return s;
+  var de = deOf(k), r = de.result || de.section || de.full_result || de.output;   // a result that came back through DE
+  if (r && typeof r === 'object' && hasResult(r)) return s ? Object.assign({}, r, s) : r;
+  return s;
+}
 function stateText(v) { if (v && typeof v === 'object') v = v.status || v.state || v.code || ''; return String(v || ''); }
 function chainState(k) { var st = chainOf().state || {}; return stateText(st[k]); }
 var CHAIN_TH = { running: 'กำลังทำ', working: 'กำลังทำ', requested: 'ส่งแล้ว รอผล', waiting: 'รอคิว', queued: 'รอคิว', blocked: 'รอข้อมูล', need_data: 'รอข้อมูล', returned: 'ส่งผลกลับแล้ว', done: 'เสร็จ', confirmed: 'ยืนยันแล้ว', stopped: 'หยุดอยู่', error: 'มีปัญหา', failed: 'มีปัญหา', skipped: 'ข้าม' };
@@ -622,16 +630,16 @@ function tabQuick() {
 /* ---------- Report: preview, QA, draft PDF, approve, release ---------- */
 function tabReport() {
   var a = S.a, c = S.c, deep = c.tier !== 'scan', qa = S.qa[c.case_id] || (S.qa[c.case_id] = {});
-  var unrev = a.sections.filter(function (s) { return s.p !== 'sloq' && s.include !== false && !s.hide && !s.reviewed; });
+  var unrev = a.sections.filter(function (s) { return secKey(s) !== 'sloq' && s.include !== false && !s.hide && !s.reviewed; });
   var execOk = a.exec.some(function (x) { return String(x).trim(); });
   var blockers = [];
   if (!screened()) blockers.push('ยังไม่ผ่าน Triage');
   if (deep && !execOk) blockers.push('ยังไม่มีบทสรุปผู้บริหาร');
-  if (deep && unrev.length) blockers.push('ยังไม่ได้ตรวจผล ' + unrev.map(function (s) { return ownerName(s.p); }).join(', '));
+  if (deep && unrev.length) blockers.push('ยังไม่ได้ตรวจผล ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', '));
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
   $('#tab').innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
     '<div style="white-space:pre-line">' + esc(a.bottomLine) + '</div>' + list('บทสรุปผู้บริหาร', a.exec) + list('Judgement', a.judgement) + list('ความเสี่ยง', a.risks) +
-    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(s.p) + '</h3><div>' + esc(s.headline) + '</div>' + (s.judge ? '<div class="small"><b>ความเห็น:</b> ' + esc(s.judge) + '</div>' : ''); }).join('') + '</div>' +
+    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(secKey(s)) + '</h3><div>' + esc(s.headline) + '</div>' + (s.judge ? '<div class="small"><b>ความเห็น:</b> ' + esc(s.judge) + '</div>' : ''); }).join('') + '</div>' +
     '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') +
     (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
     '<div class="row" style="margin-top:12px"><select id="pdf-lang" aria-label="ภาษา PDF" style="width:auto"><option value="th"' + (c.report_lang === 'en' ? '' : ' selected') + '>ไทย</option><option value="en"' + (c.report_lang === 'en' ? ' selected' : '') + '>English</option></select><button class="btn grow" id="pdf">ออก PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'ยกเลิกอนุมัติ' : 'อนุมัติ') + '</button></div>' +
@@ -833,7 +841,20 @@ function setNet() { var on = navigator.onLine; var n = $('#net'); n.textContent 
 function start() {
   window.addEventListener('online', setNet); window.addEventListener('offline', setNet);
   window.addEventListener('hashchange', route);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    /* Updates install by themselves: the app checks for a new version each time it opens or comes back
+       to the front, and reloads once when one arrives. No reinstall is ever needed. */
+    var hadSw = !!navigator.serviceWorker.controller, reloading = false;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
+    }).catch(function () {});
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadSw || reloading) return;                  // first install: nothing to refresh
+      var busy = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
+      if (busy) { toast('มีแอปฉบับใหม่ ปิดแล้วเปิดใหม่เพื่อใช้'); return; }   // never reload over typing
+      reloading = true; location.reload();
+    });
+  }
   setNet(); Outbox.badge();
   setTimeout(Splash.done, 8000);   // never keep the cover up if something hangs
   deviceId().then(function (d) {
