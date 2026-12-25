@@ -519,3 +519,4 @@ h2.ih .ico{width:22px;height:22px}
 /* Report export row: the two buttons stay one line and the same height at phone width */
 #pdf,#appr{white-space:nowrap;padding:0 10px;min-height:48px;flex:1 1 0}
 #pdf-lang{min-height:48px}
+.nx-act{display:flex;align-items:center;justify-content:center;gap:8px;margin:-6px 0 12px;border-color:#C9A24B}

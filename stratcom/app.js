@@ -1442,7 +1442,7 @@ function tabJudge() {
     '<textarea id="bl" rows="12">' + esc(execShow(a.bottomLine)) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
     ojHtml() +
-    '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
+    nextStepHtml(a) +
     '<h2><label for="nt">บันทึกภายใน</label></h2><textarea id="nt" rows="3">' + esc(a.notes) + '</textarea>' +
     '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
     '<div class="sticky-foot sqf"><button class="sq grow" id="save">Save</button><button class="sq main grow" id="toreport">Go to report</button></div>';
@@ -1458,7 +1458,7 @@ function tabJudge() {
   wireOJ();
   if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), cur = execStore(t.value), v = mergeAuto(cur, heads); if (v === cur.trim()) return toast('บรรทัดของ Owner เป็นฉบับล่าสุดแล้ว'); t.value = execShow(v); setSummary(t.value); toast('อัปเดตบรรทัดของ Owner แล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
-  $('#nx').onchange = function () { a.nextStep = this.value; saveDraftLocal(); };
+  wireNextStep(a);
   $('#nt').oninput = function () { a.notes = this.value; saveDraftLocal(); };
   $('#save').onclick = saveAnswer;
   $('#toreport').onclick = function () { S.tab = 'report'; S.rep = 'pdf'; drawCase(); };
@@ -1892,6 +1892,61 @@ function drawPerson(r) {
   $$('[data-person]').forEach(function (b) { b.onclick = function () { location.hash = 'marq/' + encodeURIComponent(b.getAttribute('data-person')); }; });
   if ($('#mq-book')) $('#mq-book').onclick = function () { bookSloq(p, name); };
   $('#mq-log').onclick = function () { mqLogSheet(p, name, {}); };
+}
+/* Next step on the Executive page (Top, 26 Dec): buttons in the app's style, not the phone's pop-up list, and only the
+   choices that fit the case, each leading to its real next step. The stored values are the old ones (answer_only,
+   sloq_call, quick_check, advisory, decline); an old case holding a value not offered here shows nothing selected.
+   Paid Full Advisory: answer only (the report, Go to report below) / follow-up talk (SLOQ).
+   Paid Quick Check: answer only (Answer & close) / offer Full Advisory (Offer paid work) / follow-up talk (SLOQ).
+   Unpaid Quick Check: offer the price (Offer paid work) / decline.
+   Free Scan: answer only (Answer & close) / offer paid work (Offer paid work) / decline.
+   Backtest and test cases: nothing that would contact a customer. */
+function caseIsTest(c) { return /BACKTEST|\[TEST\]|^MB-TEST/i.test(String(c.case_id || '') + ' ' + String(c.question || '') + ' ' + String(c.name || '')); }
+function nextOpts(c) {
+  var k = caseKind(c), paid = String(c.payment_status || '') === 'paid', o;
+  if (k === 'scan') o = [['answer_only', 'ตอบอย่างเดียว'], ['quick_check', 'เสนองานเสียเงิน'], ['decline', 'ไม่รับ']];
+  else if (k === 'quick') o = paid ? [['answer_only', 'ตอบอย่างเดียว'], ['advisory', 'เสนอ Full Advisory'], ['sloq_call', 'นัดคุยต่อ']] : [['quick_check', 'เสนอราคา'], ['decline', 'ไม่รับ']];
+  else o = [['answer_only', 'ตอบอย่างเดียว'], ['sloq_call', 'นัดคุยต่อ']];
+  if (caseIsTest(c)) o = o.filter(function (x) { return x[0] === 'answer_only' || x[0] === 'decline'; });
+  return o;
+}
+function nextGo(c, v) {
+  if (v === 'sloq_call') return { label: 'Book in SLOQ', icon: 'chat', fn: function () { bookSloqCase(c); } };
+  if (v === 'quick_check' || v === 'advisory') return { label: 'Offer paid work', icon: 'send', fn: function () { S.ofSvc = v === 'advisory' ? 'advisory' : 'quick'; offerChoose(c); } };
+  if (v === 'answer_only') return caseIsQuick(c) && !caseIsTest(c) ? { label: 'Open Answer & close', icon: 'send', fn: function () { S.tab = 'quick'; history.replaceState(null, '', '#case/' + encodeURIComponent(c.case_id) + '/quick'); drawCase(); } }
+    : null; // a paid Full Advisory answer goes out through the report: the Go to report button below
+  return null;
+}
+function nextStepHtml(a) {
+  var o = nextOpts(S.c);
+  return '<h2 id="nx-h">ขั้นตอนถัดไป</h2><div class="sq-grid v3 nx" role="radiogroup" aria-labelledby="nx-h" style="grid-template-columns:repeat(' + o.length + ',minmax(0,1fr))">' +
+    o.map(function (x) { var on = a.nextStep === x[0]; return '<button class="sq' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-nx="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="nx-go"></div>';
+}
+function wireNextStep(a) {
+  var c = S.c, paint = function () {
+    $$('[data-nx]').forEach(function (x) { var on = x.getAttribute('data-nx') === a.nextStep; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+    var g = nextOpts(c).some(function (x) { return x[0] === a.nextStep; }) ? nextGo(c, a.nextStep) : null, box = $('#nx-go');
+    box.innerHTML = g ? '<button class="btn wide nx-act" id="nx-act">' + ico(g.icon) + '<span>' + esc(g.label) + '</span></button>' : '';
+    if (g) $('#nx-act').onclick = function () { if (S.dirty) saveDraftLocal(); g.fn(); };
+  };
+  $$('[data-nx]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-nx'); a.nextStep = a.nextStep === v ? '' : v; saveDraftLocal(); paint(); }; }); // tap again to clear
+  paint();
+}
+/* SLOQ for a case's client: the same filled-in "create meeting" form as Marq, without the Marq log (the client may not be in Marq_DB). */
+function bookSloqCase(c) {
+  if (!CFG.sloqUrl) return toast('ยังไม่ได้ตั้งลิงก์ SLOQ');
+  var name = String(c.name || 'ลูกค้า').trim(), em = String(c.email || '').split(/[\s,;]+/).filter(function (x) { return /@/.test(x); })[0] || '';
+  var guest = '*' + name + (em ? ' – ' + em : '');
+  sheet(shHead('chat', 'นัดคุยต่อใน SLOQ') + '<label class="f">ชื่อนัด<input id="bk-t" maxlength="80" value="' + esc(('MeBhumi Advisory × ' + name + ' · ' + c.case_id).slice(0, 80)) + '"></label>' +
+    '<label class="f">สถานที่หรือหมายเหตุ<input id="bk-n" maxlength="80" placeholder="เช่น Zoom หรือ ออฟฟิศลูกค้า"></label>' +
+    '<div class="mq-guest"><span class="small muted">ผู้เข้าร่วมที่ใส่ให้ใน SLOQ (ต้องเข้าร่วม)</span><div><b>' + esc(name) + '</b>' + (em ? '<br>' + esc(em) : '') + '</div></div>' +
+    '<p class="small muted">SLOQ เปิดหน้าสร้างนัดที่กรอกไว้แล้ว เลือกวันและช่วงเวลา แล้วกดสร้างนัดใน SLOQ</p>' +
+    '<div class="sheet-foot"><button class="sq main wide-sq" id="bk-go">Open SLOQ</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  $('#bk-go').onclick = function () {
+    var t = $('#bk-t').value.trim() || ('MeBhumi Advisory × ' + name), n = $('#bk-n').value.trim();
+    window.open(sloqLink(t, n, guest), '_blank', 'noopener'); closeSheet();
+  };
 }
 /* SLOQ (the meeting-time app) opens its "create meeting" form already filled in. The details travel after # in the
    link, which the browser keeps to itself: they never reach a server or its logs. */
