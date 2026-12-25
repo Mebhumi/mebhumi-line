@@ -402,7 +402,7 @@ function mpShow() {
   MP.tm = setTimeout(function () {
     mpGet('reverse', { lat: c.lat.toFixed(6), lon: c.lng.toFixed(6), zoom: 17 }, function (r) {
       var a = r && r.address, out = [];
-      if (a) [a.road, a.village || a.neighbourhood, a.suburb || a.quarter || a.town || a.municipality, a.city_district || a.district || a.county, a.city || a.province || a.state].forEach(function (v) { if (v && out.indexOf(v) < 0) out.push(v); });
+      if (a) Object.keys(a).forEach(function (f) { if (/^(road|village|quarter|suburb|subdistrict|town|municipality|city|city_district|district|county|province|state)$/.test(f) && out.indexOf(a[f]) < 0) out.push(a[f]); });
       var n = out.join(' '); if (r) MP.cache[k] = n;
       if (MP.open && MP.map.getCenter().wrap().lat.toFixed(4) + ',' + MP.map.getCenter().wrap().lng.toFixed(4) === k) mpName(n);
     });
@@ -439,8 +439,18 @@ function mpSearch(q, auto) {
   }
   if (!auto) say(tx('กำลังค้นหา…', 'Searching…'));
   var id = MP.sid = (MP.sid || 0) + 1, v = MP.map.getBounds();
-  mpGet('search', { q: q, countrycodes: 'th', limit: 6, viewbox: [v.getWest(), v.getNorth(), v.getEast(), v.getSouth()].map(function (x) { return x.toFixed(4); }).join(',') }, function (r) {
-    if (id !== MP.sid || !MP.open) return;
+  if (auto) q = q.replace(/^(อยู่|แถว|ใกล้|ย่าน|ตรง|แถบ|บริเวณ)+\s*/, '');
+  var box = [v.getWest(), v.getNorth(), v.getEast(), v.getSouth()].map(function (x) { return x.toFixed(4); }).join(',');
+  var ask = function (t, cb) { mpGet('search', { q: t, countrycodes: 'th', limit: 8, viewbox: box }, function (r) { if (id === MP.sid && MP.open) cb(r); }); };
+  // One entry per place: a long road comes back in many pieces.
+  var tidy = function (r) { var seen = {}; return r.filter(function (x) { var p = String(x.display_name || '').split(', '), k = (x.name || p[0]) + '|' + p.filter(function (s) { return /^(เขต|อำเภอ|จังหวัด|กรุงเทพ)|District|Province|Bangkok/.test(s); }).join('|'); return seen[k] ? false : (seen[k] = true); }); };
+  ask(q, function (r) {
+    // "สุขสวัสดิ์" alone finds shops; people mean the road or soi.
+    if (r && r.length < 3 && /[ก-๙]/.test(q) && !/^(ถนน|ถ\.|ซอย|ซ\.|เขต|อำเภอ|จังหวัด|ตำบล|แขวง)/.test(q)) ask((/\d/.test(q) ? 'ซอย' : 'ถนน') + q, function (r2) { found(auto ? r.concat(r2 || []) : (r2 || []).concat(r)); });
+    else found(r);
+  });
+  function found(r) {
+    r = r && tidy(r);
     if (auto) { if (r && r[0]) mpGo(r[0]); return; }
     if (!r) return say(tx('ค้นหาไม่ได้ตอนนี้ เลื่อนแผนที่ไปที่แปลงแทนได้', 'Search is not available right now. You can move the map to the plot instead.'));
     if (!r.length) return say(tx('ไม่พบที่นี่ในแผนที่ ลองชื่อถนน เขต หรือจังหวัด แล้วเลื่อนแผนที่ต่อ', 'No match. Try the road, district or province, then move the map.'));
@@ -451,7 +461,7 @@ function mpSearch(q, auto) {
       b.onclick = function () { mpGo(x); }; R.appendChild(b);
     });
     R.scrollTop = 0; R.hidden = false;
-  });
+  }
 }
 /* Extra: jump to where the phone is. Hidden once the phone or LINE refuses. */
 function mpMe() {
