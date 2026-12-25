@@ -894,6 +894,16 @@ function draftLines() {
    Owner lines are the ones that start "- <Owner>:" or "ต้องตัดสิน:". */
 var AUTO_RE = new RegExp('^\\s*(-\\s*(' + OWNERS.map(function (o) { return o[1]; }).join('|') + ')\\s*:|ต้องตัดสิน\\s*:)');
 function isAutoLine(l) { return AUTO_RE.test(String(l)); }
+/* Owner names are internal (Top 2026-12-25): written analysis reads with each Owner's function name.
+   The summary is stored with the Owner names, because those are how the drafted lines are found here and on the server;
+   only the drafted lines are shown with function names, and turned back when saved. Lines Top typed are left as he typed them. */
+var ROLE = { nitiq: 'ผลวิเคราะห์ทางกฎหมาย', calq: 'ผลคำนวณการพัฒนาอาคารสูงสุด', rooq: 'ผลวิเคราะห์กลยุทธ์ตลาดและคู่แข่ง', valiq: 'ผลวิเคราะห์ราคากลางเชิงชี้นำ', finq: 'ผลวิเคราะห์ด้านการเงิน', stratcom: 'ทีมที่ปรึกษา' };
+var ROLE_NAMES = OWNERS.map(function (o) { return ROLE[o[0]]; }).concat([ROLE.stratcom]);
+function roleText(t) { return String(t || '').replace(/\b(Nitiq|Calq|Rooq|Valiq|Valq|Finq|Stratcom)\b/gi, function (m) { var k = m.toLowerCase(); return ROLE[k === 'valq' ? 'valiq' : k] || m; }); }
+function unRoleText(t) { return String(t || '').replace(new RegExp(ROLE_NAMES.join('|'), 'g'), function (m) { var k = Object.keys(ROLE).filter(function (x) { return ROLE[x] === m; })[0]; return k === 'stratcom' ? 'Stratcom' : ownerName(k); }); }
+var ROLE_AUTO_RE = new RegExp('^\\s*(-\\s*(' + OWNERS.map(function (o) { return ROLE[o[0]]; }).join('|') + ')\\s*:|ต้องตัดสิน\\s*:)');
+function execShow(t) { return String(t || '').split('\n').map(function (l) { return isAutoLine(l) ? roleText(l) : l; }).join('\n'); }
+function execStore(t) { return String(t || '').split('\n').map(function (l) { return ROLE_AUTO_RE.test(l) ? unRoleText(l) : l; }).join('\n'); }
 function chainDone() {
   var ch = chainOf(), ks = [].concat(ch.owners || []).map(function (k) { return String(k).toLowerCase(); });
   if (!ks.length) return false;
@@ -1427,7 +1437,7 @@ function tabJudge() {
     '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="bl">Executive summary</label></h2><p class="small muted">บทวิเคราะห์รวมจากทุก Owner: ข้อสรุป เหตุผล ความเสี่ยง และเงื่อนไข ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
     (heads.length ? '<p class="small muted" style="margin:0 0 6px">' + (chainDone() ? 'Executive เขียนบรรทัดของ Owner ให้เองและอัปเดตเมื่อ Owner คำนวณใหม่ บรรทัดที่คุณเขียนเองจะไม่ถูกแตะ' : 'Executive จะร่างบรรทัดของ Owner ให้เองเมื่อ Owner ทุกตัวส่งผลครบ') + '</p><button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Redraft from Owners</button>' : '') +
-    '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
+    '<textarea id="bl" rows="12">' + esc(execShow(a.bottomLine)) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
     ojHtml() +
     '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
@@ -1435,6 +1445,7 @@ function tabJudge() {
     '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
     '<div class="sticky-foot sqf"><button class="sq grow" id="save">Save</button><button class="sq main grow" id="toreport">Go to report</button></div>';
   var setSummary = function (v) {
+    v = execStore(v);
     var mirror = JSON.stringify(summaryLines(a.bottomLine)), ex = JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); }));
     if (ex === '[]' || ex === mirror) a.exec = summaryLines(v);   // keep a separate executive summary from the Hub as it is
     a.bottomLine = v; saveDraftLocal();
@@ -1443,7 +1454,7 @@ function tabJudge() {
   $('#bl').oninput = function () { setSummary(this.value); };
   $$('[data-dg]').forEach(function (b) { b.onclick = function () { S.tab = 'owners'; S.sel = b.getAttribute('data-dg'); drawCase(); }; });
   wireOJ();
-  if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), v = mergeAuto(t.value, heads); if (v === t.value.trim()) return toast('บรรทัดของ Owner เป็นฉบับล่าสุดแล้ว'); t.value = v; setSummary(v); toast('อัปเดตบรรทัดของ Owner แล้ว แก้ต่อได้เลย'); };
+  if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), cur = execStore(t.value), v = mergeAuto(cur, heads); if (v === cur.trim()) return toast('บรรทัดของ Owner เป็นฉบับล่าสุดแล้ว'); t.value = execShow(v); setSummary(t.value); toast('อัปเดตบรรทัดของ Owner แล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
   $('#nx').onchange = function () { a.nextStep = this.value; saveDraftLocal(); };
   $('#nt').oninput = function () { a.notes = this.value; saveDraftLocal(); };
@@ -1639,8 +1650,8 @@ function tabReport() {
   if (deep && unrev.length) blockers.push('ยังไม่ได้ติ๊ก "ตรวจแล้ว" ที่ผลของ ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', ') + ' (ในหน้า Owners)');
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
   tabBox().innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
-    (JSON.stringify(summaryLines(a.bottomLine)) === JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); })) ? '' : '<div style="white-space:pre-line">' + esc(a.bottomLine) + '</div>') + list('บทสรุป', a.exec) + (ojText(a).trim() ? '<h3>Judgement</h3><div class="jmsg rp-j"><div class="jmsg-text">' + esc(ojText(a)) + '</div><div class="jmsg-foot"><div class="jmsg-who"><img class="jmsg-ph" src="' + EXPERT.photo + '" alt="" width="36" height="36"><div class="jmsg-id"><b>' + esc(EXPERT.name) + '</b>' + (EXPERT.title ? '<small>' + esc(EXPERT.title) + '</small>' : '') + '</div></div></div></div>' : '') + list('ความเสี่ยง', a.risks) +
-    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(secKey(s)) + '</h3><div>' + esc(s.headline) + '</div>'; }).join('') + '</div>' +
+    (JSON.stringify(summaryLines(a.bottomLine)) === JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); })) ? '' : '<div style="white-space:pre-line">' + esc(roleText(a.bottomLine)) + '</div>') + list('บทสรุป', (a.exec || []).map(function (x) { return typeof x === 'string' ? roleText(x) : x; })) + (ojText(a).trim() ? '<h3>Judgement</h3><div class="jmsg rp-j"><div class="jmsg-text">' + esc(ojText(a)) + '</div><div class="jmsg-foot"><div class="jmsg-who"><img class="jmsg-ph" src="' + EXPERT.photo + '" alt="" width="36" height="36"><div class="jmsg-id"><b>' + esc(EXPERT.name) + '</b>' + (EXPERT.title ? '<small>' + esc(EXPERT.title) + '</small>' : '') + '</div></div></div></div>' : '') + list('ความเสี่ยง', a.risks) +
+    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + esc(ROLE[secKey(s)] || ownerName(secKey(s))) + '</h3><div>' + esc(roleText(s.headline)) + '</div>'; }).join('') + '</div>' +
     '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') +
     (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
     '<div class="row" style="margin-top:12px"><select id="pdf-lang" aria-label="ภาษา PDF" style="width:auto"><option value="th"' + (c.report_lang === 'en' ? '' : ' selected') + '>ไทย</option><option value="en"' + (c.report_lang === 'en' ? ' selected' : '') + '>English</option></select><button class="btn grow" id="pdf">Export PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'Unapprove' : 'Approve') + '</button></div>' +
