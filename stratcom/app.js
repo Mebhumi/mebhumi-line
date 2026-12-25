@@ -1536,7 +1536,7 @@ function tabQuick() {
 function acConfirm(c, msg, text, p) {
   var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
   sheet('<div class="sh-head"><h2>Send to ' + esc(who) + ' on LINE?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
-    (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' : '') +
+    (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า และเคสยังไม่ปิด</div>' : '') +
     '<div class="ac-to"><div><span>ถึง</span><b>' + esc(who) + '</b></div><div><span>ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>เคส</span><b>' + esc(c.case_id) + '</b></div></div>' +
     '<div class="ac-bubble">' + esc(msg) + '</div>' +
     '<p class="small muted">เมื่อ LINE รับข้อความแล้ว เคสจะปิดเป็น "ผลพร้อมแล้ว" ส่งแล้วยกเลิกไม่ได้</p>' +
@@ -1550,7 +1550,7 @@ function acConfirm(c, msg, text, p) {
       closeSheet();
       S.ojEdit = null; clearTimeout(saveDraftLocal.t); DB.del('draft:' + c.case_id); S.dirty = false;
       if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
-      toast(r.test ? 'ส่งเข้า LINE ของคุณแล้ว (ทดสอบ)' : 'ส่งถึง ' + who + ' ทาง LINE แล้ว ปิดเคสแล้ว');
+      toast(r.test ? 'ส่งเข้า LINE ของคุณแล้ว (ทดสอบ) เคสยังเปิดอยู่' : 'ส่งถึง ' + who + ' ทาง LINE แล้ว ปิดเคสแล้ว');
       drawCase();
     }, function (e) { b.disabled = false; b.textContent = 'Send & close case'; e1.textContent = 'ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' · เคสยังเปิดอยู่'; e1.hidden = false; });
   };
@@ -2054,9 +2054,9 @@ var Demo = (function () {
     stratcomUpgradeToPaid: function (p) { var c = find(p.id); c.tier = 'quick'; c.tier_raw = 'Quick Check'; c.payment_status = 'awaiting_slip'; return dto(c); },
     stratcomSendOpinion: function (p) { var c = find(p.id), s = st(c); s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
     stratcomAnswerClose: function (p) { var c = find(p.id), s = st(c); if (!String(p.message || '').trim()) throw { code: 'error', message: 'ไม่มีข้อความ' };
-      var pv = { ok: true, test: true, to_name: c.name, to_line_name: 'Top (ทดสอบ)', to_key: 'U-demo' };
+      var pv = { ok: true, test: false, to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo' };
       if (p.dryRun) return pv;
-      s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name, test: true }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
+      s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
