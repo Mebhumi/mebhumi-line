@@ -862,11 +862,11 @@ function digestHtml() {
   if (!secs.length) return '<div class="empty"><b>ยังไม่มีผลจาก Owner</b><p class="small muted">กด Hand off แล้วสรุปของแต่ละ Owner จะมารวมที่นี่</p></div>';
   return '<div class="dg-list">' + secs.map(function (x) {
     var s = x.s, v = verdictShort(s.verdict), figs = [].concat(s.figures || []).filter(function (f) { return f && !f.off && f.show !== false && (f.k || f.v); }).slice(0, 3);
-    return '<button class="dg" data-dg="' + x.k + '"><div class="dg-h"><b>' + esc(ownerName(x.k)) + '</b>' + (v ? '<span class="badge">' + esc(v) + '</span>' : '') + '</div>' +
+    return '<button class="dg" data-dg="' + x.k + '"><div class="dg-h"><b class="dg-n">' + esc(ownerName(x.k)) + '</b><span class="dg-more">Open ›</span></div>' + (v ? '<div class="dg-v">' + mdInline(esc(v)) + '</div>' : '') +
       (ownerQ(s) ? '<div class="dg-q">' + mdInline(esc(ownerQ(s))) + '</div>' : '') +
       (s.headline || s.hc ? '<div class="dg-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
       (figs.length ? '<div class="dg-f">' + figs.map(function (f) { return '<div><span>' + mdInline(esc(f.k || '')) + '</span><b>' + mdInline(esc(f.v !== undefined ? f.v : '')) + '</b></div>'; }).join('') + '</div>' : '') +
-      '<div class="dg-more">Open ' + esc(ownerName(x.k)) + ' ›</div></button>';
+      '</button>';
   }).join('') + '</div>';
 }
 function decideItems() {
@@ -880,7 +880,7 @@ function decideItems() {
 function decideHtml(items) {
   if (!items.length) return '';
   return '<h2>ประเด็นที่ต้องตัดสิน <span class="muted small">(' + items.length + ')</span></h2><div class="card dc">' + items.map(function (i) {
-    return '<div class="dc-i"><b>' + esc(ownerName(i.k)) + '</b> ' + mdInline(esc(i.t)) + '</div>'; }).join('') + '</div>';
+    return '<div class="dc-i"><b class="dc-n">' + esc(ownerName(i.k)) + '</b><span>' + mdInline(esc(i.t)) + '</span></div>'; }).join('') + '</div>';
 }
 function draftLines() {
   var lines = digestSecs().map(function (x) { var v = verdictShort(x.s.verdict), h = String(x.s.headline || x.s.hc || '').replace(/\s+/g, ' ').trim(); return h || v ? '- ' + ownerName(x.k) + ': ' + (v ? v + ' · ' : '') + h : ''; }).filter(Boolean);

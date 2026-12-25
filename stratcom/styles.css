@@ -413,3 +413,18 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .om-meta{font-size:11px;color:var(--muted)}
 .om-t{white-space:pre-line;font-size:14px}
 .om-act{margin-top:8px}
+
+/* Exec page and shared boxes: square corners like the rest of the app; Owner names never wrap */
+.card,input,select,textarea,.banner,.md-table,.chip.dash,.badge,.rp-q,.rp-blk.hand .hand-i,.dg,.om-i{border-radius:0}
+.dg{padding:12px 14px}
+.dg-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+.dg-n,.dc-n,.hand-to,.jmsg-id b{white-space:nowrap;flex:none}
+.dg-n{font-size:16px}
+.dg-more{flex:none;margin:0;font-size:13px;color:var(--muted);white-space:nowrap}
+.dg-v{margin:0 0 6px;padding:6px 10px;background:color-mix(in srgb,#C9A24B 16%,transparent);border-left:4px solid #C9A24B;font-weight:600;font-size:14px;line-height:1.45}
+.dg-f div{align-items:baseline}
+.dg-f span{flex:1 1 auto}
+.dg-f b{flex:0 1 auto;max-width:60%}
+.dc{border-left:4px solid var(--bad)}
+.dc-i{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;line-height:1.5}
+.dc-n{min-width:3.4em}
