@@ -1504,12 +1504,13 @@ function tabQuick() {
     return;
   }
   var t = ojText(S.a);
-  tabBox().innerHTML = '<p class="small muted">ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
+  var waitPay = !!(acOffer(c) && acOffer(c).sent_at) || /awaiting_slip|slip_uploaded|^paid$/.test(String(c.payment_status || ''));
+  tabBox().innerHTML = (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
     '<label class="f" for="ac-text">Judgement ของคุณ</label><textarea id="ac-text" rows="7" maxlength="4000" placeholder="คำตอบถึงลูกค้า เช่น ข้อสรุป เงื่อนไข และสิ่งที่ควรตรวจต่อ">' + esc(t) + '</textarea>' +
     '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Exec ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
     '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
     '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
-    acOfferHtml(c) + hist;
+    (waitPay ? '' : acOfferHtml(c)) + hist;
   var ta = $('#ac-text'), err = $('#ac-err');
   ta.oninput = function () { ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
   var showErr = function (m) { err.textContent = m; err.hidden = false; };
