@@ -1615,6 +1615,7 @@ function offerConfirm(c, p, k, amt) {
 }
 /* The last look before the answer goes out: who gets it on LINE and the exact text. */
 function acConfirm(c, msg, text, p) {
+  if (p && typeof p.message === 'string' && p.message.trim()) msg = p.message; // the server's final text (function names in place of Owner names) is what Top approves and what is sent
   var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
   sheet('<div class="sh-head"><h2>Send to ' + esc(who) + ' on LINE?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
     (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า และเคสยังไม่ปิด</div>' : '') +
