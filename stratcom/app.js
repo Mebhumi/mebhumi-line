@@ -242,6 +242,7 @@ var Splash = {
 function route() {
   var p = location.hash.slice(1).split('/');
   if (p[0] === 'case' && p[1]) return openCase(decodeURIComponent(p[1]), p[2]);
+  if (p[0] === 'marq') return p[1] ? showMarqPerson(decodeURIComponent(p[1])) : showMarq();
   if (p[0] === 'outbox') return showOutbox();
   if (p[0] === 'settings') return showSettings();
   return showQueue();
@@ -1571,7 +1572,7 @@ function tabInfo() {
 /* ---------- Marq: the client's record and activity log ---------- */
 function tabMarq() {
   var c = S.c;
-  tabBox().innerHTML = '<label class="f">อีเมลลูกค้า<input id="mq-email" type="email" value="' + esc(c.email || '') + '"></label><button class="btn wide" id="mq-go">Search Marq</button><div id="mq-out"></div>' +
+  tabBox().innerHTML = '<label class="f">อีเมลลูกค้า<input id="mq-email" type="email" value="' + esc(c.email || '') + '"></label><button class="btn wide" id="mq-go">Search Marq</button><div id="mq-out"></div><a class="mq-all" href="#marq">Search all clients in Marq ›</a>' +
     '<h2>บันทึกกิจกรรม</h2><label class="f">ประเภท<select id="mq-type"><option value="call">โทร</option><option value="meeting">ประชุม</option><option value="line">LINE</option><option value="email">อีเมล</option><option value="note">บันทึก</option></select></label>' +
     '<label class="f">สรุป<textarea id="mq-sum" rows="3"></textarea></label><div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="mq-next"></label><label class="f">วันที่ต้องทำ<input id="mq-nextd" type="date"></label></div>' +
     '<button class="btn primary wide" id="mq-save">Log activity</button>';
@@ -1583,8 +1584,9 @@ function tabMarq() {
       b.disabled = false; b.textContent = 'Search Marq'; r = r || {};
       var ppl = r.people || r.persons || r.contacts || r.results || r.items || [], acts = r.activities || r.recent || [];
       if (ppl[0]) person = ppl[0].person_id || ppl[0].id || '';
-      $('#mq-out').innerHTML = '<p class="small muted">พบ ' + esc(r.total !== undefined ? r.total : ppl.length) + ' รายการ</p>' + ppl.map(function (p) { return '<div class="card"><b>' + esc(p.name || p.display_name || p.email) + '</b><div class="small muted">' + esc(p.person_id || p.id || '') + ' · ' + esc(p.company || p.org || p.stage || '') + '</div></div>'; }).join('') +
+      $('#mq-out').innerHTML = '<p class="small muted">พบ ' + esc(r.total !== undefined ? r.total : ppl.length) + ' รายการ</p>' + ppl.map(function (p) { var pid = p.person_id || p.id || ''; return '<button class="card mq-row" data-person="' + esc(pid) + '"' + (pid ? '' : ' disabled') + '><div class="mq-n"><b>' + esc(p.name || p.display_name || p.email) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(pid) + ' · ' + esc(p.company || p.org || p.stage || '') + '</div><div class="small mq-hint">Tap for phone, email and Book in SLOQ</div></button>'; }).join('') +
         (acts.length ? '<h2>กิจกรรมล่าสุด</h2>' + acts.slice(0, 10).map(function (x) { return '<div class="card small"><div class="muted">' + esc(x.date || x.at || '') + ' · ' + esc(x.type || '') + '</div>' + esc(x.summary || '') + '</div>'; }).join('') : '');
+      $$('#mq-out [data-person]').forEach(function (x) { x.onclick = function () { location.hash = 'marq/' + encodeURIComponent(x.getAttribute('data-person')); }; });
     }, function (e) { b.disabled = false; b.textContent = 'Search Marq'; fail(e); });
   };
   $('#mq-save').onclick = function () {
@@ -1594,6 +1596,150 @@ function tabMarq() {
     doWork('Marq ' + c.case_id, 'stratcomMarqSaveActivity', { person_id: person, email: $('#mq-email').value.trim(), case_id: c.case_id, type: $('#mq-type').value, summary: s, next_action: $('#mq-next').value.trim(), next_action_date: $('#mq-nextd').value, date: today }).then(function (r) {
       if (r.queued) return; toast('บันทึกกิจกรรมแล้ว'); $('#mq-sum').value = ''; $('#mq-next').value = ''; if (person || $('#mq-email').value) $('#mq-go').click();
     }, fail);
+  };
+}
+
+/* ---------- Marq: search the client database (Marq_DB People), call or email, book in SLOQ ----------
+   Contacts come from the server only while the app is open; nothing about a client is kept on the phone. */
+var MQ = { q: '', pri: '', res: null, off: 0, err: null, old: false };
+function mqMissing(e) { return !!e && (e.code === 'not_allowed' || /not.?allowed|unknown function|ไม่รู้จัก/i.test(String(e.message || ''))); }
+function mqDigits(s) { return String(s || '').replace(/\D/g, ''); }
+function mqToday() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+var MQ_STATUS = { 'New': 'New', 'To verify': 'To verify', 'Verified': 'Verified', 'Contacted': 'Contacted', 'Engaged': 'Engaged', 'Client': 'Client', 'Do not contact': 'Do not contact' };
+function mqTags(p) {
+  var t = [];
+  if (p.priority) t.push('<span class="mq-p p' + esc(p.priority) + '">' + esc(p.priority) + '</span>');
+  if (p.status) t.push('<span class="mq-st' + (p.status === 'Do not contact' ? ' no' : '') + '">' + esc(MQ_STATUS[p.status] || p.status) + '</span>');
+  if (p.next) t.push('<span class="mq-nx' + (String(p.next) <= mqToday() ? ' due' : '') + '">ติดตาม ' + esc(p.next) + '</span>');
+  return t.join('');
+}
+function showMarq() {
+  view('Marq', 'ค้นหาลูกค้า ติดต่อ และนัดผ่าน SLOQ', '<form id="mq-f" class="mq-search" role="search" autocomplete="off"><input id="mq-q" type="search" enterkeyhint="search" placeholder="ชื่อ บริษัท เบอร์โทร หรืออีเมล" aria-label="ค้นหาลูกค้า" value="' + esc(MQ.q) + '"><button class="btn primary" id="mq-go">Search</button></form>' +
+    '<div class="mq-pri" role="group" aria-label="กรองตามลำดับความสำคัญ">' + [['', 'All'], ['A', 'A'], ['B', 'B'], ['C', 'C']].map(function (x) { return '<button class="chip' + (MQ.pri === x[0] ? ' on' : '') + '" data-pri="' + x[0] + '">' + (x[0] ? 'Priority ' : '') + x[1] + '</button>'; }).join('') + '</div><div id="mq-list"></div>');
+  Splash.done();
+  var go = function (more) {
+    MQ.q = $('#mq-q').value.trim(); if (!more) MQ.off = 0;
+    if (!MQ.q && !MQ.pri) { MQ.res = null; MQ.err = null; draw(); $('#mq-q').focus(); return; }
+    var b = $('#mq-go'); b.disabled = true; b.textContent = 'Searching…';
+    if (!more) $('#mq-list').innerHTML = '<p class="muted small">กำลังค้นหา…</p>';
+    API.call('stratcomMarqSearch', { q: MQ.q, priority: MQ.pri, offset: MQ.off }).then(function (r) {
+      r = r || {}; var rows = r.rows || [];
+      MQ.res = more && MQ.res ? { total: r.total, rows: MQ.res.rows.concat(rows) } : { total: r.total || rows.length, rows: rows };
+      MQ.err = null; MQ.old = false; done();
+    }, function (e) {
+      if (mqMissing(e) && /@/.test(MQ.q)) {   // the server is still the older one: only an exact email search exists there
+        return API.call('stratcomMarqSearchByEmail', MQ.q).then(function (r) {
+          var ppl = (r && (r.people || r.results)) || [];
+          MQ.res = { total: ppl.length, rows: ppl.map(function (p) { return { id: p.person_id || p.id, name: p.name || p.email, company: p.company || '', position: '', status: p.stage || '' }; }) };
+          MQ.err = null; MQ.old = true; done();
+        }, function (e2) { MQ.err = e2; MQ.res = null; done(); });
+      }
+      MQ.err = e; MQ.res = null; done();
+    });
+    function done() { b.disabled = false; b.textContent = 'Search'; draw(); }
+  };
+  function draw() {
+    var el = $('#mq-list'); if (!el) return;
+    if (MQ.err) {
+      el.innerHTML = mqMissing(MQ.err) ? '<div class="banner warn"><b>ยังค้นจากชื่อหรือเบอร์โทรไม่ได้</b><br>ระบบหลังบ้าน (Stratcom App API) ยังไม่ได้อัปเดตให้ค้นฐานลูกค้า ตอนนี้ค้นด้วยอีเมลแบบเต็มได้อย่างเดียว</div>'
+        : '<p class="bad small">' + esc(MQ.err.message || 'ค้นหาไม่สำเร็จ') + '</p>';
+      return;
+    }
+    if (!MQ.res) { el.innerHTML = '<p class="muted small mq-hint">พิมพ์ชื่อ นามสกุล บริษัท เบอร์โทร (อย่างน้อย 4 ตัว) หรืออีเมล แล้วกด Search<br>หรือแตะ Priority เพื่อดูรายชื่อที่คะแนนสูงสุด</p>'; return; }
+    var rows = MQ.res.rows;
+    el.innerHTML = '<p class="small muted">พบ ' + esc(Number(MQ.res.total || 0).toLocaleString('en-US')) + ' คน' + (rows.length < MQ.res.total ? ' แสดง ' + rows.length + ' คนแรก' : '') + '</p>' +
+      (MQ.old ? '<div class="banner warn small">ผลจากการค้นด้วยอีเมล เบอร์โทรจะแสดงเมื่ออัปเดตระบบหลังบ้านแล้ว</div>' : '') +
+      (rows.length ? rows.map(function (p) {
+        return '<button class="card mq-row" data-person="' + esc(p.id) + '"><div class="mq-n"><b>' + esc(p.name || '(ไม่มีชื่อ)') + '</b><span class="mq-go" aria-hidden="true">›</span></div>' +
+          ((p.position || p.company) ? '<div class="small muted">' + esc([p.position, p.company].filter(Boolean).join(' · ')) + '</div>' : '') +
+          '<div class="mq-tags">' + mqTags(p) + '</div></button>';
+      }).join('') : '<p class="muted small">ไม่พบลูกค้าที่ตรงกับคำค้น ลองพิมพ์ให้สั้นลง หรือค้นด้วยชื่อบริษัท</p>') +
+      (rows.length < MQ.res.total ? '<button class="btn wide" id="mq-more">Show more</button>' : '');
+    $$('[data-person]').forEach(function (b) { b.onclick = function () { location.hash = 'marq/' + encodeURIComponent(b.getAttribute('data-person')); }; });
+    if ($('#mq-more')) $('#mq-more').onclick = function () { MQ.off = rows.length; this.disabled = true; this.textContent = 'Loading…'; go(true); };
+  }
+  $('#mq-f').onsubmit = function (e) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); go(false); };
+  $$('[data-pri]').forEach(function (b) { b.onclick = function () { MQ.pri = b.getAttribute('data-pri'); $$('[data-pri]').forEach(function (x) { x.classList.toggle('on', x === b); }); go(false); }; });
+  draw();
+}
+
+function mqName(p) { return p.name || [p.title, p.first_name, p.last_name].filter(Boolean).join(' ').trim() || p.email || p.person_id; }
+function showMarqPerson(id) {
+  view('Marq', id, '<p class="muted">กำลังเปิดข้อมูลลูกค้า…</p>', function () { location.hash = 'marq'; });
+  Splash.done();
+  API.call('stratcomMarqPerson', id).then(function (r) {
+    if (location.hash.indexOf('#marq/') !== 0) return;
+    drawPerson(r || {});
+  }, function (e) {
+    view('Marq', id, mqMissing(e) ? '<div class="banner warn"><b>ยังเปิดข้อมูลติดต่อไม่ได้</b><br>ระบบหลังบ้าน (Stratcom App API) ยังไม่ได้อัปเดตให้เปิดข้อมูลลูกค้า</div>' : '<p class="bad">' + esc(e.message || 'เปิดข้อมูลลูกค้าไม่ได้') + '</p>', function () { location.hash = 'marq'; });
+  });
+}
+function drawPerson(r) {
+  var p = r.person || {}, name = mqName(p), stop = p.status === 'Do not contact';
+  var phones = String(p.mobile || '').split(/[,;\/]+/).map(function (s) { return s.trim(); }).filter(function (s) { return mqDigits(s).length >= 6; });
+  var office = String(p.office_tel || '').split(/[,;\/]+/).map(function (s) { return s.trim(); }).filter(function (s) { return mqDigits(s).length >= 6; });
+  var emails = String(p.email || '').split(/[,;\s]+/).filter(function (s) { return /@/.test(s); });
+  var tel = function (s) { return 'tel:' + s.replace(/[^\d+]/g, ''); };
+  var contact = (stop ? '' : phones.map(function (s) { return '<a class="mq-c" href="' + esc(tel(s)) + '"><span>มือถือ</span><b>' + esc(s) + '</b><i>Call</i></a>'; }).join('') +
+      office.map(function (s) { return '<a class="mq-c" href="' + esc(tel(s)) + '"><span>ที่ทำงาน</span><b>' + esc(s) + '</b><i>Call</i></a>'; }).join('') +
+      emails.map(function (s) { return '<a class="mq-c" href="mailto:' + esc(s) + '"><span>อีเมล</span><b>' + esc(s) + '</b><i>Email</i></a>'; }).join(''));
+  var acts = (r.activities || []).slice(0, 8), mates = (r.colleagues || []).slice(0, 6), att = (r.attendances || []);
+  var html = '<div class="mq-head"><h2 class="mq-name">' + esc(name) + '</h2>' +
+      ((p.position || p.company) ? '<div class="muted">' + esc([p.position, p.company].filter(Boolean).join(' · ')) + '</div>' : '') +
+      '<div class="mq-tags">' + mqTags({ priority: p.priority, status: p.status, next: p.next_action_date }) + '</div></div>' +
+    (stop ? '<div class="banner warn"><b>ลูกค้าขอไม่ให้ติดต่อ</b><br>ซ่อนเบอร์โทรและการนัดไว้</div>' : '') +
+    (contact ? '<div class="mq-contact">' + contact + '</div>' : (stop ? '' : '<p class="muted small">ไม่มีเบอร์โทรหรืออีเมลในฐานข้อมูล</p>')) +
+    (p.contactable && p.contactable !== 'Y' && !stop ? '<p class="small muted">ข้อมูลติดต่อยังไม่ได้ยืนยัน (contactable: ' + esc(p.contactable) + ')</p>' : '') +
+    '<div class="sq-row mq-acts">' + (stop ? '' : '<button class="sq main" id="mq-book">Book in SLOQ</button>') + '<button class="sq" id="mq-log">Log activity</button></div>' +
+    '<h2>Profile</h2><div class="card">' +
+      [['บริษัท', p.company], ['ตำแหน่ง', p.position], ['กลุ่ม', p.segment], ['คะแนน', p.total_score], ['RE162', p.re162_batches || p.last_re162_batch], ['งานที่เคยมา', p.n_events], ['ยืนยันข้อมูลล่าสุด', p.last_verified_at], ['รหัส', p.person_id]]
+        .filter(function (x) { return x[1] !== undefined && x[1] !== null && String(x[1]) !== ''; }).map(function (x) { return '<div class="kv"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div>' +
+    (p.notes ? '<h2>Notes</h2><div class="card small" style="white-space:pre-line">' + esc(p.notes) + '</div>' : '') +
+    '<h2>Activity</h2>' + (acts.length ? acts.map(function (a) { return '<div class="card small mq-act"><div class="muted">' + esc(a.date || '') + ' · ' + esc(a.type || '') + '</div>' + esc(a.summary || '') + (a.next_action ? '<div class="muted">ต่อไป: ' + esc(a.next_action) + (a.next_action_date ? ' (' + esc(a.next_action_date) + ')' : '') + '</div>' : '') + '</div>'; }).join('') : '<p class="muted small">ยังไม่มีกิจกรรม</p>') +
+    (att.length ? '<h2>Events</h2><p class="small">' + att.slice(0, 12).map(function (a) { return esc(a.event); }).join(' · ') + '</p>' : '') +
+    (mates.length ? '<h2>Same company</h2>' + mates.map(function (m) { return '<button class="card mq-row" data-person="' + esc(m.id) + '"><div class="mq-n"><b>' + esc(m.name) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(m.position || '') + '</div></button>'; }).join('') : '');
+  view(name, p.company || p.person_id || '', html, function () { location.hash = 'marq'; });
+  $$('[data-person]').forEach(function (b) { b.onclick = function () { location.hash = 'marq/' + encodeURIComponent(b.getAttribute('data-person')); }; });
+  if ($('#mq-book')) $('#mq-book').onclick = function () { bookSloq(p, name); };
+  $('#mq-log').onclick = function () { mqLogSheet(p, name, {}); };
+}
+/* SLOQ (the meeting-time app) opens its "create meeting" form already filled in. The details travel after # in the
+   link, which the browser keeps to itself: they never reach a server or its logs. */
+function sloqLink(title, note, guest) {
+  var u = CFG.sloqUrl || ''; if (!u) return '';
+  var enc = function (s) { return encodeURIComponent(String(s || '')); };
+  return u.split('#')[0] + '#new&t=' + enc(title) + '&n=' + enc(note) + '&p=' + enc(guest);
+}
+function bookSloq(p, name) {
+  if (!CFG.sloqUrl) return toast('ยังไม่ได้ตั้งลิงก์ SLOQ');
+  var em = String(p.email || '').split(/[,;\s]+/).filter(function (s) { return /@/.test(s); })[0] || '';
+  var guest = '*' + name + ([p.position, p.company].filter(Boolean).length ? ' – ' + [p.position, p.company].filter(Boolean).join(' ').slice(0, 40) : '') + (em ? ' – ' + em : '');
+  sheet('<h2>Book in SLOQ</h2><label class="f">ชื่อนัด<input id="bk-t" maxlength="80" value="' + esc(('MeBhumi Advisory × ' + (p.company || name)).slice(0, 80)) + '"></label>' +
+    '<label class="f">สถานที่หรือหมายเหตุ<input id="bk-n" maxlength="80" placeholder="เช่น Zoom หรือ ออฟฟิศลูกค้า"></label>' +
+    '<div class="mq-guest"><span class="small muted">ผู้เข้าร่วมที่ใส่ให้ใน SLOQ</span><div>' + esc(guest) + '</div>' + (em ? '' : '<div class="small bad">ไม่มีอีเมล ลูกค้าจะไม่ได้รับคำเชิญปฏิทิน ใส่เพิ่มใน SLOQ ได้</div>') + '</div>' +
+    '<p class="small muted">SLOQ เปิดหน้าสร้างนัดที่กรอกไว้แล้ว เลือกวันและช่วงเวลา แล้วกดสร้างนัด ระบบยังไม่ส่งอะไรถึงลูกค้าจนกว่าคุณจะส่งลิงก์หรือล็อกเวลาเอง</p>' +
+    '<button class="btn gold wide" id="bk-go">Open SLOQ</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Cancel</button>');
+  $('#bk-go').onclick = function () {
+    var t = $('#bk-t').value.trim() || ('MeBhumi Advisory × ' + name), n = $('#bk-n').value.trim();
+    window.open(sloqLink(t, n, guest), '_blank', 'noopener');
+    try { navigator.clipboard.writeText(guest); } catch (e) {}
+    mqLogSheet(p, name, { type: 'meeting', summary: 'นัดประชุมผ่าน SLOQ: ' + t + (n ? ' (' + n + ')' : ''), next: 'ล็อกเวลาใน SLOQ', title: 'บันทึกนัดนี้ใน Marq?', intro: 'SLOQ เปิดในแท็บใหม่แล้ว เมื่อสร้างนัดเสร็จ กลับมาบันทึกไว้ในประวัติลูกค้าได้ที่นี่', ok: 'Log meeting', skip: 'Skip' });
+  };
+}
+function mqLogSheet(p, name, o) {
+  var types = [['call', 'โทร'], ['meeting', 'ประชุม'], ['line', 'LINE'], ['email', 'อีเมล'], ['note', 'บันทึก']];
+  sheet('<h2>' + esc(o.title || 'Log activity') + '</h2>' + (o.intro ? '<p class="small">' + esc(o.intro) + '</p>' : '<p class="small muted">' + esc(name) + '</p>') +
+    '<label class="f">ประเภท<select id="lg-type">' + types.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === (o.type || 'call') ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">สรุป<textarea id="lg-sum" rows="3" maxlength="1000">' + esc(o.summary || '') + '</textarea></label>' +
+    '<div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="lg-next" maxlength="300" value="' + esc(o.next || '') + '"></label><label class="f">วันที่ต้องทำ<input id="lg-date" type="date"></label></div>' +
+    '<button class="btn primary wide" id="lg-ok">' + esc(o.ok || 'Log activity') + '</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">' + esc(o.skip || 'Cancel') + '</button>');
+  $('#lg-ok').onclick = function () {
+    var s = $('#lg-sum').value.trim(); if (!s) return toast('ใส่สรุปก่อน');
+    var b = this; b.disabled = true; b.textContent = 'Saving…';
+    doWork('Marq ' + (p.person_id || name), 'stratcomMarqSaveActivity', { person_id: p.person_id || '', email: String(p.email || '').split(/[,;\s]+/)[0] || '', case_id: '', type: $('#lg-type').value, summary: s, next_action: $('#lg-next').value.trim(), next_action_date: $('#lg-date').value, date: mqToday() }).then(function (r) {
+      closeSheet(); if (r.queued) return;
+      toast('บันทึกกิจกรรมแล้ว'); if (location.hash === '#marq/' + encodeURIComponent(p.person_id)) showMarqPerson(p.person_id);
+    }, function (e) { b.disabled = false; b.textContent = o.ok || 'Log activity'; fail(e); });
   };
 }
 
@@ -1818,6 +1964,14 @@ var Demo = (function () {
       commands: [], liveSections: [] }
   };
   var a2 = {}, marq = [], seq = 1;
+  var people = [
+    { person_id: 'P-DEMO-01', title: 'คุณ', first_name: 'ตัวอย่าง', last_name: 'หนึ่ง', position: 'กรรมการผู้จัดการ', company: 'บริษัท ตัวอย่างพัฒนา จำกัด', segment: 'Developer', mobile: '081-000-0001', email: 'demo1@example.com', office_tel: '02-000-0001', priority: 'A', status: 'Engaged', total_score: 86, next_action_date: '2026-12-20', contactable: 'Y', re162_batches: 'รุ่น 38', n_events: 3, last_verified_at: '2026-11-30', notes: 'สนใจที่ดินย่านบางนา (ข้อมูลสมมติ)', company_id: 'C-DEMO-1' },
+    { person_id: 'P-DEMO-02', title: 'คุณ', first_name: 'สมมติ', last_name: 'สอง', position: 'ผู้จัดการฝ่ายพัฒนาธุรกิจ', company: 'บริษัท ตัวอย่างพัฒนา จำกัด', segment: 'Developer', mobile: '082-000-0002', email: 'demo2@example.com', office_tel: '', priority: 'B', status: 'Contacted', total_score: 64, next_action_date: '2027-01-08', contactable: 'Y', re162_batches: 'รุ่น 40', n_events: 1, company_id: 'C-DEMO-1' },
+    { person_id: 'P-DEMO-03', title: 'คุณ', first_name: 'ทดลอง', last_name: 'สาม', position: 'เจ้าของที่ดิน', company: '', segment: 'Landowner', mobile: '083-000-0003', email: '', office_tel: '', priority: 'A', status: 'New', total_score: 78, next_action_date: '', contactable: 'Y', re162_batches: 'รุ่น 41', n_events: 2 },
+    { person_id: 'P-DEMO-04', title: 'คุณ', first_name: 'ไม่ติดต่อ', last_name: 'สี่', position: 'นักลงทุน', company: 'กองทุนตัวอย่าง', segment: 'Investor', mobile: '084-000-0004', email: 'demo4@example.com', office_tel: '', priority: 'C', status: 'Do not contact', total_score: 30, next_action_date: '', contactable: 'N', n_events: 1 }
+  ];
+  function pName(p) { return [p.title, p.first_name, p.last_name].join(' ').trim(); }
+  function pSlim(p) { return { id: p.person_id, name: pName(p), position: p.position, company: p.company, priority: p.priority, status: p.status, next: p.next_action_date, score: p.total_score }; }
   /* a tiny real PDF (ASCII text) so the demo can open and save something */
   function samplePdf(lines) {
     var text = 'BT /F1 16 Tf 56 780 Td 22 TL ' + lines.map(function (l) { return '(' + String(l).replace(/[^\x20-\x7e]/g, '?').replace(/[()\\]/g, '') + ') Tj T*'; }).join(' ') + ' ET';
@@ -1874,6 +2028,8 @@ var Demo = (function () {
     stratcomGetCaseGeo: function (id) { find(id); return id === 'MB-SAMPLE-01' ? { caseId: id, lat: 13.6612, lng: 100.6891, source: 'ตัวอย่าง' } : id === 'MB-SAMPLE-03' ? { caseId: id, lat: 13.73, lng: 100.56, source: 'ตัวอย่าง' } : { caseId: id }; },
     stratcomMarqSearchByEmail: function (em) { var hit = cases.filter(function (c) { return c.email === em; })[0]; return { total: hit ? 1 : 0, people: hit ? [{ person_id: 'P-SAMPLE-' + hit.case_id.slice(-2), name: hit.name, email: em, stage: 'ลูกค้าตัวอย่าง' }] : [], activities: marq.filter(function (a) { return a.email === em; }) }; },
     stratcomMarqSaveActivity: function (p) { marq.unshift(clone(p)); return { ok: true }; },
+    stratcomMarqSearch: function (a) { a = a || {}; var q = String(a.q || '').toLowerCase().trim(), d = q.replace(/\D/g, ''); var r = people.filter(function (p) { var hay = [p.first_name, p.last_name, p.company, p.position, p.email, p.person_id].join(' ').toLowerCase(); return (!q || hay.indexOf(q) >= 0 || (d.length >= 4 && (p.mobile + p.office_tel).replace(/\D/g, '').indexOf(d) >= 0)) && (!a.priority || p.priority === a.priority); }).sort(function (x, y) { return y.total_score - x.total_score; }); return { total: r.length, rows: r.slice(+a.offset || 0, (+a.offset || 0) + 30).map(pSlim) }; },
+    stratcomMarqPerson: function (id) { var p = people.filter(function (x) { return x.person_id === id; })[0]; if (!p) throw { code: 'error', message: 'ไม่พบ ' + id }; var o = clone(p); o.name = pName(p); return { person: o, attendances: [{ event: 'RE162 ' + (p.re162_batches || ''), status: 'attended' }], activities: marq.filter(function (a) { return a.person_id === id; }).concat(id === 'P-DEMO-01' ? [{ date: '2026-12-10', type: 'Call', summary: 'คุยเรื่องที่ดินบางนา ขอให้ส่งข้อเสนอ Rapid Site Screening (สมมติ)', next_action: 'ส่งข้อเสนอ', next_action_date: '2026-12-20' }] : []), colleagues: p.company_id ? people.filter(function (x) { return x.company_id === p.company_id && x.person_id !== id; }).map(pSlim) : [] }; },
     adminImportHandoffs: function (id) { var c = find(id); return { imported: 0, handoffs: c.handoffs }; },
     adminUpdateCase: function (p) { var c = find(p.id), q = p.patch || {}; Object.keys(q).forEach(function (k) { c[k] = q[k]; }); return { ok: true }; },
     adminSaveCalqInputs: function (p) { find(p.id).calqInputs = p.inputs; return { ok: true }; },

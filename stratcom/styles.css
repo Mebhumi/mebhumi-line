@@ -428,3 +428,32 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .dc{border-left:4px solid var(--bad)}
 .dc-i{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;line-height:1.5}
 .dc-n{min-width:3.4em}
+
+/* Marq client search: square like the rest of the app */
+.mq-search{display:flex;gap:6px;margin:0 0 10px}
+.mq-search input{flex:1}
+.mq-search .btn{flex:none}
+.mq-pri{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.mq-hint{line-height:1.6}
+.mq-row{padding:12px 14px}
+.mq-n{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:16px}
+.mq-go{color:var(--muted);font-size:20px;line-height:1;flex:none}
+.mq-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.mq-tags span{font-size:12px;padding:2px 8px;border:1px solid var(--line);white-space:nowrap}
+.mq-p{font-weight:700}
+.mq-p.pA{background:#C9A24B;border-color:#C9A24B!important;color:#111}
+.mq-st.no{border-color:var(--bad)!important;color:var(--bad)}
+.mq-nx.due{border-color:#C9A24B!important;color:light-dark(#8A6A1E,#D9B45E);font-weight:600}
+.mq-head{margin:0 0 12px}
+.mq-name{font-size:20px;margin:0 0 2px}
+.mq-contact{border-top:1px solid var(--line);margin:0 0 4px}
+.mq-c{display:grid;grid-template-columns:5.5em 1fr auto;align-items:center;gap:10px;min-height:52px;padding:6px 2px;border-bottom:1px solid var(--line);text-decoration:none}
+.mq-c span{font-size:13px;color:var(--muted)}
+.mq-c b{font-weight:600;overflow-wrap:anywhere}
+.mq-c i{font-style:normal;font-size:13px;font-weight:600;padding:6px 12px;background:light-dark(#0A1F3C,#1C3260);color:#fff}
+.mq-acts{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 4px}
+.mq-acts .sq:only-child{grid-column:1 / -1}
+.mq-act .muted{font-size:12px}
+.mq-guest{border-left:4px solid #C9A24B;background:var(--soft);padding:8px 12px;margin:0 0 10px;overflow-wrap:anywhere}
+.mq-all{display:inline-block;margin:4px 0 14px;font-size:14px;font-weight:600;color:light-dark(#8A6A1E,#D9B45E);text-decoration:none;min-height:44px;line-height:44px}
+button.card[disabled]{cursor:default;opacity:.7}
