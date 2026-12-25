@@ -484,7 +484,7 @@ h2.ih .ico{width:22px;height:22px}
 /* Offer paid work: one tidy card per option */
 .of-list{display:grid;gap:10px;margin:10px 0 12px}
 .of-opt{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;border:1px solid var(--line);padding:14px 14px;cursor:pointer;background:var(--bg);min-height:72px;-webkit-tap-highlight-color:transparent}
-.of-opt:has(input:checked){border-color:#C9A24B;background:color-mix(in srgb,#C9A24B 10%,var(--bg));box-shadow:inset 3px 0 0 #C9A24B}
+.of-opt:has(input:checked){border-color:#C9A24B;background:color-mix(in srgb,#C9A24B 14%,var(--bg));box-shadow:inset 3px 0 0 #C9A24B}
 .of-opt:has(input:focus-visible){outline:3px solid #C9A24B;outline-offset:2px}
 .of-ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,#C9A24B 55%,transparent)}
 .of-ic .ico{width:24px;height:24px}
@@ -507,3 +507,4 @@ h2.ih .ico{width:22px;height:22px}
 .of-block div{display:flex;flex-direction:column;gap:2px;font-size:14px}
 .of-block span{color:var(--muted);font-size:13px}
 .btn.quiet{border:0;background:none;color:var(--muted);font-weight:600;margin-top:6px}
+@media (max-width:380px){.of-opt{grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:12px}.of-ic{width:40px;height:40px}}

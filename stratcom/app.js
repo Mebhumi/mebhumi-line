@@ -1593,8 +1593,8 @@ var ICO = {
 function ico(k, cls) { return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICO[k] || '') + '</svg>'; }
 function shHead(icon, title) { return '<div class="sh-head"><h2 class="ih">' + ico(icon) + '<span>' + title + '</span></h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>'; }
 /* Which paid work to offer: Quick Check (price from Config) or Full Advisory (Top types the price for this case). */
-var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบทางแชทแบบเร่งด่วน'],
-  ['advisory', 'Full Advisory', 'งานที่ปรึกษาเต็มรูปแบบ พร้อมนัดคุย']];
+var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบด่วนทางแชท'],
+  ['advisory', 'Full Advisory', 'ที่ปรึกษาเต็มรูปแบบ นัดคุยได้']];
 function bahtFmt(v) { var n = String(v || '').replace(/[^0-9]/g, '').replace(/^0+/, ''); return n ? Number(n).toLocaleString('en-US') : ''; }
 function offerChoose(c) {
   var cur = S.ofSvc || 'quick';
