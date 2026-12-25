@@ -466,7 +466,11 @@ button.card[disabled]{cursor:default;opacity:.7}
 .ac-done{border:1px solid var(--line);border-left:3px solid var(--gold);padding:10px 12px;background:var(--soft)}
 .ac-k{font-weight:700}
 .act-row.q{grid-template-columns:1fr 1fr 80px}
-.act-row.q #go-quick.on{background:light-dark(#0A1F3C,#1C3260);color:#fff;box-shadow:inset 0 -4px 0 #C9A24B}
+/* One rule for the action row (Top, 26 Dec): gold fill = the view that is open. Hand off, the main action, is marked by a gold frame instead, so it never looks selected. */
+.act-row .sq{background:#0A1F3C;color:#fff}
+.act-row .sq.main{background:#0A1F3C;color:#fff;box-shadow:inset 0 0 0 2px #C9A24B}
+.act-row .sq.main:disabled{box-shadow:inset 0 0 0 2px color-mix(in srgb,#C9A24B 45%,transparent)}
+.act-row .sq.on,.act-row.q #go-quick.on{background:#C9A24B;color:#111;box-shadow:none;font-weight:700}
 .ac-pay{border:1px solid var(--line);border-left:3px solid var(--gold);padding:10px 12px;margin-top:14px;background:var(--soft)}
 .tab-box>.ac-pay:first-child,#tab>.ac-pay:first-child{margin-top:0}
 /* Radios and checkboxes never take the full-width text-field style (Top, 26 Dec: the radio dot floated mid-row) */
@@ -509,3 +513,6 @@ h2.ih .ico{width:22px;height:22px}
 @media (max-width:380px){.of-opt{grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:12px}.of-ic{width:40px;height:40px}}
 .of-pr .muted{font-weight:500;font-size:13px}
 .of-amt-hint{margin-top:6px}
+/* Live dot: room for the pulsing ring so it does not run into the word */
+.net{gap:12px;padding:0 6px 0 12px}
+@keyframes netpulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.5);opacity:0}}
