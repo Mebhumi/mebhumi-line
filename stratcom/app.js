@@ -1904,12 +1904,12 @@ function drawPerson(r) {
 }
 /* Pickers in the app's own style instead of the phone's pop-up list (26 Dec). A hidden input keeps the id, so code that
    reads $('#id').value is unchanged, and it keeps the stored value even when that value is not among the choices shown.
-   Up to five short choices: a row of buttons (gold when chosen). Longer lists: a button that opens the list in place. */
+   Up to three choices, or five one-word ones: a row of buttons (gold when chosen). Longer lists: a button that opens the list in place. */
 function pickHtml(id, opts, v, title, note) {
   var cur = opts.filter(function (x) { return x[0] === v; })[0], n = opts.length;
   var head = '<div class="pk-t" id="' + id + '-t">' + esc(title) + '</div>', hid = '<input type="hidden" id="' + id + '" value="' + esc(v == null ? '' : v) + '">';
   var old = (!cur && v && note) ? '<div class="small muted pk-old">' + esc(note) + '</div>' : '';
-  if (n <= 5) return '<div class="pk">' + head + hid + '<div class="sq-grid v3 pk-row" role="radiogroup" aria-labelledby="' + id + '-t" data-pk="' + id + '" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr))">' +
+  if (n <= 3 || (n <= 5 && opts.every(function (x) { return String(x[1]).length <= 6; }))) return '<div class="pk">' + head + hid + '<div class="sq-grid v3 pk-row" role="radiogroup" aria-labelledby="' + id + '-t" data-pk="' + id + '" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr))">' +
     opts.map(function (x) { var on = x[0] === v; return '<button type="button" class="sq' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-pv="' + esc(x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' + old + '</div>';
   return '<div class="pk">' + head + hid + '<div class="pk-list" data-pk="' + id + '"><button type="button" class="pk-cur" aria-expanded="false" aria-labelledby="' + id + '-t ' + id + '-v"><span id="' + id + '-v">' + esc(cur ? cur[1] : 'เลือก') + '</span>' + ico('down') + '</button>' +
     '<div class="pk-opts" role="listbox" aria-labelledby="' + id + '-t" hidden>' + opts.map(function (x) { var on = x[0] === v; return '<button type="button" class="pk-o' + (on ? ' on' : '') + '" role="option" aria-selected="' + on + '" data-pv="' + esc(x[0]) + '"><span>' + esc(x[1]) + '</span>' + ico('check') + '</button>'; }).join('') + '</div></div>' + old + '</div>';
