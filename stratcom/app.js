@@ -1498,7 +1498,7 @@ function acClosed(c) { var x = sc().answer_close || null; return x && x.sent_at 
 /* Paid round (Top, 25 Dec): a case that already got the free answer can still get the paid Quick Check answer once,
    after Top presses Mark paid. The server allows exactly one more send for that round. */
 function acPaidOpen(c) { var x = acClosed(c), o = acOffer(c); return !!(x && !x.paid_sent_at && o && o.service === 'quick' && String(c.payment_status || '') === 'paid'); }
-function acLocked(c) { return !!acClosed(c) && String(c.payment_status || '') !== 'paid'; }
+function acLocked(c) { var x = acClosed(c); return !!x && (String(c.payment_status || '') !== 'paid' || !!x.paid_sent_at); }
 function tabQuick() {
   var c = S.c, done = acClosed(c), paidOpen = acPaidOpen(c), ops = sc().opinions || [];
   var hist = ops.length ? '<h2>ความเห็นที่เคยส่ง</h2>' + ops.slice().reverse().map(function (o) { return '<div class="card small"><div class="muted">' + esc(o.at || o.sent_at || '') + '</div><div style="white-space:pre-line">' + esc(o.opinion || o.text || (typeof o === 'string' ? o : '')) + '</div></div>'; }).join('') : '';
@@ -1551,7 +1551,7 @@ function acOfferHtml(c) {
   if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k">' + (off && off.sent_at ? 'Offer sent · ' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + ' · waiting for payment' : 'Waiting for payment') + '</div><div class="small muted">' +
     (off && off.sent_at ? esc(judgeTime(off.sent_at) || off.sent_at) + (off.price ? ' · ' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท' : '') : 'ลูกค้าเลือกงานจ่ายเงินตอนส่งเคส') + (pay === 'slip_uploaded' ? ' · ลูกค้าแนบสลิปแล้ว' : '') + '</div>' +
     '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><div class="row" style="margin-top:8px"><button class="btn grow" id="of-again">' + (off && off.sent_at ? 'Send again' : 'Send offer') + '</button><button class="btn primary grow" id="of-paid">Mark paid</button></div></div>';
-  return '<div class="ac-pay"><div class="ac-k">ต้องการคำตอบละเอียดกว่านี้?</div><div class="small muted">เสนอ Quick Check หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
+  return '<div class="ac-pay"><div class="ac-k">Paid work</div><div class="small muted">เสนอ Quick Check (ตอบทางแชทแบบเร่งด่วน) หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
     '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><button class="btn wide" style="margin-top:8px" id="of-go">Offer paid work</button></div>';
 }
 function wireOffer(c) {
