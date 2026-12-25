@@ -1558,40 +1558,73 @@ function tabQuick() {
 function acOffer(c) { return sc().upgrade_offer || null; }
 function acOfferHtml(c) {
   var pay = String(c.payment_status || ''), off = acOffer(c);
-  if (pay === 'paid') return '<div class="ac-pay"><div class="ac-k">Paid' + (off && off.service === 'advisory' ? ' · Full Advisory' : off ? ' · Quick Check' : '') + '</div><div class="small muted">ลูกค้าจ่ายแล้ว เลือก Hand off หรือตอบได้เลย</div></div>';
-  if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k">' + (off && off.sent_at ? 'Offer sent · ' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + ' · waiting for payment' : 'Waiting for payment') + '</div><div class="small muted">' +
+  if (pay === 'paid') return '<div class="ac-pay"><div class="ac-k ih">' + ico('paid') + '<span>Paid' + (off && off.service === 'advisory' ? ' · Full Advisory' : off ? ' · Quick Check' : '') + '</span></div><div class="small muted">ลูกค้าจ่ายแล้ว เลือก Hand off หรือตอบได้เลย</div></div>';
+  if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k ih">' + ico('send') + '<span>' + (off && off.sent_at ? 'Offer sent · ' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + ' · waiting for payment' : 'Waiting for payment') + '</span></div><div class="small muted">' +
     (off && off.sent_at ? esc(judgeTime(off.sent_at) || off.sent_at) + (off.price ? ' · ' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท' : '') : 'ลูกค้าเลือกงานจ่ายเงินตอนส่งเคส') + (pay === 'slip_uploaded' ? ' · ลูกค้าแนบสลิปแล้ว' : '') + '</div>' +
     '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><div class="row" style="margin-top:8px"><button class="btn grow" id="of-again">' + (off && off.sent_at ? 'Send again' : 'Send offer') + '</button><button class="btn primary grow" id="of-paid">Mark paid</button></div></div>';
-  return '<div class="ac-pay"><div class="ac-k">Paid work</div><div class="small muted">เสนอ Quick Check (ตอบทางแชทแบบเร่งด่วน) หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
+  return '<div class="ac-pay"><div class="ac-k ih">' + ico('tag') + '<span>Paid work</span></div><div class="small muted">เสนอ Quick Check (ตอบทางแชทแบบเร่งด่วน) หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
     '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><button class="btn wide" style="margin-top:8px" id="of-go">Offer paid work</button></div>';
 }
 function wireOffer(c) {
   if ($('#of-go')) $('#of-go').onclick = function () { offerChoose(c); };
   if ($('#of-again')) $('#of-again').onclick = function () { offerChoose(c); };
   if ($('#of-paid')) $('#of-paid').onclick = function () {
-    confirmSheet('ลูกค้าจ่ายแล้ว?', 'กดเมื่อตรวจสลิปและยอดเงินแล้ว เคสจะเป็นงานจ่ายเงินตามที่เสนอ ระบบไม่ส่งข้อความหาลูกค้า', 'Mark paid', function () {
-      act('จ่ายแล้ว ' + c.case_id, 'stratcomMarkPaid', { id: c.case_id }, 'บันทึกว่าจ่ายแล้ว');
-    });
+    var off = acOffer(c);
+    sheet(shHead('paid', 'ลูกค้าจ่ายแล้ว?') +
+      (off && off.sent_at ? '<div class="ac-to"><div><span>' + ico(off.service === 'advisory' ? 'advisory' : 'quick') + 'งาน</span><b>' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + '</b></div>' + (off.price ? '<div><span>' + ico('tag') + 'ยอดที่เสนอ</span><b>' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท</b></div>' : '') + '</div>' : '') +
+      '<p class="small muted">กดเมื่อตรวจสลิปและยอดเงินแล้ว เคสจะเป็นงานจ่ายเงินตามที่เสนอ ระบบไม่ส่งข้อความหาลูกค้า</p>' +
+      '<div class="sheet-foot"><button class="sq main wide-sq" id="mp-ok">Mark paid</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
+    $('#sh-x').onclick = closeSheet;
+    $('#mp-ok').onclick = function () { closeSheet(); act('จ่ายแล้ว ' + c.case_id, 'stratcomMarkPaid', { id: c.case_id }, 'บันทึกว่าจ่ายแล้ว'); };
   };
 }
+/* Line icons for the paid-work flow (Top, 26 Dec: tidy sheet with line icons). One stroke weight, gold, currentColor. */
+var ICO = {
+  quick: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M13 7.5l-3 4h3l-2 3.5"/>',
+  advisory: '<path d="M4 20h16"/><path d="M6 20V8l6-4 6 4v12"/><path d="M10 20v-5h4v5"/><path d="M9 10h1M14 10h1"/>',
+  send: '<path d="M3 11l18-7-7 18-2.5-7.5z"/><path d="M11.5 13.5L21 4"/>',
+  paid: '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z"/><path d="M9 12l2 2 4-4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  file: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h5"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>'
+};
+function ico(k, cls) { return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICO[k] || '') + '</svg>'; }
+function shHead(icon, title) { return '<div class="sh-head"><h2 class="ih">' + ico(icon) + '<span>' + title + '</span></h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>'; }
 /* Which paid work to offer: Quick Check (price from Config) or Full Advisory (Top types the price for this case). */
-var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ'],
-  ['advisory', 'Full Advisory', 'งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย']];
+var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบทางแชทแบบเร่งด่วน'],
+  ['advisory', 'Full Advisory', 'งานที่ปรึกษาเต็มรูปแบบ พร้อมนัดคุย']];
+function bahtFmt(v) { var n = String(v || '').replace(/[^0-9]/g, '').replace(/^0+/, ''); return n ? Number(n).toLocaleString('en-US') : ''; }
 function offerChoose(c) {
   var cur = S.ofSvc || 'quick';
-  sheet('<div class="sh-head"><h2>Offer paid work</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+  sheet(shHead('send', 'Offer paid work') +
+    '<div id="ofs-block" class="of-block" role="alert" hidden></div>' +
     '<div class="of-list" role="radiogroup" aria-label="เลือกงานที่จะเสนอ">' + OFFER_SVC.map(function (o) {
-      return '<label class="of-opt"><input type="radio" name="of-svc" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>' + esc(o[2]) + '</small>' +
-        (o[0] === 'quick' ? '<small class="muted">ราคาจากแท็บ Config</small>' : '') + '</span></label>'; }).join('') + '</div>' +
-    '<label class="f" id="of-amt-l"' + (cur === 'advisory' ? '' : ' hidden') + '>ราคา Full Advisory ของเคสนี้ (บาท)<input id="of-amt" type="number" inputmode="numeric" min="1" step="1" placeholder="เช่น 50000" value="' + esc(S.ofAmt || '') + '"></label>' +
-    '<div class="sheet-foot"><div id="ofs-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofs-go">Preview offer</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+      return '<label class="of-opt"><input class="sr" type="radio" name="of-svc" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '>' +
+        '<span class="of-ic">' + ico(o[0]) + '</span><span class="of-tx"><b>' + o[1] + '</b><small>' + esc(o[2]) + '</small></span>' +
+        '<span class="of-pr" id="of-pr-' + o[0] + '">' + (o[0] === 'quick' ? '<span class="muted">…</span>' : 'ใส่ราคาเอง') + '</span></label>'; }).join('') + '</div>' +
+    '<div class="of-amt" id="of-amt-l"' + (cur === 'advisory' ? '' : ' hidden') + '><label for="of-amt">ราคา Full Advisory ของเคสนี้</label>' +
+    '<div class="of-amt-box"><input id="of-amt" type="text" inputmode="numeric" autocomplete="off" placeholder="50,000" value="' + esc(bahtFmt(S.ofAmt)) + '"><span>บาท</span></div></div>' +
+    '<div class="sheet-foot"><div id="ofs-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofs-go">Preview offer</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
   var svc = function () { var r = document.querySelector('input[name="of-svc"]:checked'); return r ? r.value : 'quick'; };
-  $$('input[name="of-svc"]').forEach(function (r) { r.onchange = function () { S.ofSvc = svc(); $('#of-amt-l').hidden = svc() !== 'advisory'; if (svc() === 'advisory') $('#of-amt').focus(); }; });
-  $('#of-amt').oninput = function () { S.ofAmt = this.value; };
-  $('#ofs-go').onclick = function () {
-    var b = this, e1 = $('#ofs-err'), k = svc(), amt = k === 'advisory' ? Number($('#of-amt').value) : 0; e1.hidden = true;
+  var amtVal = function () { return Number(String($('#of-amt').value || '').replace(/[^0-9]/g, '')); };
+  $$('input[name="of-svc"]').forEach(function (r) { r.onchange = function () { S.ofSvc = svc(); $('#ofs-err').hidden = true; $('#of-amt-l').hidden = svc() !== 'advisory'; if (svc() === 'advisory') $('#of-amt').focus(); }; });
+  $('#of-amt').oninput = function () { var f = bahtFmt(this.value); this.value = f; S.ofAmt = f.replace(/,/g, ''); };
+  /* Check up front whether this case can get an offer at all (no LINE customer, Config not filled, already paid).
+     Quick Check's price comes back from Config with the same check. */
+  var go = $('#ofs-go'), blocked = false;
+  if (navigator.onLine || DEMO) API.call('stratcomUpgradeOffer', { id: c.case_id, service: 'quick', dryRun: true }).then(function (p) {
+    p = p || {}; if (!$('#ofs-block')) return;
+    if (p.ok && p.price) { $('#of-pr-quick').textContent = Number(p.price).toLocaleString('en-US') + ' บาท'; return; }
+    $('#of-pr-quick').textContent = '—';
+    if (!p.ok) { blocked = true; var b0 = $('#ofs-block'); b0.innerHTML = ico('block') + '<div><b>ส่งข้อเสนอเคสนี้ไม่ได้</b><span>' + esc(p.error || 'ระบบไม่ยอมส่งข้อเสนอของเคสนี้') + '</span></div>'; b0.hidden = false; go.disabled = true; }
+  }, function () { if ($('#of-pr-quick')) $('#of-pr-quick').textContent = 'จาก Config'; });
+  go.onclick = function () {
+    var b = this, e1 = $('#ofs-err'), k = svc(), amt = k === 'advisory' ? amtVal() : 0; e1.hidden = true;
     var show = function (m) { e1.textContent = m; e1.hidden = false; };
+    if (blocked) return;
     if (k === 'advisory' && !(amt > 0)) { show('ใส่ราคา Full Advisory ของเคสนี้ก่อน'); $('#of-amt').focus(); return; }
     if (!navigator.onLine && !DEMO) return show('ต้องต่ออินเทอร์เน็ตก่อน ข้อเสนอถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง');
     b.disabled = true; b.textContent = 'Checking…';
@@ -1604,13 +1637,13 @@ function offerChoose(c) {
 }
 function offerConfirm(c, p, k, amt) {
   var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
-  sheet('<div class="sh-head"><h2>Send the offer to ' + esc(who) + '?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+  sheet(shHead('send', 'Send the offer to ' + esc(who) + '?') +
     (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' : '') +
     (p.sent_before ? '<div class="banner warn">เคยส่งข้อเสนอไปแล้วเมื่อ ' + esc(judgeTime(p.sent_before) || p.sent_before) + '</div>' : '') +
-    '<div class="ac-to"><div><span>ถึง</span><b>' + esc(who) + '</b></div><div><span>ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>งาน</span><b>' + esc(p.service_name || (k === 'advisory' ? 'Full Advisory' : 'Quick Check')) + '</b></div><div><span>ราคา</span><b>' + esc(Number(p.price).toLocaleString('en-US')) + ' บาท</b></div></div>' +
+    '<div class="ac-to"><div><span>' + ico('user') + 'ถึง</span><b>' + esc(who) + '</b></div><div><span>' + ico('chat') + 'ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>' + ico(k === 'advisory' ? 'advisory' : 'quick') + 'งาน</span><b>' + esc(p.service_name || (k === 'advisory' ? 'Full Advisory' : 'Quick Check')) + '</b></div><div><span>' + ico('tag') + 'ราคา</span><b>' + esc(Number(p.price).toLocaleString('en-US')) + ' บาท</b></div></div>' +
     '<div class="ac-bubble">' + esc(p.message || '') + '</div>' +
     '<p class="small muted">เคสจะรอจนคุณกด Mark paid แล้วจึงเป็นงาน ' + esc(k === 'advisory' ? 'Full Advisory' : 'Quick Check') + '</p>' +
-    '<div class="sheet-foot"><div id="ofc-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofc-ok">Send offer</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+    '<div class="sheet-foot"><div id="ofc-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofc-ok">Send offer</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
   $('#ofc-ok').onclick = function () {
     var b = this, e1 = $('#ofc-err'); e1.hidden = true; b.disabled = true; b.textContent = 'Sending…';
@@ -1628,12 +1661,12 @@ function offerConfirm(c, p, k, amt) {
 function acConfirm(c, msg, text, p) {
   if (p && typeof p.message === 'string' && p.message.trim()) msg = p.message; // the server's final text (function names in place of Owner names) is what Top approves and what is sent
   var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
-  sheet('<div class="sh-head"><h2>Send to ' + esc(who) + ' on LINE?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+  sheet(shHead('send', 'Send to ' + esc(who) + ' on LINE?') +
     (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า และเคสยังไม่ปิด</div>' : '') +
-    '<div class="ac-to"><div><span>ถึง</span><b>' + esc(who) + '</b></div><div><span>ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>เคส</span><b>' + esc(c.case_id) + '</b></div></div>' +
+    '<div class="ac-to"><div><span>' + ico('user') + 'ถึง</span><b>' + esc(who) + '</b></div><div><span>' + ico('chat') + 'ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>' + ico('file') + 'เคส</span><b>' + esc(c.case_id) + '</b></div></div>' +
     '<div class="ac-bubble">' + esc(msg) + '</div>' +
     '<p class="small muted">เมื่อ LINE รับข้อความแล้ว เคสจะปิดเป็น "ผลพร้อมแล้ว" ส่งแล้วยกเลิกไม่ได้</p>' +
-    '<div class="sheet-foot"><div id="acf-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="acf-ok">Send & close case</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+    '<div class="sheet-foot"><div id="acf-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="acf-ok">Send & close case</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
   $('#acf-ok').onclick = function () {
     var b = this, e1 = $('#acf-err'); e1.hidden = true; b.disabled = true; b.textContent = 'Sending…';
@@ -2154,6 +2187,7 @@ var Demo = (function () {
       s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
     stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = adv ? Number(p.amount) : 20;
+      if (/BACKTEST/i.test(String(c.question || '') + String(c.name || '')) || /[?&]noline=1/.test(location.search)) return { ok: false, error: 'เคสนี้ไม่มี LINE ของลูกค้า (อาจมาจากเว็บหรืออีเมล) จึงส่งข้อเสนอทาง LINE ไม่ได้' };
       if (!(price > 0)) return { ok: false, missing: true, error: 'ยังส่งข้อเสนอไม่ได้ ต้องใส่ ราคา Full Advisory ของเคสนี้ ก่อน' };
       var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : 'ถ้าต้องการคำตอบด่วน เราแนะนำ Quick Check: ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
       var pv = { ok: true, test: false, service: adv ? 'advisory' : 'quick', service_name: adv ? 'Full Advisory' : 'Quick Check', to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo', price: price, message: msg, sent_before: (s.upgrade_offer || {}).sent_at || '' };

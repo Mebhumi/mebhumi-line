@@ -469,9 +469,41 @@ button.card[disabled]{cursor:default;opacity:.7}
 .act-row.q #go-quick.on{background:light-dark(#0A1F3C,#1C3260);color:#fff;box-shadow:inset 0 -4px 0 #C9A24B}
 .ac-pay{border:1px solid var(--line);border-left:3px solid var(--gold);padding:10px 12px;margin-top:14px;background:var(--soft)}
 .tab-box>.ac-pay:first-child,#tab>.ac-pay:first-child{margin-top:0}
-.of-list{display:grid;gap:8px;margin:8px 0}
-.of-opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);padding:12px;cursor:pointer}
-.of-opt:has(input:checked){border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
-.of-opt input{margin-top:3px;accent-color:#C9A24B}
-.of-opt span{display:flex;flex-direction:column;gap:2px}
-.of-opt small{font-size:13px;line-height:1.4}
+/* Radios and checkboxes never take the full-width text-field style (Top, 26 Dec: the radio dot floated mid-row) */
+input[type=radio],input[type=checkbox]{width:auto;padding:0;border:0;background:none}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0}
+/* Line icons: one stroke weight, gold */
+.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;color:#C9A24B}
+.ih{display:flex;align-items:center;gap:10px}
+.ih>span{min-width:0}
+h2.ih .ico{width:22px;height:22px}
+.ac-k.ih{gap:8px}
+.ac-k.ih .ico{width:18px;height:18px}
+.ac-to span{display:inline-flex;align-items:center;gap:8px}
+.ac-to span .ico{width:16px;height:16px}
+/* Offer paid work: one tidy card per option */
+.of-list{display:grid;gap:10px;margin:10px 0 12px}
+.of-opt{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;border:1px solid var(--line);padding:14px 14px;cursor:pointer;background:var(--bg);min-height:72px;-webkit-tap-highlight-color:transparent}
+.of-opt:has(input:checked){border-color:#C9A24B;background:color-mix(in srgb,#C9A24B 10%,var(--bg));box-shadow:inset 3px 0 0 #C9A24B}
+.of-opt:has(input:focus-visible){outline:3px solid #C9A24B;outline-offset:2px}
+.of-ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,#C9A24B 55%,transparent)}
+.of-ic .ico{width:24px;height:24px}
+.of-opt:has(input:checked) .of-ic{background:#C9A24B;border-color:#C9A24B}
+.of-opt:has(input:checked) .of-ic .ico{color:#0A1F3C}
+.of-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.of-tx b{font-size:16px;line-height:1.3}
+.of-tx small{font-size:13px;line-height:1.4;color:var(--muted)}
+.of-pr{font-weight:700;font-size:15px;white-space:nowrap;text-align:right}
+.of-opt:has(input[value=advisory]) .of-pr{font-weight:500;font-size:13px;color:var(--muted)}
+.of-amt{margin:0 0 4px}
+.of-amt label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.of-amt-box{display:flex;align-items:center;border:1px solid var(--line);background:var(--bg)}
+.of-amt-box:focus-within{border-color:#C9A24B;box-shadow:0 0 0 1px #C9A24B}
+.of-amt-box input{border:0;outline:none;box-shadow:none;background:transparent;font-size:18px;font-weight:600;padding:12px 12px;min-width:0;flex:1}
+.of-amt-box input:focus-visible{outline:none}
+.of-amt-box span{padding:0 14px;color:var(--muted);font-size:15px}
+.of-block{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--bad);padding:12px;margin:8px 0 4px}
+.of-block .ico{color:var(--bad);width:22px;height:22px;margin-top:1px}
+.of-block div{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.of-block span{color:var(--muted);font-size:13px}
+.btn.quiet{border:0;background:none;color:var(--muted);font-weight:600;margin-top:6px}
