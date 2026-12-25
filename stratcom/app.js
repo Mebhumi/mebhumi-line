@@ -397,10 +397,10 @@ function drawCase() {
     (S.a._oldDraft ? '<div class="banner warn">เครื่องนี้มีร่างที่เขียนไว้ก่อนเคสถูกแก้จาก Hub หรือเครื่องอื่น <button class="btn" id="useold">Use old draft</button> <button class="btn" id="dropold">Discard old draft</button></div>' : '') +
     '<div class="q-box" id="qbox" role="button" tabindex="0" aria-expanded="false"><div class="q-t">คำถามจากลูกค้า' + (pq.tpl ? '<span class="tpl">' + esc(pq.tpl) + '</span>' : '') + '</div><div class="q-body">' + md(pq.text || '(ไม่มีคำถาม)') + (c.location_text ? '<p class="small muted">ทำเล: ' + esc(c.location_text) + '</p>' : '') + '</div><div class="q-more">Tap to read all</div></div>' +
     '<details class="info-box" id="infobox"><summary>Case info & files<span class="ib-meta">' + esc(tierLabel(c) || '-') + ' · ' + esc(STATUS[c.status] || c.status || '-') + '</span></summary><div id="info-in"></div><div id="files-in"></div></details>' +
-    (!on && !acClosed(c) ? '<div class="banner warn"><b>ยังไม่ผ่าน Triage</b> ต้องผ่านก่อนจึงจะ Hand off ได้<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq main" id="tri-ok">Pass triage</button><button class="sq" id="tri-out">Exclude case</button></div></div>' : '') +
+    (!on && !acLocked(c) ? '<div class="banner warn"><b>ยังไม่ผ่าน Triage</b> ต้องผ่านก่อนจึงจะ Hand off ได้<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq main" id="tri-ok">Pass triage</button><button class="sq" id="tri-out">Exclude case</button></div></div>' : '') +
     (stale.length ? '<div class="banner warn"><b>ผลบางส่วนอาจไม่ตรงกับข้อมูลล่าสุด</b><br>' + stale.map(function (x) { return esc(typeof x === 'string' ? x : (x.step || x.owner || '') + ' ' + (x.reason || '')); }).join('<br>') + '</div>' : '') +
     (stopped ? '<div class="banner warn">รอบ Hand off นี้หยุดไว้อยู่ Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก <button class="sq" id="ch-resume1" style="margin-top:8px;width:100%">Resume</button></div>' : '') +
-    '<div class="act-row' + (caseIsQuick(c) ? ' q' : '') + '"><button class="sq main" id="handoff"' + (on && !acClosed(c) ? '' : ' disabled') + '>Hand off</button>' +
+    '<div class="act-row' + (caseIsQuick(c) ? ' q' : '') + '"><button class="sq main" id="handoff"' + (on && !acLocked(c) ? '' : ' disabled') + '>Hand off</button>' +
       (caseIsQuick(c) ? '<button class="sq ' + (S.tab === 'quick' ? 'on' : '') + '" id="go-quick">Answer &amp; close</button>' : '') +
       '<button class="sq more" id="chain-more" aria-label="คำสั่งอื่น">More</button></div>' +
     '<div class="tabs sections" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
@@ -1502,26 +1502,35 @@ function conflictSheet() {
    (stratcomAnswerClose with dryRun: who it goes to on LINE and the exact text), shows it in a confirm sheet, and
    only then sends. The server closes the case only after LINE accepts the push. Never queued offline. */
 var AC_SIGN = '— ' + 'เอกราช ตั้งสุขเกษมสันติ์' + '\nMeBhumi Advisory';
-function acMessage(c, text) {
-  return 'คำตอบเบื้องต้น เคส ' + c.case_id + '\n\n' + String(text || '').trim() + '\n\n' + AC_SIGN;
+function acMessage(c, text, paid) {
+  return (paid ? 'คำตอบ Quick Check เคส ' : 'คำตอบเบื้องต้น เคส ') + c.case_id + '\n\n' + String(text || '').trim() + '\n\n' + AC_SIGN;
 }
 function acClosed(c) { var x = sc().answer_close || null; return x && x.sent_at ? x : null; }
+/* Paid round (Top, 25 Dec): a case that already got the free answer can still get the paid Quick Check answer once,
+   after Top presses Mark paid. The server allows exactly one more send for that round. */
+function acPaidOpen(c) { var x = acClosed(c), o = acOffer(c); return !!(x && !x.paid_sent_at && o && o.service === 'quick' && String(c.payment_status || '') === 'paid'); }
+function acLocked(c) { var x = acClosed(c); return !!x && (String(c.payment_status || '') !== 'paid' || !!x.paid_sent_at); }
 function tabQuick() {
-  var c = S.c, done = acClosed(c), ops = sc().opinions || [];
+  var c = S.c, done = acClosed(c), paidOpen = acPaidOpen(c), ops = sc().opinions || [];
   var hist = ops.length ? '<h2>ความเห็นที่เคยส่ง</h2>' + ops.slice().reverse().map(function (o) { return '<div class="card small"><div class="muted">' + esc(o.at || o.sent_at || '') + '</div><div style="white-space:pre-line">' + esc(o.opinion || o.text || (typeof o === 'string' ? o : '')) + '</div></div>'; }).join('') : '';
-  if (done) {
-    tabBox().innerHTML = '<div class="ac-done"><div class="ac-k">Closed · sent on LINE</div><div class="small muted">' + esc(judgeTime(done.sent_at) || done.sent_at) + (done.to_name ? ' · ถึง ' + esc(done.to_name) : '') + '</div></div>' +
-      '<div class="ac-bubble">' + esc(done.message || '') + '</div>' + hist;
+  var sentHtml = done ? (done.paid_sent_at ? '<div class="ac-done"><div class="ac-k">Closed · Quick Check answer sent on LINE</div><div class="small muted">' + esc(judgeTime(done.paid_sent_at) || done.paid_sent_at) + (done.to_name ? ' · ถึง ' + esc(done.to_name) : '') + '</div></div>' +
+      '<div class="ac-bubble">' + esc(done.paid_message || '') + '</div><h2>คำตอบฟรีที่ส่งก่อนหน้า</h2>' : '') +
+      '<div class="ac-done"><div class="ac-k">' + (done.paid_sent_at || paidOpen ? 'Free answer sent on LINE' : 'Closed · sent on LINE') + '</div><div class="small muted">' + esc(judgeTime(done.sent_at) || done.sent_at) + (done.to_name ? ' · ถึง ' + esc(done.to_name) : '') + '</div></div>' +
+      '<div class="ac-bubble">' + esc(done.message || '') + '</div>' : '';
+  if (done && !paidOpen) {
+    var offerAfter = !done.paid_sent_at && String(c.payment_status || '') !== 'paid';
+    tabBox().innerHTML = sentHtml + (offerAfter ? acOfferHtml(c) : '') + hist;
+    if (offerAfter) wireOffer(c);
     return;
   }
   var t = ojText(S.a);
   var waitPay = !!(acOffer(c) && acOffer(c).sent_at) || /awaiting_slip|slip_uploaded|^paid$/.test(String(c.payment_status || ''));
-  tabBox().innerHTML = (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
+  tabBox().innerHTML = (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>' + (paidOpen ? 'ลูกค้าจ่าย Quick Check แล้ว ส่งคำตอบรอบนี้ทาง LINE ได้ 1 ครั้ง' : 'ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน') + '</p>' +
     '<label class="f" for="ac-text">Judgement ของคุณ</label><textarea id="ac-text" rows="7" maxlength="4000" placeholder="คำตอบถึงลูกค้า เช่น ข้อสรุป เงื่อนไข และสิ่งที่ควรตรวจต่อ">' + esc(t) + '</textarea>' +
     '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Executive ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
     '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
     '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
-    (waitPay ? '' : acOfferHtml(c)) + hist;
+    (waitPay ? '' : acOfferHtml(c)) + (paidOpen ? '<h2>คำตอบฟรีที่ส่งก่อนหน้า</h2>' + sentHtml : '') + hist;
   var ta = $('#ac-text'), err = $('#ac-err');
   ta.oninput = function () { ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
   var showErr = function (m) { err.textContent = m; err.hidden = false; };
@@ -1529,7 +1538,7 @@ function tabQuick() {
     var b = this, text = ta.value.trim(); err.hidden = true;
     if (!text) { showErr('พิมพ์ Judgement ก่อน แล้วกดส่ง'); ta.focus(); return; }
     if (!navigator.onLine && !DEMO) { showErr('ต้องต่ออินเทอร์เน็ตก่อน คำตอบถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง'); return; }
-    var msg = acMessage(c, text);
+    var msg = acMessage(c, text, paidOpen);
     b.disabled = true; b.textContent = 'Checking…';
     API.call('stratcomAnswerClose', { id: c.case_id, message: msg, judgement: text, dryRun: true }).then(function (p) {
       b.disabled = false; b.textContent = 'Send on LINE & close';
@@ -1553,7 +1562,7 @@ function acOfferHtml(c) {
   if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k">' + (off && off.sent_at ? 'Offer sent · ' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + ' · waiting for payment' : 'Waiting for payment') + '</div><div class="small muted">' +
     (off && off.sent_at ? esc(judgeTime(off.sent_at) || off.sent_at) + (off.price ? ' · ' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท' : '') : 'ลูกค้าเลือกงานจ่ายเงินตอนส่งเคส') + (pay === 'slip_uploaded' ? ' · ลูกค้าแนบสลิปแล้ว' : '') + '</div>' +
     '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><div class="row" style="margin-top:8px"><button class="btn grow" id="of-again">' + (off && off.sent_at ? 'Send again' : 'Send offer') + '</button><button class="btn primary grow" id="of-paid">Mark paid</button></div></div>';
-  return '<div class="ac-pay"><div class="ac-k">ต้องการคำตอบละเอียดกว่านี้?</div><div class="small muted">เสนอ Quick Check หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
+  return '<div class="ac-pay"><div class="ac-k">Paid work</div><div class="small muted">เสนอ Quick Check (ตอบทางแชทแบบเร่งด่วน) หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
     '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><button class="btn wide" style="margin-top:8px" id="of-go">Offer paid work</button></div>';
 }
 function wireOffer(c) {
@@ -1617,6 +1626,7 @@ function offerConfirm(c, p, k, amt) {
 }
 /* The last look before the answer goes out: who gets it on LINE and the exact text. */
 function acConfirm(c, msg, text, p) {
+  if (p && typeof p.message === 'string' && p.message.trim()) msg = p.message; // the server's final text (function names in place of Owner names) is what Top approves and what is sent
   var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
   sheet('<div class="sh-head"><h2>Send to ' + esc(who) + ' on LINE?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
     (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า และเคสยังไม่ปิด</div>' : '') +
@@ -2139,6 +2149,8 @@ var Demo = (function () {
     stratcomAnswerClose: function (p) { var c = find(p.id), s = st(c); if (!String(p.message || '').trim()) throw { code: 'error', message: 'ไม่มีข้อความ' };
       var pv = { ok: true, test: false, to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo' };
       if (p.dryRun) return pv;
+      var o0 = s.upgrade_offer, ac0 = s.answer_close;
+      if (ac0 && ac0.sent_at) { if (ac0.paid_sent_at || !(o0 && o0.service === 'quick' && c.payment_status === 'paid')) return { ok: false, error: 'เคสนี้ส่งคำตอบทาง LINE ไปแล้วเมื่อ ' + (ac0.paid_sent_at || ac0.sent_at) }; ac0.paid_sent_at = new Date().toISOString(); ac0.paid_message = p.message; c.status = 'result_ready'; return Object.assign({ sent: true, caseData: dto(c) }, pv); }
       s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
     stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = adv ? Number(p.amount) : 20;
