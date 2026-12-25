@@ -583,7 +583,7 @@ function replySheet(k) {
     (text.length ? '<div class="step-t">' + name + ' asked</div><ul class="ask-l">' + text.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
     (formal.length ? '<div class="step-t">Data requested</div><div id="need-' + esc(k) + '">' + formal.map(field).join('') + '</div>' : '') +
     '<label class="f"><span class="step-t" style="display:block;margin-left:0">Your answer</span><textarea id="rp-text" rows="4" maxlength="2000" placeholder="เช่น ความลึกแปลงราว 140 ม. หน้ากว้าง 45 ม."></textarea></label>' +
-    '<div class="sheet-foot"><div id="rp-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="rp-send">Send & recalculate</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+    '<div class="sheet-foot"><div id="rp-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="rp-send">Recalculate</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
   var showErr = function (t) { var e = $('#rp-err'); e.textContent = t; e.hidden = false; };
   var tx = $('#rp-text'); if (tx && !formal.length) setTimeout(function () { try { tx.focus(); } catch (e) {} }, 50);
@@ -602,14 +602,14 @@ function replySheet(k) {
     }).then(function (r) {
       if (r && r.queued) { closeSheet(); return null; }
       return doWork('คำนวณใหม่ ' + ownerName(k) + ' ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: [k] }).then(function (r2) {
-        if (r2.conflict) { b.disabled = false; b.textContent = 'Send & recalculate'; showErr('เคสนี้ถูกแก้จากที่อื่น คำตอบบันทึกแล้วแต่ยังไม่ได้สั่งคำนวณใหม่ ลองปิดแล้วเปิดใหม่'); return; }
+        if (r2.conflict) { b.disabled = false; b.textContent = 'Recalculate'; showErr('เคสนี้ถูกแก้จากที่อื่น คำตอบบันทึกแล้วแต่ยังไม่ได้สั่งคำนวณใหม่ ลองปิดแล้วเปิดใหม่'); return; }
         closeSheet();
         if (r2.queued) return;
         var res = r2.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData);
         toast('ส่งคำตอบแล้ว ' + ownerName(k) + ' กำลังคำนวณใหม่'); drawCase();
         API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
       });
-    }).catch(function (e) { b.disabled = false; b.textContent = 'Send & recalculate'; showErr('ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' ลองกดส่งอีกครั้ง'); });
+    }).catch(function (e) { b.disabled = false; b.textContent = 'Recalculate'; showErr('ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' ลองกดส่งอีกครั้ง'); });
   };
 }
 function needChanges(k) {
@@ -771,7 +771,7 @@ function judgeTime(v) {
   return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 /* Messages to one Owner (Top, 25 Dec): extra data or an instruction for that Owner, saved to the case inputs the
-   Owner reads, with Send & recalculate to run it again. They are a conversation with the Owner and stay out of the
+   Owner reads, with Recalculate to run it again. They are a conversation with the Owner and stay out of the
    report and the PDF. Each message gets its own label with the time, so earlier ones are kept. */
 function msgQ(k) { return 'ข้อความถึง ' + ownerName(k); }
 function ownerMsgs(k) {
@@ -786,7 +786,7 @@ function ownerMsgHtml(k) {
       return '<div class="om-i"><div class="om-meta">' + esc(m.at ? m.at : 'ยังไม่ซิงค์') + '</div><div class="om-t">' + esc(inputVal(m)) + '</div></div>'; }).join('') + '</div>' : '') +
     '<textarea id="om-text" rows="3" maxlength="2000" placeholder="เช่น ความลึกแปลง 140 ม. ให้คิดใหม่แบบอาคารเดียว">' + esc((S.omDraft || {})[key] || '') + '</textarea>' +
     '<div id="om-err" class="banner warn" role="alert" hidden></div>' +
-    '<div class="row om-act"><button class="btn grow" id="om-save">Send only</button><button class="btn primary grow" id="om-run"' + (screened() ? '' : ' disabled') + '>Send & recalculate</button></div>';
+    '<div class="row om-act"><button class="btn grow" id="om-save">Send only</button><button class="btn primary grow" id="om-run"' + (screened() ? '' : ' disabled') + '>Recalculate</button></div>';
 }
 function wireOwnerMsg(k) {
   var t = $('#om-text'); if (!t) return;
