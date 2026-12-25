@@ -402,7 +402,7 @@ function mpShow() {
   MP.tm = setTimeout(function () {
     mpGet('reverse', { lat: c.lat.toFixed(6), lon: c.lng.toFixed(6), zoom: 17 }, function (r) {
       var a = r && r.address, out = [];
-      if (a) Object.keys(a).forEach(function (f) { if (/^(road|village|quarter|suburb|subdistrict|town|municipality|city|city_district|district|county|province|state)$/.test(f) && out.indexOf(a[f]) < 0) out.push(a[f]); });
+      if (a) Object.keys(a).forEach(function (f) { if (/^(road|village|quarter|suburb|subdistrict|town|municipality|city|city_district|district|county|province|state)$/.test(f) && !/^เทศบาล/.test(a[f]) && out.indexOf(a[f]) < 0) out.push(a[f]); });
       var n = out.join(' '); if (r) MP.cache[k] = n;
       if (MP.open && MP.map.getCenter().wrap().lat.toFixed(4) + ',' + MP.map.getCenter().wrap().lng.toFixed(4) === k) mpName(n);
     });
