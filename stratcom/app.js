@@ -285,11 +285,12 @@ function showQueue() {
     var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
       return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
     }).join('') : '';
-    $('#view').innerHTML = (stale ? '<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>' : '') +
+    $('#view').innerHTML = (stale ? '<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>' : '') + '<div id="ibx"></div>' +
       '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม ทุกประเภท" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
       '<div class="tabs owners qtabs" role="tablist">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + (cnt[t[0]] === 1 ? ' case' : ' cases') + '</small></button>'; }).join('') + '</div>' +
       '<div id="ql">' + list(g) + '</div>' + dr;
     Splash.done();
+    inboxDraw(); if (!stale) inboxLoad();
     var wire = function () { $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; }); };
     // search looks through every type; clearing it returns to the chosen tab
     $('#q').oninput = function () {
@@ -405,7 +406,7 @@ function drawCase() {
     (stale.length ? '<div class="banner warn"><b>ผลบางส่วนอาจไม่ตรงกับข้อมูลล่าสุด</b><br>' + stale.map(function (x) { return esc(typeof x === 'string' ? x : (x.step || x.owner || '') + ' ' + (x.reason || '')); }).join('<br>') + '</div>' : '') +
     (stopped ? '<div class="banner warn">รอบ Hand off นี้หยุดไว้อยู่ Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก <button class="sq" id="ch-resume1" style="margin-top:8px;width:100%">Resume</button></div>' : '') +
     '<div class="act-row' + (caseIsQuick(c) ? ' q' : '') + '"><button class="sq main" id="handoff"' + (on && !acLocked(c) ? '' : ' disabled') + '>Hand off</button>' +
-      (caseIsQuick(c) ? '<button class="sq ' + (S.tab === 'quick' ? 'on' : '') + '" id="go-quick">Answer &amp; close</button>' : '') +
+      (caseIsQuick(c) ? '<button class="sq ' + (S.tab === 'quick' ? 'on' : '') + '" id="go-quick">Answer &amp; close' + (inboxFor(c.case_id).length ? '<i class="ib-dot" aria-label="มีข้อความใหม่จากลูกค้า"></i>' : '') + '</button>' : '') +
       '<button class="sq more" id="chain-more" aria-label="คำสั่งอื่น">More</button></div>' +
     '<div class="tabs sections" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
   view(c.case_id + ' ▾', (c.name || '') + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
@@ -1510,33 +1511,49 @@ function acMessage(c, text, paid) {
   return (paid ? 'คำตอบ Quick Check เคส ' : 'คำตอบเบื้องต้น เคส ') + c.case_id + '\n\n' + String(text || '').trim() + '\n\n' + AC_SIGN;
 }
 function acClosed(c) { var x = sc().answer_close || null; return x && x.sent_at ? x : null; }
-/* Paid round (Top, 25 Dec): a case that already got the free answer can still get the paid Quick Check answer once,
-   after Top presses Mark paid. The server allows exactly one more send for that round. */
-function acPaidOpen(c) { var x = acClosed(c), o = acOffer(c); return !!(x && !x.paid_sent_at && o && o.service === 'quick' && String(c.payment_status || '') === 'paid'); }
-function acLocked(c) { var x = acClosed(c); return !!x && (String(c.payment_status || '') !== 'paid' || !!x.paid_sent_at); }
+/* Rounds (Top, 26 Dec): the first answer, then one more after each paid Quick Check. Each paid answer is one round;
+   free replies are not. The server keeps them in stratcom.rounds; a case from before that has only answer_close. */
+function acRounds(c) {
+  var st = sc(); if (Array.isArray(st.rounds) && st.rounds.length) return st.rounds;
+  var x = acClosed(c); if (!x) return [];
+  var out = [{ kind: 'free', at: x.sent_at, message: x.message }];
+  if (x.paid_sent_at) out.push({ kind: 'quick', at: x.paid_sent_at, message: x.paid_message, price: (acOffer(c) || {}).price });
+  return out;
+}
+function acPaidOpen(c) {
+  var o = acOffer(c); if (!acClosed(c) || !o || o.service !== 'quick' || String(c.payment_status || '') !== 'paid') return false;
+  return !acRounds(c).some(function (r) { return r.kind === 'quick' && new Date(r.at) >= new Date(o.sent_at); });
+}
+function acPaidAdvisory(c) { var o = acOffer(c); return !!o && o.service === 'advisory' && String(c.payment_status || '') === 'paid'; }
+function acLocked(c) { return !!acClosed(c) && !acPaidOpen(c) && !acPaidAdvisory(c); }
+function acRoundsHtml(c) {
+  var n = 0, list = acRounds(c).map(function (r) { return { r: r, name: r.kind === 'quick' ? 'Quick Check · round ' + (++n) + (r.price ? ' · ' + Number(r.price).toLocaleString('en-US') + ' บาท' : '') : 'Free answer' }; });
+  return list.reverse().map(function (x) {
+    return '<div class="ac-done"><div class="ac-k">' + esc(x.name) + '</div><div class="small muted">ส่งทาง LINE ' + esc(judgeTime(x.r.at) || x.r.at) + '</div></div><div class="ac-bubble">' + esc(x.r.message || '') + '</div>';
+  }).join('');
+}
 function tabQuick() {
   var c = S.c, done = acClosed(c), paidOpen = acPaidOpen(c), ops = sc().opinions || [];
   var hist = ops.length ? '<h2>ความเห็นที่เคยส่ง</h2>' + ops.slice().reverse().map(function (o) { return '<div class="card small"><div class="muted">' + esc(o.at || o.sent_at || '') + '</div><div style="white-space:pre-line">' + esc(o.opinion || o.text || (typeof o === 'string' ? o : '')) + '</div></div>'; }).join('') : '';
-  var sentHtml = done ? (done.paid_sent_at ? '<div class="ac-done"><div class="ac-k">Closed · Quick Check answer sent on LINE</div><div class="small muted">' + esc(judgeTime(done.paid_sent_at) || done.paid_sent_at) + (done.to_name ? ' · ถึง ' + esc(done.to_name) : '') + '</div></div>' +
-      '<div class="ac-bubble">' + esc(done.paid_message || '') + '</div><h2>คำตอบฟรีที่ส่งก่อนหน้า</h2>' : '') +
-      '<div class="ac-done"><div class="ac-k">' + (done.paid_sent_at || paidOpen ? 'Free answer sent on LINE' : 'Closed · sent on LINE') + '</div><div class="small muted">' + esc(judgeTime(done.sent_at) || done.sent_at) + (done.to_name ? ' · ถึง ' + esc(done.to_name) : '') + '</div></div>' +
-      '<div class="ac-bubble">' + esc(done.message || '') + '</div>' : '';
+  var sentHtml = done ? '<h2>คำตอบที่ส่งแล้ว</h2>' + acRoundsHtml(c) : '';
   if (done && !paidOpen) {
-    var offerAfter = !done.paid_sent_at && String(c.payment_status || '') !== 'paid';
-    tabBox().innerHTML = sentHtml + (offerAfter ? acOfferHtml(c) : '') + hist;
+    var offerAfter = !acPaidAdvisory(c);
+    tabBox().innerHTML = '<div id="ibc"></div>' + acOfferHtml(c) + sentHtml + hist;
     if (offerAfter) wireOffer(c);
+    inboxCase(c);
     return;
   }
-  var t = ojText(S.a);
+  var rd = S.rdText || (S.rdText = {}), t = paidOpen ? (rd[c.case_id] || '') : ojText(S.a);   // a paid round starts empty, not with the last answer
   var waitPay = !!(acOffer(c) && acOffer(c).sent_at) || /awaiting_slip|slip_uploaded|^paid$/.test(String(c.payment_status || ''));
-  tabBox().innerHTML = (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>' + (paidOpen ? 'ลูกค้าจ่าย Quick Check แล้ว ส่งคำตอบรอบนี้ทาง LINE ได้ 1 ครั้ง' : 'ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน') + '</p>' +
+  tabBox().innerHTML = '<div id="ibc"></div>' + (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>' + (paidOpen ? 'ลูกค้าจ่าย Quick Check แล้ว ส่งคำตอบรอบนี้ทาง LINE ได้ 1 ครั้ง' : 'ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน') + '</p>' +
     '<label class="f" for="ac-text">Judgement ของคุณ</label><textarea id="ac-text" rows="7" maxlength="4000" placeholder="คำตอบถึงลูกค้า เช่น ข้อสรุป เงื่อนไข และสิ่งที่ควรตรวจต่อ">' + esc(t) + '</textarea>' +
-    '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Executive ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
+    '<p class="small muted" style="margin:4px 0 0">' + (paidOpen ? '' : 'ข้อความเดียวกับ Judgement ในหน้า Executive ') + 'ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
     '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
     '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
-    (waitPay ? '' : acOfferHtml(c)) + (paidOpen ? '<h2>คำตอบฟรีที่ส่งก่อนหน้า</h2>' + sentHtml : '') + hist;
+    (waitPay ? '' : acOfferHtml(c)) + (paidOpen ? sentHtml : '') + hist;
+  inboxCase(c);
   var ta = $('#ac-text'), err = $('#ac-err');
-  ta.oninput = function () { ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
+  ta.oninput = function () { if (paidOpen) { rd[c.case_id] = this.value; return; } ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
   var showErr = function (m) { err.textContent = m; err.hidden = false; };
   $('#ac-go').onclick = function () {
     var b = this, text = ta.value.trim(); err.hidden = true;
@@ -1562,6 +1579,8 @@ function tabQuick() {
 function acOffer(c) { return sc().upgrade_offer || null; }
 function acOfferHtml(c) {
   var pay = String(c.payment_status || ''), off = acOffer(c);
+  if (acLocked(c) && !/awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k ih">' + ico('tag') + '<span>Next question</span></div><div class="small muted" id="of-next">ถ้าคำถามใหม่เป็นงาน ตั้งราคาแล้วส่งข้อเสนอให้ลูกค้าทาง LINE</div>' +
+    '<button class="btn wide" style="margin-top:8px" id="of-go">Set price</button></div>';
   if (pay === 'paid') return '<div class="ac-pay"><div class="ac-k ih">' + ico('paid') + '<span>Paid' + (off && off.service === 'advisory' ? ' · Full Advisory' : off ? ' · Quick Check' : '') + '</span></div><div class="small muted">ลูกค้าจ่ายแล้ว เลือก Hand off หรือตอบได้เลย</div></div>';
   if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k ih">' + ico('send') + '<span>' + (off && off.sent_at ? 'Offer sent · ' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + ' · waiting for payment' : 'Waiting for payment') + '</span></div><div class="small muted">' +
     (off && off.sent_at ? esc(judgeTime(off.sent_at) || off.sent_at) + (off.price ? ' · ' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท' : '') : 'ลูกค้าเลือกงานจ่ายเงินตอนส่งเคส') + (pay === 'slip_uploaded' ? ' · ลูกค้าแนบสลิปแล้ว' : '') + '</div>' +
@@ -1602,10 +1621,13 @@ function shHead(icon, title) { return '<div class="sh-head"><h2 class="ih">' + i
 var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบด่วนทางแชท'],
   ['advisory', 'Full Advisory', 'ที่ปรึกษาเต็มรูปแบบ นัดคุยได้']];
 function bahtFmt(v) { var n = String(v || '').replace(/[^0-9]/g, '').replace(/^0+/, ''); return n ? Number(n).toLocaleString('en-US') : ''; }
-function offerChoose(c) {
+/* g: the customer message being priced (from the inbox), shown on top and marked as handled when the offer is sent. */
+function offerChoose(c, g) {
+  var key = c.case_id + '|' + (g ? g.msgs.map(function (m) { return m.id; }).join() : '') + '|' + (c.payment_status || '');
+  if (S.ofKey !== key) { S.ofKey = key; S.ofAmts = {}; if (g) S.ofSvc = 'quick'; }   // a price typed for one question never carries over to another
   /* Each option has its own price for this case (Top, 26 Dec): Quick Check starts at the Config default (20 บาท), Full Advisory starts empty. */
   var cur = S.ofSvc || 'quick', amts = S.ofAmts || (S.ofAmts = {}), lab = { quick: 'Quick Check', advisory: 'Full Advisory' };
-  sheet(shHead('send', 'Offer paid work') +
+  sheet(shHead(g ? 'tag' : 'send', g ? 'Set price' : 'Offer paid work') + (g ? inboxQuote(g) : '') +
     '<div id="ofs-block" class="of-block" role="alert" hidden></div>' +
     '<div class="of-list" role="radiogroup" aria-label="เลือกงานที่จะเสนอ">' + OFFER_SVC.map(function (o) {
       return '<label class="of-opt"><input class="sr" type="radio" name="of-svc" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '>' +
@@ -1617,11 +1639,11 @@ function offerChoose(c) {
   $('#sh-x').onclick = closeSheet;
   var svc = function () { var r = document.querySelector('input[name="of-svc"]:checked'); return r ? r.value : 'quick'; };
   var num = function (v) { return Number(String(v || '').replace(/[^0-9]/g, '')); };
-  var cfgQuick = 0;
+  var cfgQuick = 0, round = 0;
   var paint = function () {
     ['quick', 'advisory'].forEach(function (k) { var v = num(amts[k]); $('#of-pr-' + k).innerHTML = v > 0 ? esc(v.toLocaleString('en-US')) + ' บาท' : '<span class="muted">ใส่ราคาเอง</span>'; });
     var k = svc(); $('#of-amt-t').textContent = 'ราคา ' + lab[k] + ' ของเคสนี้';
-    $('#of-amt-h').textContent = k === 'quick' && cfgQuick ? 'ค่าเริ่มต้น ' + cfgQuick.toLocaleString('en-US') + ' บาท จากแท็บ Config แก้ได้ทุกเคส' : '';
+    $('#of-amt-h').textContent = k === 'quick' && cfgQuick ? (round ? 'รอบที่ ' + round + ' ของเคสนี้ ' : '') + 'ตั้งต้น ' + cfgQuick.toLocaleString('en-US') + ' บาท แก้ได้ทุกครั้ง' : '';
   };
   var load = function () { $('#of-amt').value = bahtFmt(amts[svc()]); paint(); };
   $$('input[name="of-svc"]').forEach(function (r) { r.onchange = function () { S.ofSvc = svc(); $('#ofs-err').hidden = true; load(); $('#of-amt').focus(); }; });
@@ -1632,7 +1654,7 @@ function offerChoose(c) {
   var go = $('#ofs-go'), blocked = false;
   if (navigator.onLine || DEMO) API.call('stratcomUpgradeOffer', { id: c.case_id, service: 'quick', dryRun: true }).then(function (p) {
     p = p || {}; if (!$('#ofs-block')) return;
-    if (p.price > 0) { cfgQuick = Number(p.price); if (!num(amts.quick)) { amts.quick = String(cfgQuick); if (svc() === 'quick') $('#of-amt').value = bahtFmt(amts.quick); } paint(); }
+    if (p.price > 0) { cfgQuick = Number(p.default_price || p.price); round = Number(p.round) || 0; if (!num(amts.quick)) { amts.quick = String(cfgQuick); if (svc() === 'quick') $('#of-amt').value = bahtFmt(amts.quick); } paint(); }
     if (!p.ok && !p.missing) { blocked = true; var b0 = $('#ofs-block'); b0.innerHTML = ico('block') + '<div><b>ส่งข้อเสนอเคสนี้ไม่ได้</b><span>' + esc(p.error || 'ระบบไม่ยอมส่งข้อเสนอของเคสนี้') + '</span></div>'; b0.hidden = false; go.disabled = true; }
   }, function () {});
   go.onclick = function () {
@@ -1646,11 +1668,11 @@ function offerChoose(c) {
       b.disabled = false; b.textContent = 'Preview offer'; p = p || {};
       if (!p.ok) return show(p.error || 'ยังส่งข้อเสนอไม่ได้');
       if (Number(p.price) !== amt) return show('ระบบหลังบ้านยังใช้ราคา ' + Number(p.price || 0).toLocaleString('en-US') + ' บาท ไม่ตรงกับที่คุณใส่ ยังไม่ได้ส่ง');
-      offerConfirm(c, p, k, amt);
+      offerConfirm(c, p, k, amt, g);
     }, function (e) { b.disabled = false; b.textContent = 'Preview offer'; var m = (e && e.message) || ''; show(/unknown|not allowed|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่งข้อเสนอ ไม่มีอะไรส่งออกไป' : 'เช็กไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง'); });
   };
 }
-function offerConfirm(c, p, k, amt) {
+function offerConfirm(c, p, k, amt, g) {
   var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
   sheet(shHead('send', 'Send the offer to ' + esc(who) + '?') +
     (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' : '') +
@@ -1662,15 +1684,134 @@ function offerConfirm(c, p, k, amt) {
   $('#sh-x').onclick = closeSheet;
   $('#ofc-ok').onclick = function () {
     var b = this, e1 = $('#ofc-err'); e1.hidden = true; b.disabled = true; b.textContent = 'Sending…';
-    API.call('stratcomUpgradeOffer', { id: c.case_id, service: k, amount: amt, message: p.message, expectTo: p.to_key }).then(function (r) {
+    API.call('stratcomUpgradeOffer', { id: c.case_id, service: k, amount: amt, message: p.message, expectTo: p.to_key, msgIds: g ? g.msgs.map(function (m) { return m.id; }) : [] }).then(function (r) {
       r = r || {};
       if (!r.ok || !r.sent) { b.disabled = false; b.textContent = 'Send offer'; e1.textContent = (r.error || 'LINE ไม่รับข้อความ') + ' · ยังไม่ได้ส่ง'; e1.hidden = false; return; }
       closeSheet();
-      if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
+      S.ofKey = '';
       toast(r.test ? 'ส่งข้อเสนอเข้า LINE ของคุณแล้ว (ทดสอบ)' : 'ส่งข้อเสนอถึง ' + who + ' ทาง LINE แล้ว');
+      if (g && !r.test) inboxDrop(g);
+      if (!inboxOnCase(c.case_id)) { inboxDraw(); return; }
+      if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
       drawCase();
     }, function (e) { b.disabled = false; b.textContent = 'Send offer'; e1.textContent = 'ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด'); e1.hidden = false; });
   };
+}
+/* ---------- Customer messages (Top, 26 Dec) ----------
+   A Quick or Scan customer writes on LINE: only Top is told, here. Nothing goes to the customer by itself. For each message
+   Top picks Reply free (negotiation, scheduling, clearing something up; not counted) or Set price (an offer, one round).
+   The round price and the days since the last paid answer are hints, never a block. */
+function inboxItems() { return S.inbox || []; }
+function inboxFor(id) { return inboxItems().filter(function (g) { return g.case_id === id; }); }
+function inboxKey(g) { return g.case_id + '|' + g.msgs[0].id; }
+function inboxOnCase(id) { return /^#case\//.test(location.hash) && !!S.c && S.c.case_id === id; }
+function inboxDrop(g) { var ids = g.msgs.map(function (m) { return m.id; }); S.inbox = inboxItems().filter(function (x) { return !x.msgs.some(function (m) { return ids.indexOf(m.id) >= 0; }); }); inboxBadge(); }
+function inboxBadge() { var el = $('#ibcount'), n = inboxItems().length; if (el) { el.textContent = n || ''; el.setAttribute('aria-label', n ? n + ' ข้อความรอคุณ' : ''); } }
+function inboxLoad() {
+  if (!navigator.onLine && !DEMO) return Promise.resolve();
+  return API.call('stratcomInbox', {}).then(function (r) {
+    if (!r || !r.ok) return;
+    S.inbox = r.items || []; inboxBadge(); inboxDraw();
+  }, function () {});   // a server without this function yet: the app works as before
+}
+function inboxMsg(m) {
+  if (m.type === 'text') return esc(m.text);
+  return '<span class="muted">' + ({ image: 'ลูกค้าส่งรูป เปิดดูใน LINE', file: 'ลูกค้าส่งไฟล์ ' + esc(m.text) + ' เปิดดูใน LINE', location: 'ลูกค้าส่งตำแหน่ง ' + esc(m.text), audio: 'ลูกค้าส่งข้อความเสียง เปิดฟังใน LINE', video: 'ลูกค้าส่งวิดีโอ เปิดดูใน LINE' }[m.type] || 'ลูกค้าส่งข้อความชนิดอื่น เปิดดูใน LINE') + '</span>';
+}
+function inboxQuote(g) { return '<div class="ib-quote"><div class="small muted">' + esc(g.name || g.line_name || 'ลูกค้า') + ' · ' + esc(judgeTime(g.last_at)) + '</div>' + g.msgs.map(function (m) { return '<p>' + inboxMsg(m) + '</p>'; }).join('') + '</div>'; }
+function inboxHint(g) {
+  var i = g.info || {}, h = [], pic = g.msgs.some(function (m) { return m.type === 'image' || m.type === 'file'; });
+  if (i.waiting) h.push(pic ? 'รอชำระเงินอยู่ รูปนี้อาจเป็นสลิป เปิดเคสแล้วกด Mark paid' : 'ส่งข้อเสนอแล้ว รอลูกค้าชำระเงิน');
+  else if (i.open_paid) h.push('ลูกค้าจ่ายรอบนี้แล้ว รอคำตอบจากคุณ');
+  else if (i.can_offer) h.push('ถ้าเป็นงาน: รอบที่ ' + i.round + ' ตั้งต้น ' + Number(i.price).toLocaleString('en-US') + ' บาท');
+  if (i.followup && i.followup.until && !i.waiting && !i.open_paid) h.push(i.followup.open ? 'ยังไม่เกิน ' + i.followup.days + ' วันจากคำตอบล่าสุด' : 'เกิน ' + i.followup.days + ' วันจากคำตอบล่าสุดแล้ว');
+  if (i.suggest_advisory && i.can_offer && !i.waiting) h.push('ตอบในเคสนี้แล้ว ' + i.answered + ' ครั้ง ลองชวน Full Advisory');
+  return h;
+}
+function inboxCard(g, inCase) {
+  var i = g.info || {}, k = esc(inboxKey(g));
+  return '<div class="ib-card" data-ib="' + k + '">' +
+    '<div class="ib-top">' + ico('chat') + (inCase ? '<b>ข้อความใหม่จากลูกค้า</b>' : '<button class="ib-name" data-ib-open="' + esc(g.case_id) + '"><b>' + esc(g.name || g.line_name || 'ลูกค้า') + '</b><small>' + esc(g.case_id) + '</small></button>') + '<span class="small muted">' + esc(judgeTime(g.last_at)) + '</span></div>' +
+    '<div class="ib-text">' + g.msgs.map(function (m) { return '<p>' + inboxMsg(m) + '</p>'; }).join('') + '</div>' +
+    '<div class="ib-hint small muted">' + inboxHint(g).map(esc).join('<br>') + '</div>' +
+    '<div class="ib-acts"><button class="sq" data-ib-free="' + k + '">Reply free</button>' +
+      (i.can_offer === false ? '<button class="sq main" data-ib-open="' + esc(g.case_id) + '">Answer</button>'
+        : i.waiting ? '<button class="sq main" data-ib-open="' + esc(g.case_id) + '">Check payment</button>'
+        : '<button class="sq main" data-ib-price="' + k + '">Set price</button>') + '</div>' +
+    '<button class="btn wide quiet ib-done" data-ib-done="' + k + '">Already handled</button></div>';
+}
+function inboxWire(root) {
+  var find = function (k) { return inboxItems().filter(function (g) { return inboxKey(g) === k; })[0]; };
+  $$('[data-ib-open]', root).forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-ib-open'); if (inboxOnCase(id)) { var t = $('#ac-text') || $('#of-paid'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } return; } location.hash = 'case/' + encodeURIComponent(id) + '/quick'; }; });
+  $$('[data-ib-free]', root).forEach(function (b) { b.onclick = function () { var g = find(b.getAttribute('data-ib-free')); if (g) replyFree(g); }; });
+  $$('[data-ib-price]', root).forEach(function (b) { b.onclick = function () { var g = find(b.getAttribute('data-ib-price')); if (g) offerChoose(inboxOnCase(g.case_id) ? S.c : { case_id: g.case_id, name: g.name, payment_status: '' }, g); }; });
+  $$('[data-ib-done]', root).forEach(function (b) { b.onclick = function () {
+    var g = find(b.getAttribute('data-ib-done')); if (!g) return; b.disabled = true;
+    API.call('stratcomInboxDone', { id: g.case_id, msgIds: g.msgs.map(function (m) { return m.id; }) }).then(function () { inboxDrop(g); inboxAfter(g.case_id); toast('เอาออกจากรายการแล้ว ไม่ได้ส่งอะไรถึงลูกค้า'); }, function (e) { b.disabled = false; fail(e); });
+  }; });
+}
+function inboxAfter(id) { if (inboxOnCase(id)) drawCase(); else inboxDraw(); }
+function inboxDraw() {
+  var el = $('#ibx'); if (!el) return; var it = inboxItems();
+  el.innerHTML = it.length ? '<h2>ข้อความจากลูกค้า <span class="muted small">' + it.length + ' รอคุณ</span></h2>' + it.map(function (g) { return inboxCard(g); }).join('') : '';
+  inboxWire(el);
+}
+/* Inside a case: its messages, hints for the next answer, and the free replies so far. */
+function inboxCase(c) {
+  var draw = function (r) {
+    var el = $('#ibc'); if (!el || !S.c || S.c.case_id !== c.case_id) return;
+    var i = (r && r.info) || {}, own = inboxFor(c.case_id), f = i.free || {}, h = own.map(function (g) { return inboxCard(g, true); }).join('');
+    if (f.used && !acClosed(c)) h += '<div class="banner warn"><b>ลูกค้าคนนี้ใช้สิทธิ์ฟรีไปแล้ว</b><br>เคส ' + esc(f.last_case) + ' เปิดฟรีได้อีกตั้งแต่ ' + esc(judgeTime(f.next_at).slice(0, 10)) + ' คุณจะตอบฟรีอีกก็ได้<button class="sq" id="ib-fu" style="margin-top:8px;width:100%">Tell the customer</button></div>';
+    if (r && r.replies && r.replies.length) h += '<details class="ib-hist"><summary>Free replies · ' + r.replies.length + '</summary>' + r.replies.slice().reverse().map(function (x) { return '<div class="ib-quote"><div class="small muted">' + esc(judgeTime(x.at)) + '</div><p>' + inboxMsg({ type: x.type, text: x.asked }) + '</p><p class="ib-ans">' + esc(x.reply) + '</p></div>'; }).join('') + '</details>';
+    el.innerHTML = h; inboxWire(el);
+    if ($('#ib-fu')) $('#ib-fu').onclick = function () { replyFree(own[0] || { case_id: c.case_id, name: c.name, msgs: [], info: i }, i.texts.free_used); };
+    if ($('#of-next') && i.round) $('#of-next').textContent = 'ถ้าคำถามใหม่เป็นงาน ตั้งราคาแล้วส่งข้อเสนอให้ลูกค้าทาง LINE รอบที่ ' + i.round + ' ตั้งต้น ' + Number(i.price).toLocaleString('en-US') + ' บาท' + (i.suggest_advisory ? ' หรือเสนอ Full Advisory เพราะตอบไปแล้ว ' + i.answered + ' ครั้ง' : '');
+  };
+  draw(null);
+  if (!navigator.onLine && !DEMO) return;
+  API.call('stratcomInbox', { id: c.case_id }).then(function (r) {
+    if (!r || !r.ok) return;
+    S.inbox = inboxItems().filter(function (g) { return g.case_id !== c.case_id; }).concat(r.items || []); inboxBadge(); draw(r);
+  }, function () {});
+}
+function replyFree(g, preset) {
+  var who = g.name || g.line_name || 'ลูกค้า', store = S.rfText || (S.rfText = {}), k = g.case_id + '|' + (g.msgs[0] ? g.msgs[0].id : ''), tx = (g.info && g.info.texts) || {};
+  var pre = [['Insert Full Advisory text', tx.advisory], ['Insert free-limit text', tx.free_used]].filter(function (x) { return x[1]; });
+  sheet(shHead('chat', 'Reply free') + (g.msgs.length ? inboxQuote(g) : '') +
+    '<div id="rf-test" class="banner warn" hidden><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' +
+    '<label class="f" for="rf-text">ข้อความถึง ' + esc(who) + '</label><textarea id="rf-text" rows="5" maxlength="4000" placeholder="เช่น ตอบเรื่องราคา นัดเวลา หรืออธิบายคำตอบให้ชัดขึ้น">' + esc(preset || store[k] || '') + '</textarea>' +
+    (pre.length ? '<div class="ib-pre">' + pre.map(function (x, n) { return '<button class="btn" data-pre="' + n + '">' + x[0] + '</button>'; }).join('') + '</div>' : '') +
+    '<p class="small muted">ไม่คิดเงินและไม่นับรอบ กดแล้วส่งถึงลูกค้าทาง LINE ทันที ตามข้อความด้านบนทุกคำ</p>' +
+    '<div class="sheet-foot"><div id="rf-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="rf-go">Send free reply</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  var ta = $('#rf-text'), e1 = $('#rf-err'), go = $('#rf-go'), show = function (m) { e1.textContent = m; e1.hidden = false; };
+  ta.oninput = function () { store[k] = this.value; e1.hidden = true; };
+  $$('[data-pre]').forEach(function (b) { b.onclick = function () { ta.value = pre[+b.getAttribute('data-pre')][1]; store[k] = ta.value; ta.focus(); }; });
+  API.call('stratcomLineReply', { id: g.case_id, message: '-', dryRun: true }).then(function (p) { if (!$('#rf-go')) return; if (p && !p.ok) { show(p.error); go.disabled = true; } else if (p && p.test) $('#rf-test').hidden = false; }, function () {});
+  var idle = function () { go.disabled = false; go.textContent = 'Send free reply'; };
+  go.onclick = function () {
+    var text = ta.value.trim(); e1.hidden = true;
+    if (!text) { show('พิมพ์ข้อความก่อน'); ta.focus(); return; }
+    if (!navigator.onLine && !DEMO) return show('ต้องต่ออินเทอร์เน็ตก่อน ข้อความถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง');
+    go.disabled = true; go.textContent = 'Sending…';
+    API.call('stratcomLineReply', { id: g.case_id, message: text, dryRun: true }).then(function (p) {
+      p = p || {};
+      if (!p.ok) { idle(); return show(p.error || 'ยังส่งไม่ได้'); }
+      if (p.message !== text) { idle(); ta.value = p.message; store[k] = p.message; return show('เปลี่ยนชื่อที่ใช้ภายในเป็นชื่อที่ลูกค้าเข้าใจแล้ว อ่านอีกครั้งแล้วกดส่ง'); }
+      return API.call('stratcomLineReply', { id: g.case_id, message: p.message, expectTo: p.to_key, msgIds: g.msgs.map(function (m) { return m.id; }) }).then(function (r) {
+        r = r || {};
+        if (r.handled) { closeSheet(); inboxDrop(g); inboxAfter(g.case_id); toast(r.error); return; }
+        if (!r.ok || !r.sent) { idle(); return show((r.error || 'LINE ไม่รับข้อความ') + ' · ยังไม่ได้ส่ง'); }
+        closeSheet(); delete store[k]; if (!r.test) inboxDrop(g);
+        toast(r.test ? 'ส่งเข้า LINE ของคุณแล้ว (ทดสอบ)' : 'ส่งถึง ' + who + ' แล้ว ไม่นับรอบ'); inboxAfter(g.case_id);
+      });
+    }).catch(function (e) { idle(); show('ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' เปิด LINE ดูก่อนส่งซ้ำ'); });
+  };
+}
+/* New messages show without reopening: once a minute while the app is on screen, and when it comes back to the front. */
+function inboxWatch() {
+  var tick = function () { if ((DEMO || AUTH.session) && document.visibilityState === 'visible' && $('#sheet').hidden) inboxLoad(); };
+  setInterval(tick, 60000); document.addEventListener('visibilitychange', tick);
 }
 /* The last look before the answer goes out: who gets it on LINE and the exact text. */
 function acConfirm(c, msg, text, p) {
@@ -1689,7 +1830,7 @@ function acConfirm(c, msg, text, p) {
       r = r || {};
       if (!r.ok || !r.sent) { b.disabled = false; b.textContent = 'Send & close case'; e1.textContent = (r.error || 'LINE ไม่รับข้อความ') + ' · ยังไม่ได้ส่ง เคสยังเปิดอยู่'; e1.hidden = false; return; }
       closeSheet();
-      S.ojEdit = null; clearTimeout(saveDraftLocal.t); DB.del('draft:' + c.case_id); S.dirty = false;
+      S.ojEdit = null; if (S.rdText) delete S.rdText[c.case_id]; clearTimeout(saveDraftLocal.t); DB.del('draft:' + c.case_id); S.dirty = false;
       if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
       toast(r.test ? 'ส่งเข้า LINE ของคุณแล้ว (ทดสอบ) เคสยังเปิดอยู่' : 'ส่งถึง ' + who + ' ทาง LINE แล้ว ปิดเคสแล้ว');
       drawCase();
@@ -2153,6 +2294,7 @@ function setNet(ev) {
   if (on) Outbox.flush();
 }
 function start() {
+  inboxWatch();
   window.addEventListener('online', setNet); window.addEventListener('offline', setNet);
   window.addEventListener('hashchange', route);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -2267,6 +2409,14 @@ var Demo = (function () {
   function find(id) { var c = cases.filter(function (x) { return x.case_id === id; })[0]; if (!c) throw { code: 'error', message: 'Case not found' }; return c; }
   function dto(c) { var o = clone(c); delete o.handoffs; return o; }
   function st(c) { c.answer = c.answer || { verdict: '', bottomLine: '', exec: [], judgement: [], risks: [], assumptions: [], checks: [], facts: [], nextStep: '', notes: '', approved: false, sections: [] }; c.answer.stratcom = c.answer.stratcom || { inputs: {}, qf: {}, opinions: [], de: {}, chain: { owners: [], state: {}, need_data: [] } }; return c.answer.stratcom; }
+  var demoReplies = [], demoInbox = [{ case_id: 'MB-SAMPLE-01', at: new Date(Date.now() - 6e5).toISOString(), last_at: new Date(Date.now() - 54e4).toISOString(), msgs: [{ id: 'd1', type: 'text', text: 'ขอเลื่อนคุยเป็นพรุ่งนี้ได้ไหมครับ (ตัวอย่าง)' }] }];
+  function demoTake(p) { var ids = p.msgIds || [], hit = null; demoInbox = demoInbox.filter(function (g) { var h = g.msgs.some(function (m) { return ids.indexOf(m.id) >= 0; }); if (h) hit = g; return !h; }); return hit; }
+  function demoInfo(c) { // short form of srState_ in StratcomRounds.gs
+    var s = st(c), rs = s.rounds || [], q = rs.filter(function (r) { return r.kind === 'quick'; }), off = s.upgrade_offer, paid = c.payment_status === 'paid', adv = !!off && off.service === 'advisory';
+    var done = !!off && q.some(function (r) { return r.at >= off.sent_at; }), open = paid && !adv && (off ? !done : c.tier === 'quick' && !q.length), last = rs[rs.length - 1], n = q.length + 1;
+    return { round: n, price: [20, 50, 100][Math.min(n, 3) - 1], open_paid: open, waiting: !paid && !!off && !adv && !done, can_offer: !open && !(paid && adv), answered: rs.length, suggest_advisory: rs.length > 1 && !adv,
+      followup: { days: 7, open: !!last && last.kind === 'quick', until: last && last.kind === 'quick' ? new Date(new Date(last.at).getTime() + 6048e5).toISOString() : '' }, free: {}, texts: { advisory: 'เคสนี้มีหลายประเด็นที่ควรดูร่วมกัน เราแนะนำ Full Advisory ซึ่งวิเคราะห์ทั้งเคส หากสนใจ เราจะแจ้งขอบเขตงานและราคาให้พิจารณาก่อนเริ่ม', free_used: '' } };
+  }
   function mustScreen(c) { if (!/^checked by Top: OK/.test(c.excluded_check || '')) throw { code: 'error', message: 'ยังไม่ผ่าน Triage' }; }
   function deskOf(id) { if (!desks[id]) desks[id] = { caseId: id, decision: { decision_id: '', title: '', status: 'none', required_owners: [] }, owners: KEYS.map(function (k) { return { owner: k, chip_status: 'waiting', latest: null }; }), commands: [], liveSections: [] }; return desks[id]; }
   function deskBySub(sid) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].owners.forEach(function (o) { if (o.latest && o.latest.submission_id === sid) out = { d: desks[k], o: o }; }); }); if (!out) throw { code: 'error', message: 'Submission not found' }; return out; }
@@ -2283,16 +2433,20 @@ var Demo = (function () {
     stratcomAnswerClose: function (p) { var c = find(p.id), s = st(c); if (!String(p.message || '').trim()) throw { code: 'error', message: 'ไม่มีข้อความ' };
       var pv = { ok: true, test: false, to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo' };
       if (p.dryRun) return pv;
-      var o0 = s.upgrade_offer, ac0 = s.answer_close;
-      if (ac0 && ac0.sent_at) { if (ac0.paid_sent_at || !(o0 && o0.service === 'quick' && c.payment_status === 'paid')) return { ok: false, error: 'เคสนี้ส่งคำตอบทาง LINE ไปแล้วเมื่อ ' + (ac0.paid_sent_at || ac0.sent_at) }; ac0.paid_sent_at = new Date().toISOString(); ac0.paid_message = p.message; c.status = 'result_ready'; return Object.assign({ sent: true, caseData: dto(c) }, pv); }
-      s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
+      var i0 = demoInfo(c), at0 = new Date().toISOString();
+      if (s.answer_close && !i0.open_paid) return { ok: false, error: 'เคสนี้ส่งคำตอบทาง LINE ไปแล้ว' };
+      s.rounds = (s.rounds || []).concat([{ kind: i0.open_paid ? 'quick' : 'free', price: i0.open_paid ? (s.upgrade_offer || {}).price : '', at: at0, message: p.message }]);
+      s.answer_close = s.answer_close || { sent_at: at0, message: p.message, to_name: c.name }; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
-    stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = Number(p.amount) > 0 ? Number(p.amount) : (adv ? 0 : 20);
+    stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', i0 = demoInfo(c), price = Number(p.amount) > 0 ? Number(p.amount) : (adv ? 0 : i0.price);
       if (/BACKTEST/i.test(String(c.question || '') + String(c.name || '')) || /[?&]noline=1/.test(location.search)) return { ok: false, error: 'เคสนี้ไม่มี LINE ของลูกค้า (อาจมาจากเว็บหรืออีเมล) จึงส่งข้อเสนอทาง LINE ไม่ได้' };
       if (!(price > 0)) return { ok: false, missing: true, error: 'ยังส่งข้อเสนอไม่ได้ ต้องใส่ ราคา Full Advisory ของเคสนี้ ก่อน' };
-      var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : 'ถ้าต้องการคำตอบด่วน เราแนะนำ Quick Check: ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
-      var pv = { ok: true, test: false, service: adv ? 'advisory' : 'quick', service_name: adv ? 'Full Advisory' : 'Quick Check', to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo', price: price, message: msg, sent_before: (s.upgrade_offer || {}).sent_at || '' };
-      if (p.dryRun) return pv; s.upgrade_offer = { sent_at: new Date().toISOString(), service: pv.service, price: price, message: msg }; c.payment_status = 'awaiting_slip'; return Object.assign({ sent: true, caseData: dto(c) }, pv); },
+      var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : i0.round > 1 ? 'ขอบคุณสำหรับคำถามครับ คำถามนี้อยู่นอกเหนือจาก Quick Check รอบเดิม หากต้องการให้ผู้เชี่ยวชาญตอบ เปิดรอบใหม่ได้' : 'ถ้าต้องการคำตอบด่วน เราแนะนำ Quick Check: ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
+      var pv = { ok: true, test: false, service: adv ? 'advisory' : 'quick', service_name: adv ? 'Full Advisory' : 'Quick Check', to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo', price: price, round: i0.round, default_price: i0.price, message: msg, sent_before: i0.waiting ? s.upgrade_offer.sent_at : '' };
+      if (p.dryRun) return pv; demoTake(p); s.upgrade_offer = { sent_at: new Date().toISOString(), service: pv.service, price: price, message: msg }; c.payment_status = 'awaiting_slip'; return Object.assign({ sent: true, caseData: dto(c) }, pv); },
+    stratcomInbox: function (p) { var id = (p || {}).id, gs = demoInbox.filter(function (g) { return !id || g.case_id === id; }).map(function (g) { var c = find(g.case_id); return Object.assign(clone(g), { name: c.name, info: demoInfo(c) }); }); return { ok: true, items: gs, info: id ? demoInfo(find(id)) : null, replies: id ? demoReplies.filter(function (x) { return x.case_id === id; }) : [] }; },
+    stratcomInboxDone: function (p) { demoTake(p); return { ok: true }; },
+    stratcomLineReply: function (p) { var c = find(p.id), pv = { ok: true, test: false, message: p.message, to_name: c.name, to_key: 'U-demo' }; if (p.dryRun) return pv; var g = demoTake(p); demoReplies.push({ case_id: p.id, at: new Date().toISOString(), type: 'text', asked: g ? g.msgs.map(function (m) { return m.text; }).join(' ') : '', reply: p.message }); return Object.assign({ sent: true }, pv); },
     stratcomMarkPaid: function (p) { var c = find(p.id), o = st(c).upgrade_offer; c.payment_status = 'paid'; if (o) { c.tier = o.service === 'advisory' ? 'advisory' : 'quick'; c.tier_raw = o.service === 'advisory' ? 'Advisory' : 'Quick Check'; } return { ok: true, caseData: dto(c) }; },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
