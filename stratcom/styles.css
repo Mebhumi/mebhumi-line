@@ -516,3 +516,6 @@ h2.ih .ico{width:22px;height:22px}
 /* Live dot: room for the pulsing ring so it does not run into the word */
 .net{gap:12px;padding:0 6px 0 12px}
 @keyframes netpulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.5);opacity:0}}
+/* Report export row: the two buttons stay one line and the same height at phone width */
+#pdf,#appr{white-space:nowrap;padding:0 10px;min-height:48px;flex:1 1 0}
+#pdf-lang{min-height:48px}
