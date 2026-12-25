@@ -461,7 +461,7 @@ function pickCase() {
 
 /* Report area: the overall judgement first, then the report itself */
 function tabReportArea() {
-  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Exec</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
+  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Executive</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
   $$('[data-rep]').forEach(function (b) { b.onclick = function () { S.rep = b.getAttribute('data-rep'); tabReportArea(); }; });
   renderInto($('#rep-in'), S.rep === 'pdf' ? tabReport : tabJudge);
 }
@@ -922,13 +922,13 @@ function autoExec() {
   var first = !cur.split('\n').some(isAutoLine);
   setExecText(merged);
   if (S.tab === 'report' && S.rep !== 'pdf') judgeAgain();
-  if (S.dirty) { saveDraftLocal(); return toast((first ? 'Exec drafted the summary' : 'Exec updated the Owner lines') + ' · tap Save'); }
+  if (S.dirty) { saveDraftLocal(); return toast((first ? 'Executive summary drafted' : 'Executive summary: Owner lines updated') + ' · tap Save'); }
   var id = S.c.case_id;
-  doWork('Exec summary ' + id, 'stratcomSaveDecision', { id: id, casePatch: {} }, { base: S.base, mine: cleanAnswer(S.a), force: false }).then(function (r) {
+  doWork('Executive summary ' + id, 'stratcomSaveDecision', { id: id, casePatch: {} }, { base: S.base, mine: cleanAnswer(S.a), force: false }).then(function (r) {
     if (!r || r.queued) return;
     if (r.conflict) { saveDraftLocal(); return; }
     if (r.result && r.result.case_id && S.c && S.c.case_id === id) { applyCase(r.result); drawCase(); }
-    toast(first ? 'Exec drafted the summary from the Owners' : 'Exec updated the Owner lines');
+    toast(first ? 'Executive summary drafted from the Owners' : 'Executive summary: Owner lines updated');
   }, function () { saveDraftLocal(); });
 }
 function drawDesk(k) {
@@ -1426,7 +1426,7 @@ function tabJudge() {
   tabBox().innerHTML = '<h2>สรุปจากทุก Owner</h2>' + digestHtml() + decideHtml(dItems) +
     '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="bl">Executive summary</label></h2><p class="small muted">บทวิเคราะห์รวมจากทุก Owner: ข้อสรุป เหตุผล ความเสี่ยง และเงื่อนไข ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
-    (heads.length ? '<p class="small muted" style="margin:0 0 6px">' + (chainDone() ? 'Exec เขียนบรรทัดของ Owner ให้เองและอัปเดตเมื่อ Owner คำนวณใหม่ บรรทัดที่คุณเขียนเองจะไม่ถูกแตะ' : 'Exec จะร่างบรรทัดของ Owner ให้เองเมื่อ Owner ทุกตัวส่งผลครบ') + '</p><button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Redraft from Owners</button>' : '') +
+    (heads.length ? '<p class="small muted" style="margin:0 0 6px">' + (chainDone() ? 'Executive เขียนบรรทัดของ Owner ให้เองและอัปเดตเมื่อ Owner คำนวณใหม่ บรรทัดที่คุณเขียนเองจะไม่ถูกแตะ' : 'Executive จะร่างบรรทัดของ Owner ให้เองเมื่อ Owner ทุกตัวส่งผลครบ') + '</p><button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Redraft from Owners</button>' : '') +
     '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
     ojHtml() +
@@ -1504,12 +1504,13 @@ function tabQuick() {
     return;
   }
   var t = ojText(S.a);
-  tabBox().innerHTML = '<p class="small muted">ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
+  var waitPay = !!(acOffer(c) && acOffer(c).sent_at) || /awaiting_slip|slip_uploaded|^paid$/.test(String(c.payment_status || ''));
+  tabBox().innerHTML = (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
     '<label class="f" for="ac-text">Judgement ของคุณ</label><textarea id="ac-text" rows="7" maxlength="4000" placeholder="คำตอบถึงลูกค้า เช่น ข้อสรุป เงื่อนไข และสิ่งที่ควรตรวจต่อ">' + esc(t) + '</textarea>' +
-    '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Exec ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
+    '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Executive ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
     '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
     '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
-    (/paid/.test(c.payment_status || '') ? '' : '<button class="btn wide" style="margin-top:8px" id="upgrade">Upgrade to paid</button>') + hist;
+    (waitPay ? '' : acOfferHtml(c)) + hist;
   var ta = $('#ac-text'), err = $('#ac-err');
   ta.oninput = function () { ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
   var showErr = function (m) { err.textContent = m; err.hidden = false; };
@@ -1530,7 +1531,78 @@ function tabQuick() {
       showErr(/unknown|not allowed|ไม่รู้จัก|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่ง LINE จากหน้านี้ เคสยังเปิดอยู่ ไม่มีอะไรส่งออกไป' : 'เช็กผู้รับไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง');
     });
   };
-  if ($('#upgrade')) $('#upgrade').onclick = function () { confirmSheet('อัปเกรด ' + c.case_id + ' เป็นงานมีค่าบริการ?', 'เคสจะย้ายไปขั้นตอนชำระเงินตามที่ Hub ตั้งไว้', 'Upgrade', function () { act('อัปเกรด ' + c.case_id, 'stratcomUpgradeToPaid', { id: c.case_id }, 'อัปเกรดแล้ว'); }); };
+  wireOffer(c);
+}
+/* Offer Quick Check (Top, 25 Dec): instead of silently marking the case as paid work, send the customer an offer on
+   LINE with the price and PromptPay from Config. The case waits for the slip; Top presses Mark paid when it is in. */
+function acOffer(c) { return sc().upgrade_offer || null; }
+function acOfferHtml(c) {
+  var pay = String(c.payment_status || ''), off = acOffer(c);
+  if (pay === 'paid') return '<div class="ac-pay"><div class="ac-k">Paid' + (off && off.service === 'advisory' ? ' · Full Advisory' : off ? ' · Quick Check' : '') + '</div><div class="small muted">ลูกค้าจ่ายแล้ว เลือก Hand off หรือตอบได้เลย</div></div>';
+  if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k">' + (off && off.sent_at ? 'Offer sent · ' + (off.service === 'advisory' ? 'Full Advisory' : 'Quick Check') + ' · waiting for payment' : 'Waiting for payment') + '</div><div class="small muted">' +
+    (off && off.sent_at ? esc(judgeTime(off.sent_at) || off.sent_at) + (off.price ? ' · ' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท' : '') : 'ลูกค้าเลือกงานจ่ายเงินตอนส่งเคส') + (pay === 'slip_uploaded' ? ' · ลูกค้าแนบสลิปแล้ว' : '') + '</div>' +
+    '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><div class="row" style="margin-top:8px"><button class="btn grow" id="of-again">' + (off && off.sent_at ? 'Send again' : 'Send offer') + '</button><button class="btn primary grow" id="of-paid">Mark paid</button></div></div>';
+  return '<div class="ac-pay"><div class="ac-k">ต้องการคำตอบละเอียดกว่านี้?</div><div class="small muted">เสนอ Quick Check หรือ Full Advisory พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
+    '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><button class="btn wide" style="margin-top:8px" id="of-go">Offer paid work</button></div>';
+}
+function wireOffer(c) {
+  if ($('#of-go')) $('#of-go').onclick = function () { offerChoose(c); };
+  if ($('#of-again')) $('#of-again').onclick = function () { offerChoose(c); };
+  if ($('#of-paid')) $('#of-paid').onclick = function () {
+    confirmSheet('ลูกค้าจ่ายแล้ว?', 'กดเมื่อตรวจสลิปและยอดเงินแล้ว เคสจะเป็นงานจ่ายเงินตามที่เสนอ ระบบไม่ส่งข้อความหาลูกค้า', 'Mark paid', function () {
+      act('จ่ายแล้ว ' + c.case_id, 'stratcomMarkPaid', { id: c.case_id }, 'บันทึกว่าจ่ายแล้ว');
+    });
+  };
+}
+/* Which paid work to offer: Quick Check (price from Config) or Full Advisory (Top types the price for this case). */
+var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ'],
+  ['advisory', 'Full Advisory', 'งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย']];
+function offerChoose(c) {
+  var cur = S.ofSvc || 'quick';
+  sheet('<div class="sh-head"><h2>Offer paid work</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+    '<div class="of-list" role="radiogroup" aria-label="เลือกงานที่จะเสนอ">' + OFFER_SVC.map(function (o) {
+      return '<label class="of-opt"><input type="radio" name="of-svc" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>' + esc(o[2]) + '</small>' +
+        (o[0] === 'quick' ? '<small class="muted">ราคาจากแท็บ Config</small>' : '') + '</span></label>'; }).join('') + '</div>' +
+    '<label class="f" id="of-amt-l"' + (cur === 'advisory' ? '' : ' hidden') + '>ราคา Full Advisory ของเคสนี้ (บาท)<input id="of-amt" type="number" inputmode="numeric" min="1" step="1" placeholder="เช่น 50000" value="' + esc(S.ofAmt || '') + '"></label>' +
+    '<div class="sheet-foot"><div id="ofs-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofs-go">Preview offer</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  var svc = function () { var r = document.querySelector('input[name="of-svc"]:checked'); return r ? r.value : 'quick'; };
+  $$('input[name="of-svc"]').forEach(function (r) { r.onchange = function () { S.ofSvc = svc(); $('#of-amt-l').hidden = svc() !== 'advisory'; if (svc() === 'advisory') $('#of-amt').focus(); }; });
+  $('#of-amt').oninput = function () { S.ofAmt = this.value; };
+  $('#ofs-go').onclick = function () {
+    var b = this, e1 = $('#ofs-err'), k = svc(), amt = k === 'advisory' ? Number($('#of-amt').value) : 0; e1.hidden = true;
+    var show = function (m) { e1.textContent = m; e1.hidden = false; };
+    if (k === 'advisory' && !(amt > 0)) { show('ใส่ราคา Full Advisory ของเคสนี้ก่อน'); $('#of-amt').focus(); return; }
+    if (!navigator.onLine && !DEMO) return show('ต้องต่ออินเทอร์เน็ตก่อน ข้อเสนอถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง');
+    b.disabled = true; b.textContent = 'Checking…';
+    API.call('stratcomUpgradeOffer', { id: c.case_id, service: k, amount: amt, dryRun: true }).then(function (p) {
+      b.disabled = false; b.textContent = 'Preview offer'; p = p || {};
+      if (!p.ok) return show(p.error || 'ยังส่งข้อเสนอไม่ได้');
+      offerConfirm(c, p, k, amt);
+    }, function (e) { b.disabled = false; b.textContent = 'Preview offer'; var m = (e && e.message) || ''; show(/unknown|not allowed|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่งข้อเสนอ ไม่มีอะไรส่งออกไป' : 'เช็กไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง'); });
+  };
+}
+function offerConfirm(c, p, k, amt) {
+  var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
+  sheet('<div class="sh-head"><h2>Send the offer to ' + esc(who) + '?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+    (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' : '') +
+    (p.sent_before ? '<div class="banner warn">เคยส่งข้อเสนอไปแล้วเมื่อ ' + esc(judgeTime(p.sent_before) || p.sent_before) + '</div>' : '') +
+    '<div class="ac-to"><div><span>ถึง</span><b>' + esc(who) + '</b></div><div><span>ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>งาน</span><b>' + esc(p.service_name || (k === 'advisory' ? 'Full Advisory' : 'Quick Check')) + '</b></div><div><span>ราคา</span><b>' + esc(Number(p.price).toLocaleString('en-US')) + ' บาท</b></div></div>' +
+    '<div class="ac-bubble">' + esc(p.message || '') + '</div>' +
+    '<p class="small muted">เคสจะรอจนคุณกด Mark paid แล้วจึงเป็นงาน ' + esc(k === 'advisory' ? 'Full Advisory' : 'Quick Check') + '</p>' +
+    '<div class="sheet-foot"><div id="ofc-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofc-ok">Send offer</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  $('#ofc-ok').onclick = function () {
+    var b = this, e1 = $('#ofc-err'); e1.hidden = true; b.disabled = true; b.textContent = 'Sending…';
+    API.call('stratcomUpgradeOffer', { id: c.case_id, service: k, amount: amt, message: p.message, expectTo: p.to_key }).then(function (r) {
+      r = r || {};
+      if (!r.ok || !r.sent) { b.disabled = false; b.textContent = 'Send offer'; e1.textContent = (r.error || 'LINE ไม่รับข้อความ') + ' · ยังไม่ได้ส่ง'; e1.hidden = false; return; }
+      closeSheet();
+      if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
+      toast(r.test ? 'ส่งข้อเสนอเข้า LINE ของคุณแล้ว (ทดสอบ)' : 'ส่งข้อเสนอถึง ' + who + ' ทาง LINE แล้ว');
+      drawCase();
+    }, function (e) { b.disabled = false; b.textContent = 'Send offer'; e1.textContent = 'ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด'); e1.hidden = false; });
+  };
 }
 /* The last look before the answer goes out: who gets it on LINE and the exact text. */
 function acConfirm(c, msg, text, p) {
@@ -2058,6 +2130,12 @@ var Demo = (function () {
       if (p.dryRun) return pv;
       s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
+    stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = adv ? Number(p.amount) : 20;
+      if (!(price > 0)) return { ok: false, missing: true, error: 'ยังส่งข้อเสนอไม่ได้ ต้องใส่ ราคา Full Advisory ของเคสนี้ ก่อน' };
+      var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : 'ถ้าต้องการคำตอบด่วน เราแนะนำ Quick Check: ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
+      var pv = { ok: true, test: false, service: adv ? 'advisory' : 'quick', service_name: adv ? 'Full Advisory' : 'Quick Check', to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo', price: price, message: msg, sent_before: (s.upgrade_offer || {}).sent_at || '' };
+      if (p.dryRun) return pv; s.upgrade_offer = { sent_at: new Date().toISOString(), service: pv.service, price: price, message: msg }; c.payment_status = 'awaiting_slip'; return Object.assign({ sent: true, caseData: dto(c) }, pv); },
+    stratcomMarkPaid: function (p) { var c = find(p.id), o = st(c).upgrade_offer; c.payment_status = 'paid'; if (o) { c.tier = o.service === 'advisory' ? 'advisory' : 'quick'; c.tier_raw = o.service === 'advisory' ? 'Advisory' : 'Quick Check'; } return { ok: true, caseData: dto(c) }; },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
     stratcomReleaseResult: function (p) { var c = find(p.id); if (!c.answer || !c.answer.approved) throw { code: 'error', message: 'ยังไม่ได้อนุมัติ' }; c.status = 'result_ready'; c.result_url = samplePdf(['MeBhumi Advisory - result', 'Case ' + p.id, 'SAMPLE (demo data)']); return { caseData: dto(c), releaseResult: { ok: true, notified: !!p.notifyClient } }; },
