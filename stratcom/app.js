@@ -795,7 +795,9 @@ function wireJudge(s, k) {
   var t = $('#judge-one');
   if (t) t.oninput = function () { s.judge = this.value; S.jEdit = S.c.case_id + ':' + k; saveDraftLocal(); };
   if ($('#j-send')) $('#j-send').onclick = function () { if (t) s.judge = t.value; judgeSend(s, k); };
-  if ($('#j-cancel')) $('#j-cancel').onclick = function () { var o = savedSec(k); s.judge = o.judge || ''; s.judgeAt = o.judgeAt || ''; S.jEdit = null; saveDraftLocal(); tabOwners(); };
+  if ($('#j-cancel')) $('#j-cancel').onclick = function () { var o = savedSec(k); s.judge = o.judge || ''; s.judgeAt = o.judgeAt || ''; S.jEdit = null;
+    if (decisionPrint(S.a) === S.base) { clearTimeout(saveDraftLocal.t); DB.del('draft:' + S.c.case_id); S.dirty = false; } else saveDraftLocal();
+    tabOwners(); };
   if ($('#j-edit')) $('#j-edit').onclick = function () { S.jEdit = S.c.case_id + ':' + k; tabOwners(); var x = $('#judge-one'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } };
   if ($('#j-del')) $('#j-del').onclick = function () {
     confirmSheet('ลบ Judgement ต่อผล ' + ownerName(k) + '?', 'ข้อความนี้จะถูกลบออกจากเคสและไม่ไปอยู่ในรายงาน', 'Delete', function () { s.judge = ''; s.judgeAt = ''; judgeSend(s, k, true); });
