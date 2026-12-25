@@ -528,7 +528,8 @@ h2.ih .ico{width:22px;height:22px}
 .check input[type=checkbox]:focus-visible{outline:2px solid #C9A24B;outline-offset:2px}
 .check input[type=checkbox]:disabled{opacity:.45;cursor:default}
 /* Pickers in place of the phone's pop-up lists (26 Dec) */
-.pk{margin:0 0 12px}
+.pk{margin:0 0 12px;width:100%;align-self:stretch;box-sizing:border-box}
+.pk .sq-grid{width:100%}
 .pk-t{font-size:13px;color:var(--muted);margin:0 0 4px}
 .pk .sq-grid{margin:0}
 .pk-row .sq{font-size:13px;min-height:44px;padding:4px 2px}
