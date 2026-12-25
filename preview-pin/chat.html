@@ -391,19 +391,19 @@ function mpToast(t, stay) { var e = $('mpT'); e.textContent = t; e.hidden = fals
 
 /* Foot of the map: what the pin is on now. */
 function mpShow() {
-  var c = MP.map.getCenter().wrap(), near = MP.map.getZoom() >= 15, k = c.lat.toFixed(4) + ',' + c.lng.toFixed(4), b = $('mpOk');
+  var c = MP.map.getCenter().wrap(), near = MP.map.getZoom() >= 15, k = c.lat.toFixed(4) + ',' + c.lng.toFixed(4), ck = ST.lang + k, b = $('mpOk');
   clearTimeout(MP.tm); MP.name = '';
   b.className = 'btn ' + (near ? 'p' : 'g'); b.textContent = near ? tx('ใช้ตำแหน่งนี้', 'Use this location') : tx('ซูมเข้าไปที่หมุด', 'Zoom in to the pin');
   $('mpC').textContent = near ? mpLL(c) : tx('ซูมจนเห็นถนนหน้าแปลง แล้วค่อยยืนยัน', 'Zoom in until you see the road by the plot.'); $('mpSat').hidden = !near;
   $('mpSat').href = 'https://www.google.com/maps/@?api=1&map_action=map&center=' + c.lat.toFixed(6) + ',' + c.lng.toFixed(6) + '&zoom=18&basemap=satellite';
   if (!near) { $('mpN').textContent = tx('เลื่อนแผนที่ให้หมุดอยู่บนแปลง หรือค้นหาด้านบน', 'Move the map until the pin sits on the plot, or search above.'); return; }
-  if (MP.cache[k] != null) return mpName(MP.cache[k]);
+  if (MP.cache[ck] != null) return mpName(MP.cache[ck]);
   $('mpN').textContent = tx('กำลังดูชื่อที่ตั้ง…', 'Reading the place name…');
   MP.tm = setTimeout(function () {
     mpGet('reverse', { lat: c.lat.toFixed(6), lon: c.lng.toFixed(6), zoom: 17 }, function (r) {
       var a = r && r.address, out = [];
       if (a) Object.keys(a).forEach(function (f) { if (/^(road|village|quarter|suburb|subdistrict|town|municipality|city|city_district|district|county|province|state)$/.test(f) && !/^เทศบาล/.test(a[f]) && out.indexOf(a[f]) < 0) out.push(a[f]); });
-      var n = out.join(' '); if (r) MP.cache[k] = n;
+      var n = out.join(tx(' ', ', ')); if (r) MP.cache[ck] = n;
       if (MP.open && MP.map.getCenter().wrap().lat.toFixed(4) + ',' + MP.map.getCenter().wrap().lng.toFixed(4) === k) mpName(n);
     });
   }, 1000);
@@ -457,7 +457,7 @@ function mpSearch(q, auto) {
     R.innerHTML = '';
     r.forEach(function (x) {
       var p = String(x.display_name || '').split(', '), b = document.createElement('button'); b.type = 'button';
-      b.innerHTML = esc(x.name || p[0]) + '<small>' + esc(p.slice(1).filter(function (s) { return !/^\d{5}$/.test(s) && s !== 'ประเทศไทย' && s !== 'Thailand'; }).join(' ')) + '</small>';
+      b.innerHTML = esc(x.name || p[0]) + '<small>' + esc(p.slice(1).filter(function (s) { return !/^\d{5}$/.test(s) && s !== 'ประเทศไทย' && s !== 'Thailand'; }).join(tx(' ', ', '))) + '</small>';
       b.onclick = function () { mpGo(x); }; R.appendChild(b);
     });
     R.scrollTop = 0; R.hidden = false;
