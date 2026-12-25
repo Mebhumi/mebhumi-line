@@ -1555,7 +1555,7 @@ function wireOffer(c) {
   };
 }
 /* Which paid work to offer: Quick Check (price from Config) or Full Advisory (Top types the price for this case). */
-var OFFER_SVC = [['quick', 'Quick Check', 'ผลตรวจ 1 หน้า: Go / No-Go / Conditional ความเสี่ยงหลัก และสิ่งที่ต้องตรวจต่อ เคสเป็นความลับ'],
+var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ'],
   ['advisory', 'Full Advisory', 'งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย']];
 function offerChoose(c) {
   var cur = S.ofSvc || 'quick';
@@ -2132,7 +2132,7 @@ var Demo = (function () {
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
     stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = adv ? Number(p.amount) : 20;
       if (!(price > 0)) return { ok: false, missing: true, error: 'ยังส่งข้อเสนอไม่ได้ ต้องใส่ ราคา Full Advisory ของเคสนี้ ก่อน' };
-      var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : 'คำถามนี้ควรตรวจละเอียดกว่าคำตอบฟรี เราแนะนำ Quick Check: ผลตรวจ 1 หน้า: Go / No-Go / Conditional ความเสี่ยงหลัก และสิ่งที่ต้องตรวจต่อ เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
+      var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : 'ถ้าต้องการคำตอบด่วน เราแนะนำ Quick Check: ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
       var pv = { ok: true, test: false, service: adv ? 'advisory' : 'quick', service_name: adv ? 'Full Advisory' : 'Quick Check', to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo', price: price, message: msg, sent_before: (s.upgrade_offer || {}).sent_at || '' };
       if (p.dryRun) return pv; s.upgrade_offer = { sent_at: new Date().toISOString(), service: pv.service, price: price, message: msg }; c.payment_status = 'awaiting_slip'; return Object.assign({ sent: true, caseData: dto(c) }, pv); },
     stratcomMarkPaid: function (p) { var c = find(p.id), o = st(c).upgrade_offer; c.payment_status = 'paid'; if (o) { c.tier = o.service === 'advisory' ? 'advisory' : 'quick'; c.tier_raw = o.service === 'advisory' ? 'Advisory' : 'Quick Check'; } return { ok: true, caseData: dto(c) }; },
