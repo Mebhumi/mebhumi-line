@@ -549,7 +549,7 @@ function needCardHtml(k) {
 var ASK_RE = /(ขอ|ส่ง|ยืนยัน|ระบุ|หา).{0,60}(โฉนด|ผังรังวัด|ความลึก|หน้ากว้าง|เนื้อที่|รูปแปลง|ข้อมูล|ราคาซื้อขาย|IRR)|ไม่ทราบความลึก|ยังไม่มีรูปตัด|ยังไม่ส่งเพราะ|ต้องการข้อมูล/;
 function textAsks(k) {
   var sec = sectionOf(k); if (!hasResult(sec)) return [];
-  var lines = [].concat(sec.next_steps || []).map(String).filter(function (x) { return ASK_RE.test(x); });
+  var lines = [].concat(sec.next_steps || []).map(String).filter(function (x) { return !isHand(x) && ASK_RE.test(x); });
   [].concat(sec.visuals || []).forEach(function (v) { if (v && v.note && /ยังไม่มีรูปตัด|ไม่ทราบความลึก|ยังไม่ส่งเพราะ/.test(String(v.note))) lines.push(String(v.note)); });
   var seen = {}; return lines.filter(function (x) { var t = x.trim(); if (!t || seen[t]) return false; seen[t] = 1; return true; }).slice(0, 4);
 }
@@ -946,8 +946,43 @@ function offList(s, key) {
 }
 function blockList(title, arr, cls) {
   if (!arr.length) return '';
-  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + ' <span class="muted">(' + arr.length + ')</span></div><ul class="md-list">' + arr.map(function (x) {
-    return '<li>' + (typeof x === 'string' ? mdInline(esc(x)) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }).join('') + '</ul></div>';
+  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + ' <span class="muted">(' + arr.length + ')</span></div><ul class="md-list">' + arr.map(liHtml).join('') + '</ul></div>';
+}
+/* Topic ownership (Top, 25 Dec): an Owner hands checked points to the next Owner with next_steps lines that start
+   "ส่งต่อ <Owner>: ตรวจแล้ว ... ระวัง ...", and labels each finding with its topic ("ผังเมือง: ..."). These lines are
+   shown apart from the Owner's own steps, and findings are grouped under their topic in the Owner's order. */
+var HAND_RE = /^\s*ส่งต่อ\s*(Nitiq|Calq|Rooq|Valiq|Finq|สรุปผลรวม|summary)?\s*[:：]\s*/i;
+function isHand(x) { return typeof x === 'string' && HAND_RE.test(x); }
+function topicSplit(x) {
+  if (typeof x !== 'string') return null;
+  var m = x.match(/^\s*([^:：*\/\n]{2,32}?)\s*[:：]\s*([\s\S]+)$/);
+  if (!m || /^https?$/i.test(m[1]) || /\d$/.test(m[1]) || m[1].split(/\s+/).length > 5) return null;
+  return { t: m[1].trim(), x: m[2].trim() };
+}
+function liHtml(x) { return '<li>' + (typeof x === 'string' ? (x.indexOf('\n') >= 0 ? md(x) : mdInline(esc(x))) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }
+function groupedList(title, arr, cls) {
+  if (!arr.length) return '';
+  var groups = [], by = {}, labelled = 0;
+  arr.forEach(function (x) {
+    var sp = topicSplit(x), t = sp ? sp.t : '';
+    if (sp) labelled++;
+    if (!(t in by)) { by[t] = { t: t, items: [] }; groups.push(by[t]); }
+    by[t].items.push(sp ? sp.x : x);
+  });
+  if (!labelled) return blockList(title, arr, cls);
+  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + ' <span class="muted">(' + arr.length + ')</span></div>' + groups.map(function (g) {
+    return (g.t ? '<div class="tp-h">' + esc(g.t) + '</div>' : '') + '<ul class="md-list">' + g.items.map(liHtml).join('') + '</ul>'; }).join('') + '</div>';
+}
+function handBlock(arr) {
+  arr = arr.filter(isHand);
+  if (!arr.length) return '';
+  return '<div class="rp-blk hand"><div class="rp-t">ส่งต่อให้ Owner อื่น <span class="muted">(' + arr.length + ')</span></div>' + arr.map(function (x) {
+    var m = x.match(HAND_RE), to = (m && m[1]) || '', body = x.replace(HAND_RE, '');
+    var parts = body.split(/\s*(?=ระวัง)/), checked = parts[0].replace(/^ตรวจแล้ว\s*/, ''), watch = parts.slice(1).join(' ').replace(/^ระวัง\s*/, '');
+    return '<div class="hand-i"><div class="hand-to">ถึง ' + esc(to || 'Owner ถัดไป') + '</div>' +
+      (checked ? '<div><span class="hand-k">ตรวจแล้ว</span> ' + mdInline(esc(checked)) + '</div>' : '') +
+      (watch ? '<div class="hand-w"><span class="hand-k">ระวัง</span> ' + mdInline(esc(watch)) + '</div>' : '') + '</div>';
+  }).join('') + '</div>';
 }
 function figList(figs) {
   figs = figs.filter(function (f) { return f && !f.off && f.show !== false && (f.k || f.v || f.c); });
@@ -1169,8 +1204,8 @@ function ownerResultHtml(s, k) {
     '<div class="row between"><span class="small muted">' + esc(ownerName(k)) + (s.returnedAt ? ' · ส่งกลับ ' + esc(s.returnedAt) : '') + '</span>' + (s.confidence ? '<span class="badge soft">ความเชื่อมั่น ' + esc(s.confidence) + '</span>' : '') + '</div>' +
     (s.verdict ? '<div class="rp-verdict">' + mdInline(esc(s.verdict)) + '</div>' : '') +
     (s.headline || s.hc ? '<div class="rp-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
-    blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + (s.sec && s.sec.H ? sec2hBlock(s.sec) : '') + figList([].concat(s.figures || []));
-  else if (cur === 'find') body = blockList('ข้อค้นพบ', offList(s, 'findings')) + blockList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps'));
+    groupedList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + (s.sec && s.sec.H ? sec2hBlock(s.sec) : '') + figList([].concat(s.figures || []));
+  else if (cur === 'find') body = groupedList('ข้อค้นพบ', offList(s, 'findings')) + groupedList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps').filter(function (x) { return !isHand(x); })) + handBlock(offList(s, 'next_steps'));
   else if (cur === 'comp') { var cs = compsLL([].concat(s.competitors || [])); body = (compMap(cs) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : '<p class="small muted">ยังไม่มีพิกัดแปลง จึงแสดงแผนที่ไม่ได้</p>')) + compCards(cs); }
   else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + landFacts();
   else if (cur === '2h' && !(s.sec && s.sec.H)) {
@@ -1617,13 +1652,13 @@ var Demo = (function () {
         sections: [
           { p: 'Calq', request_id: 'MB-SAMPLE-03-calq-1', headline: 'ย.8 FAR 8 สร้างได้ราว 25,600 ตร.ม. สูงได้ 22.9 ม. เพราะเขตทาง 8 ม. ไม่ผ่านเกณฑ์อาคารสูง', confidence: '82%', returnedAt: '2026-12-23 17:10',
             figures: [{ k: 'ที่ดิน', v: '800 ตร.ว. = 3,200 ตร.ม.', src: 'โจทย์ (สมมติ)' }, { k: 'GFA สูงสุดตาม FAR', v: '25,600 ตร.ม.', src: 'HABU: 8 × 3,200' }, { k: 'GFA ที่ใช้ได้จริง', v: '9,999 ตร.ม.', src: 'HABU: ไม่ผ่านเงื่อนไขอาคารใหญ่พิเศษ (เขตทาง 8 ม. < 10 ม.)' }, { k: 'ความสูงสูงสุด', v: '22.9 ม. · 7 ชั้น', src: 'กฎ.33 ข้อ 2' }, { k: 'ราคาที่ดินสูงสุด (GP 25%)', v: '≈ 520,000 บ./ตร.ว.', src: 'QuickFeas (สมมติ)' }],
-            findings: ['เขตทาง 8 ม. ทำให้สร้างอาคารสูงไม่ได้ จึงใช้ FAR ได้ไม่ถึงครึ่ง', 'ราคาเสนอ 1.2 ล้าน/ตร.ว. สูงกว่าเพดานที่คำนวณได้มาก'], assumptions: ['ชั้นละ 3.2 ม.', 'ถอยร่นหน้า 6 ม.'], sources: ['HABU', 'QuickFeas', 'https://example.com/a-very-long-source-link-that-should-wrap-inside-the-card-without-pushing-the-screen-sideways/2026/12/23'],
+            findings: ['ขีดความสามารถอาคาร: เขตทาง 8 ม. ทำให้สร้างอาคารสูงไม่ได้ จึงใช้ FAR ได้ไม่ถึงครึ่ง', 'ขีดความสามารถอาคาร: แบบเดียวที่ผ่านคืออาคาร 7 ชั้นเต็มแปลง', 'Residual: ราคาเสนอ 1.2 ล้าน/ตร.ว. สูงกว่าราคาที่ดินที่รับได้ตาม Residual มาก', 'ผังเมือง: ย.8 FAR 8 แต่ซอย 8 ม. จำกัดอาคารไม่เกิน 10,000 ตร.ม. (รายละเอียดดูที่ Nitiq)'], red_flags: ['ขีดความสามารถอาคาร: ถ้ารังวัดแล้วลึกไม่ถึง 100 ม. พื้นที่ขายลดลง', 'Residual: ราคาขายต่ำกว่า 230,000 บ./ตร.ม. ราคาที่ดินที่รับได้ต่ำกว่า 450,000'], next_steps: ['ส่งต่อ Rooq: ตรวจแล้ว ได้ราว 180 ยูนิต ขนาดเฉลี่ย 45 ตร.ม. ระวัง ราคาที่ใช้คิด 230,000 ยังเป็นค่าสมมติ', 'ส่งต่อ Finq: ตรวจแล้ว GFA 9,999 ตร.ม. พื้นที่ขาย 6,800 ตร.ม. ค่าก่อสร้าง 330 ล้านบาท ระวัง อาคารเดียวทำเฟสไม่ได้', 'ขอผังรังวัดเพื่อยืนยันความลึกแปลง (ตัวอย่าง)'], assumptions: ['ชั้นละ 3.2 ม.', 'ถอยร่นหน้า 6 ม.'], sources: ['HABU', 'QuickFeas', 'https://example.com/a-very-long-source-link-that-should-wrap-inside-the-card-without-pushing-the-screen-sideways/2026/12/23'],
             visuals: [{ type: 'table', title: 'Calq 1 · ตรวจข้อกฎหมายรายข้อ', note: 'คัดกรองจากเอกสาร (ตัวอย่าง)', cols: ['ข้อกำหนด', 'กฎหมาย', 'เกณฑ์', 'แปลงนี้', 'ผล'], rows: [['ถนนสำหรับอาคารสูง', 'กฎ.33 ข้อ 2', 'เขตทาง ≥ 10 ม.', '8 ม.', 'ไม่ผ่าน'], ['FAR', 'ผังเมืองรวม', '≤ 8 : 1', '3.1 : 1', 'ผ่าน'], ['OSR', 'ผังเมืองรวม', '≥ 4%', '18%', 'ผ่าน'], ['เส้น 2H', 'กฎ.55 ข้อ 44', 'สูง ≤ 2 × (เขตทาง + ถอย)', '22.9 ≤ 28', 'ผ่าน']] }],
             sec: { row: 8, D: 100, front: 6, x: 6, bd: 70, rear: 24, H: 22.9, floors: 7, hCap: 22.99, h2front: 28 }, reviewed: false, include: true, judge: '' },
           { p: 'rooq', request_id: 'MB-SAMPLE-03-rooq-1', headline: 'คอนโดระดับบนในรัศมี 1 กม. ขายช้า ราคาเฉลี่ย 210,000 บ./ตร.ม.', verdict: 'Moderate market', confidence: '60%', returnedAt: '2026-12-23 17:30',
             figures: [{ k: 'ราคาเฉลี่ยคู่แข่ง', v: '210,000 บ./ตร.ม.', src: 'BKK-Condo (สมมติ)' }, { k: 'อัตราขายเฉลี่ย', v: '2.4 ยูนิต/เดือน/โครงการ', src: 'BKK-Condo (สมมติ)' }],
             findings: ['**สรุป:** ราคาที่ตลาดรองรับ 190,000-230,000 บ./ตร.ม.\n\n| โครงการ | ราคา | ขายแล้ว |\n|---|---|---|\n| ตัวอย่าง A | 205,000 | 70% |\n| ตัวอย่าง B | 232,000 | 41% |'],
-            red_flags: ['ซัพพลายเหลือขาย 2,100 ยูนิตในรัศมี 1 กม.'], next_steps: ['Valiq ใช้ช่วงราคานี้เทียบ Residual'], sources: ['BKK-Condo (สมมติ)'],
+            red_flags: ['ซัพพลาย: เหลือขาย 2,100 ยูนิตในรัศมี 1 กม.'], next_steps: ['ส่งต่อ Valiq: ตรวจแล้ว ราคาขายจริงลงวันที่ 3 โครงการ ใช้เทียบ Residual ได้ ระวัง โครงการ B ยังเป็นราคาเสนอ', 'ส่งต่อ Finq: ตรวจแล้ว ราคาฐาน 210,000 อัตราขาย 2.4 ยูนิต/เดือน ระวัง ขายหมดใช้เกิน 6 ปี'], sources: ['BKK-Condo (สมมติ)'],
             competitors: [{ no: '1', name: 'คอนโดตัวอย่าง A', distance_km: '0.15', price: '205,000', sold_pct: '70%', src: 'BKK-Condo (สมมติ)' }, { no: '2', name: 'คอนโดตัวอย่าง B', distance_km: '0.42', price: '232,000', sold_pct: '41%', src: 'BKK-Condo (สมมติ)' }, { no: '3', name: 'คอนโดตัวอย่าง C ชื่อยาวมากเพื่อทดสอบการตัดบรรทัด', distance_km: '0.80', price: 'ไม่มีข้อมูล', sold_pct: '95%', src: 'BKK-Condo (สมมติ)' }],
             reviewed: false, include: true, judge: '' },
           { p: 'valiq', request_id: 'MB-SAMPLE-03-valiq-1', headline: 'ช่วงราคากลาง 480,000 ถึง 560,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอมาก', confidence: '70%', returnedAt: '2026-12-23 18:00',

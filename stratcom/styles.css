@@ -380,3 +380,10 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .jmsg-text{white-space:pre-line;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
 .jmsg-act{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .jmsg-act .btn{min-height:40px;padding:0 14px}
+
+/* Topic groups and handover between Owners (25 Dec) */
+.tp-h{font-size:13px;font-weight:600;color:var(--ink);margin:10px 0 2px;padding-left:8px;border-left:3px solid var(--gold)}
+.rp-blk.hand .hand-i{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--soft)}
+.hand-to{font-size:13px;font-weight:700;margin-bottom:2px}
+.hand-k{font-size:12px;font-weight:600;color:var(--muted);margin-right:4px}
+.hand-w .hand-k{color:var(--bad)}
