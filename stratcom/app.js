@@ -1573,7 +1573,7 @@ function tabInfo() {
 function tabMarq() {
   var c = S.c;
   tabBox().innerHTML = '<label class="f">อีเมลลูกค้า<input id="mq-email" type="email" value="' + esc(c.email || '') + '"></label><button class="btn wide" id="mq-go">Search Marq</button><div id="mq-out"></div><a class="mq-all" href="#marq">Search all clients in Marq ›</a>' +
-    '<h2>บันทึกกิจกรรม</h2><label class="f">ประเภท<select id="mq-type"><option value="call">โทร</option><option value="meeting">ประชุม</option><option value="line">LINE</option><option value="email">อีเมล</option><option value="note">บันทึก</option></select></label>' +
+    '<h2>บันทึกกิจกรรม</h2><label class="f">ประเภท<select id="mq-type"><option value="Call">โทร</option><option value="Meeting">ประชุม</option><option value="LINE">LINE</option><option value="Email">อีเมล</option><option value="Note">บันทึก</option></select></label>' +
     '<label class="f">สรุป<textarea id="mq-sum" rows="3"></textarea></label><div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="mq-next"></label><label class="f">วันที่ต้องทำ<input id="mq-nextd" type="date"></label></div>' +
     '<button class="btn primary wide" id="mq-save">Log activity</button>';
   var person = '';
@@ -1582,7 +1582,7 @@ function tabMarq() {
     b.disabled = true; b.textContent = 'Searching…';
     API.call('stratcomMarqSearchByEmail', em).then(function (r) {
       b.disabled = false; b.textContent = 'Search Marq'; r = r || {};
-      var ppl = r.people || r.persons || r.contacts || r.results || r.items || [], acts = r.activities || r.recent || [];
+      var ppl = r.rows || r.people || r.persons || r.contacts || r.results || r.items || [], acts = r.activities || r.recent || [];
       if (ppl[0]) person = ppl[0].person_id || ppl[0].id || '';
       $('#mq-out').innerHTML = '<p class="small muted">พบ ' + esc(r.total !== undefined ? r.total : ppl.length) + ' รายการ</p>' + ppl.map(function (p) { var pid = p.person_id || p.id || ''; return '<button class="card mq-row" data-person="' + esc(pid) + '"' + (pid ? '' : ' disabled') + '><div class="mq-n"><b>' + esc(p.name || p.display_name || p.email) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(pid) + ' · ' + esc(p.company || p.org || p.stage || '') + '</div><div class="small mq-hint">Tap for phone, email and Book in SLOQ</div></button>'; }).join('') +
         (acts.length ? '<h2>กิจกรรมล่าสุด</h2>' + acts.slice(0, 10).map(function (x) { return '<div class="card small"><div class="muted">' + esc(x.date || x.at || '') + ' · ' + esc(x.type || '') + '</div>' + esc(x.summary || '') + '</div>'; }).join('') : '');
@@ -1629,8 +1629,8 @@ function showMarq() {
     }, function (e) {
       if (mqMissing(e) && /@/.test(MQ.q)) {   // the server is still the older one: only an exact email search exists there
         return API.call('stratcomMarqSearchByEmail', MQ.q).then(function (r) {
-          var ppl = (r && (r.people || r.results)) || [];
-          MQ.res = { total: ppl.length, rows: ppl.map(function (p) { return { id: p.person_id || p.id, name: p.name || p.email, company: p.company || '', position: '', status: p.stage || '' }; }) };
+          var ppl = (r && (r.rows || r.people || r.results)) || [];
+          MQ.res = { total: ppl.length, rows: ppl.map(function (p) { return { id: p.id || p.person_id, name: p.name || p.email, company: p.company || '', position: p.position || '', priority: p.priority, status: p.status || p.stage || '', next: p.next }; }) };
           MQ.err = null; MQ.old = true; done();
         }, function (e2) { MQ.err = e2; MQ.res = null; done(); });
       }
@@ -1724,13 +1724,13 @@ function bookSloq(p, name) {
     var t = $('#bk-t').value.trim() || ('MeBhumi Advisory × ' + name), n = $('#bk-n').value.trim();
     window.open(sloqLink(t, n, guest), '_blank', 'noopener');
     try { navigator.clipboard.writeText(guest); } catch (e) {}
-    mqLogSheet(p, name, { type: 'meeting', summary: 'นัดประชุมผ่าน SLOQ: ' + t + (n ? ' (' + n + ')' : ''), next: 'ล็อกเวลาใน SLOQ', title: 'บันทึกนัดนี้ใน Marq?', intro: 'SLOQ เปิดในแท็บใหม่แล้ว เมื่อสร้างนัดเสร็จ กลับมาบันทึกไว้ในประวัติลูกค้าได้ที่นี่', ok: 'Log meeting', skip: 'Skip' });
+    mqLogSheet(p, name, { type: 'Meeting', summary: 'นัดประชุมผ่าน SLOQ: ' + t + (n ? ' (' + n + ')' : ''), next: 'ล็อกเวลาใน SLOQ', title: 'บันทึกนัดนี้ใน Marq?', intro: 'SLOQ เปิดในแท็บใหม่แล้ว เมื่อสร้างนัดเสร็จ กลับมาบันทึกไว้ในประวัติลูกค้าได้ที่นี่', ok: 'Log meeting', skip: 'Skip' });
   };
 }
 function mqLogSheet(p, name, o) {
-  var types = [['call', 'โทร'], ['meeting', 'ประชุม'], ['line', 'LINE'], ['email', 'อีเมล'], ['note', 'บันทึก']];
+  var types = [['Call', 'โทร'], ['Meeting', 'ประชุม'], ['LINE', 'LINE'], ['Email', 'อีเมล'], ['Note', 'บันทึก']];
   sheet('<h2>' + esc(o.title || 'Log activity') + '</h2>' + (o.intro ? '<p class="small">' + esc(o.intro) + '</p>' : '<p class="small muted">' + esc(name) + '</p>') +
-    '<label class="f">ประเภท<select id="lg-type">' + types.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === (o.type || 'call') ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">ประเภท<select id="lg-type">' + types.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === (o.type || 'Call') ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
     '<label class="f">สรุป<textarea id="lg-sum" rows="3" maxlength="1000">' + esc(o.summary || '') + '</textarea></label>' +
     '<div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="lg-next" maxlength="300" value="' + esc(o.next || '') + '"></label><label class="f">วันที่ต้องทำ<input id="lg-date" type="date"></label></div>' +
     '<button class="btn primary wide" id="lg-ok">' + esc(o.ok || 'Log activity') + '</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">' + esc(o.skip || 'Cancel') + '</button>');
