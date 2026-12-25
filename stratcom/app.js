@@ -946,8 +946,7 @@ function offList(s, key) {
 }
 function blockList(title, arr, cls) {
   if (!arr.length) return '';
-  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + ' <span class="muted">(' + arr.length + ')</span></div><ul class="md-list">' + arr.map(function (x) {
-    return '<li>' + (typeof x === 'string' ? mdInline(esc(x)) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }).join('') + '</ul></div>';
+  return '<div class="rp-blk ' + (cls || '') + '"><div class="rp-t">' + esc(title) + ' <span class="muted">(' + arr.length + ')</span></div><ul class="md-list">' + arr.map(liHtml).join('') + '</ul></div>';
 }
 /* Topic ownership (Top, 25 Dec): an Owner hands checked points to the next Owner with next_steps lines that start
    "ส่งต่อ <Owner>: ตรวจแล้ว ... ระวัง ...", and labels each finding with its topic ("ผังเมือง: ..."). These lines are
@@ -960,7 +959,7 @@ function topicSplit(x) {
   if (!m || /^https?$/i.test(m[1]) || /\d$/.test(m[1]) || m[1].split(/\s+/).length > 5) return null;
   return { t: m[1].trim(), x: m[2].trim() };
 }
-function liHtml(x) { return '<li>' + (typeof x === 'string' ? mdInline(esc(x)) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }
+function liHtml(x) { return '<li>' + (typeof x === 'string' ? (x.indexOf('\n') >= 0 ? md(x) : mdInline(esc(x))) : x && (x.t || x.text) ? mdInline(esc(x.t || x.text)) : fullHtml(x, 2)) + '</li>'; }
 function groupedList(title, arr, cls) {
   if (!arr.length) return '';
   var groups = [], by = {}, labelled = 0;
