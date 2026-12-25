@@ -787,7 +787,7 @@ function judgeHtml(s, k) {
 function judgeSend(s, k, keepEmpty) {
   if (!keepEmpty && !String(s.judge || '').trim()) return toast('พิมพ์ Judgement ก่อน');
   if (String(s.judge || '').trim() && !judgeSaved(s, k)) s.judgeAt = new Date().toISOString();
-  S.jEdit = null; saveDraftLocal();
+  S.jEdit = null; clearTimeout(saveDraftLocal.t);   // a draft timer firing after the save would bring the old text back
   var id = S.c.case_id;
   return saveAnswer().then(function () { if (S.c && S.c.case_id === id && S.tab === 'owners' && S.sel === k) tabOwners(); });
 }
