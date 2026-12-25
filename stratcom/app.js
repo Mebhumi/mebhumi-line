@@ -1509,7 +1509,7 @@ function tabQuick() {
     '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Exec ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
     '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
     '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
-    (/paid/.test(c.payment_status || '') ? '' : '<button class="btn wide" style="margin-top:8px" id="upgrade">Upgrade to paid</button>') + hist;
+    acOfferHtml(c) + hist;
   var ta = $('#ac-text'), err = $('#ac-err');
   ta.oninput = function () { ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
   var showErr = function (m) { err.textContent = m; err.hidden = false; };
@@ -1530,7 +1530,61 @@ function tabQuick() {
       showErr(/unknown|not allowed|ไม่รู้จัก|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่ง LINE จากหน้านี้ เคสยังเปิดอยู่ ไม่มีอะไรส่งออกไป' : 'เช็กผู้รับไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง');
     });
   };
-  if ($('#upgrade')) $('#upgrade').onclick = function () { confirmSheet('อัปเกรด ' + c.case_id + ' เป็นงานมีค่าบริการ?', 'เคสจะย้ายไปขั้นตอนชำระเงินตามที่ Hub ตั้งไว้', 'Upgrade', function () { act('อัปเกรด ' + c.case_id, 'stratcomUpgradeToPaid', { id: c.case_id }, 'อัปเกรดแล้ว'); }); };
+  wireOffer(c);
+}
+/* Offer Quick Check (Top, 25 Dec): instead of silently marking the case as paid work, send the customer an offer on
+   LINE with the price and PromptPay from Config. The case waits for the slip; Top presses Mark paid when it is in. */
+function acOffer(c) { return sc().upgrade_offer || null; }
+function acOfferHtml(c) {
+  var pay = String(c.payment_status || ''), off = acOffer(c);
+  if (pay === 'paid') return '<div class="ac-pay"><div class="ac-k">Paid · Quick Check</div><div class="small muted">ลูกค้าจ่ายแล้ว เลือก Hand off หรือตอบได้เลย</div></div>';
+  if ((off && off.sent_at) || /awaiting_slip|slip_uploaded/.test(pay)) return '<div class="ac-pay"><div class="ac-k">' + (off && off.sent_at ? 'Offer sent · waiting for payment' : 'Waiting for payment') + '</div><div class="small muted">' +
+    (off && off.sent_at ? esc(judgeTime(off.sent_at) || off.sent_at) + (off.price ? ' · ' + esc(Number(off.price).toLocaleString('en-US')) + ' บาท' : '') : 'ลูกค้าเลือก Quick Check ตอนส่งเคส') + (pay === 'slip_uploaded' ? ' · ลูกค้าแนบสลิปแล้ว' : '') + '</div>' +
+    '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><div class="row" style="margin-top:8px"><button class="btn grow" id="of-again">' + (off && off.sent_at ? 'Send again' : 'Send offer') + '</button><button class="btn primary grow" id="of-paid">Mark paid</button></div></div>';
+  return '<div class="ac-pay"><div class="ac-k">ต้องการคำตอบละเอียดกว่านี้?</div><div class="small muted">ส่งข้อเสนอ Quick Check พร้อมราคาและ PromptPay ให้ลูกค้าทาง LINE เคสจะรอจนลูกค้าจ่าย</div>' +
+    '<div id="of-err" class="banner warn" role="alert" hidden style="margin:8px 0 0"></div><button class="btn wide" style="margin-top:8px" id="of-go">Offer Quick Check</button></div>';
+}
+function wireOffer(c) {
+  var go = function (b, label) {
+    var err = $('#of-err'); if (err) err.hidden = true;
+    var show = function (m) { if (err) { err.textContent = m; err.hidden = false; } else toast(m); };
+    if (!navigator.onLine && !DEMO) return show('ต้องต่ออินเทอร์เน็ตก่อน ข้อเสนอถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง');
+    b.disabled = true; b.textContent = 'Checking…';
+    API.call('stratcomUpgradeOffer', { id: c.case_id, dryRun: true }).then(function (p) {
+      b.disabled = false; b.textContent = label; p = p || {};
+      if (!p.ok) return show(p.error || 'ยังส่งข้อเสนอไม่ได้');
+      offerConfirm(c, p);
+    }, function (e) { b.disabled = false; b.textContent = label; var m = (e && e.message) || ''; show(/unknown|not allowed|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่งข้อเสนอ ไม่มีอะไรส่งออกไป' : 'เช็กไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง'); });
+  };
+  if ($('#of-go')) $('#of-go').onclick = function () { go(this, 'Offer Quick Check'); };
+  if ($('#of-again')) $('#of-again').onclick = function () { go(this, this.textContent); };
+  if ($('#of-paid')) $('#of-paid').onclick = function () {
+    confirmSheet('ลูกค้าจ่ายค่า Quick Check แล้ว?', 'กดเมื่อตรวจสลิปและยอดเงินแล้ว เคสจะเป็น "จ่ายแล้ว" ระบบไม่ส่งข้อความหาลูกค้า', 'Mark paid', function () {
+      act('จ่ายแล้ว ' + c.case_id, 'stratcomMarkPaid', { id: c.case_id }, 'บันทึกว่าจ่ายแล้ว');
+    });
+  };
+}
+function offerConfirm(c, p) {
+  var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
+  sheet('<div class="sh-head"><h2>Send the offer to ' + esc(who) + '?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+    (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' : '') +
+    (p.sent_before ? '<div class="banner warn">เคยส่งข้อเสนอไปแล้วเมื่อ ' + esc(judgeTime(p.sent_before) || p.sent_before) + '</div>' : '') +
+    '<div class="ac-to"><div><span>ถึง</span><b>' + esc(who) + '</b></div><div><span>ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>ราคา</span><b>' + esc(Number(p.price).toLocaleString('en-US')) + ' บาท</b></div></div>' +
+    '<div class="ac-bubble">' + esc(p.message || '') + '</div>' +
+    '<p class="small muted">ราคาและ PromptPay มาจากแท็บ Config เคสจะรอจนคุณกด Mark paid</p>' +
+    '<div class="sheet-foot"><div id="ofc-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofc-ok">Send offer</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  $('#ofc-ok').onclick = function () {
+    var b = this, e1 = $('#ofc-err'); e1.hidden = true; b.disabled = true; b.textContent = 'Sending…';
+    API.call('stratcomUpgradeOffer', { id: c.case_id, message: p.message, expectTo: p.to_key }).then(function (r) {
+      r = r || {};
+      if (!r.ok || !r.sent) { b.disabled = false; b.textContent = 'Send offer'; e1.textContent = (r.error || 'LINE ไม่รับข้อความ') + ' · ยังไม่ได้ส่ง'; e1.hidden = false; return; }
+      closeSheet();
+      if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
+      toast(r.test ? 'ส่งข้อเสนอเข้า LINE ของคุณแล้ว (ทดสอบ)' : 'ส่งข้อเสนอถึง ' + who + ' ทาง LINE แล้ว');
+      drawCase();
+    }, function (e) { b.disabled = false; b.textContent = 'Send offer'; e1.textContent = 'ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด'); e1.hidden = false; });
+  };
 }
 /* The last look before the answer goes out: who gets it on LINE and the exact text. */
 function acConfirm(c, msg, text, p) {
@@ -2058,6 +2112,10 @@ var Demo = (function () {
       if (p.dryRun) return pv;
       s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
+    stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c); var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\nคำถามนี้ควรตรวจละเอียดกว่าคำตอบฟรี เราแนะนำ Quick Check: ผลตรวจ 1 หน้า สรุป Go / No-Go / Conditional ความเสี่ยงหลัก และสิ่งที่ต้องตรวจต่อ\nค่าบริการ 1,500 บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
+      var pv = { ok: true, test: false, to_name: c.name, to_line_name: c.name + ' (สมมติ)', to_key: 'U-demo', price: 1500, message: msg, sent_before: (s.upgrade_offer || {}).sent_at || '' };
+      if (p.dryRun) return pv; s.upgrade_offer = { sent_at: new Date().toISOString(), price: 1500, message: msg }; c.tier = 'quick'; c.tier_raw = 'Quick Check'; c.payment_status = 'awaiting_slip'; return Object.assign({ sent: true, caseData: dto(c) }, pv); },
+    stratcomMarkPaid: function (p) { var c = find(p.id); c.payment_status = 'paid'; return { ok: true, caseData: dto(c) }; },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
     stratcomReleaseResult: function (p) { var c = find(p.id); if (!c.answer || !c.answer.approved) throw { code: 'error', message: 'ยังไม่ได้อนุมัติ' }; c.status = 'result_ready'; c.result_url = samplePdf(['MeBhumi Advisory - result', 'Case ' + p.id, 'SAMPLE (demo data)']); return { caseData: dto(c), releaseResult: { ok: true, notified: !!p.notifyClient } }; },
