@@ -459,7 +459,7 @@ function pickCase() {
 
 /* Report area: the overall judgement first, then the report itself */
 function tabReportArea() {
-  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Executive summary</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
+  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Exec</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
   $$('[data-rep]').forEach(function (b) { b.onclick = function () { S.rep = b.getAttribute('data-rep'); tabReportArea(); }; });
   renderInto($('#rep-in'), S.rep === 'pdf' ? tabReport : tabJudge);
 }
