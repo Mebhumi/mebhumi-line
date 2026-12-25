@@ -415,7 +415,7 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .om-act{margin-top:8px}
 
 /* Exec page and shared boxes: square corners like the rest of the app; Owner names never wrap */
-.card,input,select,textarea,.banner,.md-table,.chip.dash,.badge,.rp-q,.rp-blk.hand .hand-i,.dg,.om-i{border-radius:0}
+.btn,.chip,.card,input,select,textarea,.banner,.md-table,.chip.dash,.badge,.rp-q,.rp-blk.hand .hand-i,.dg,.om-i{border-radius:0}
 .dg{padding:12px 14px}
 .dg-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
 .dg-n,.dc-n,.hand-to,.jmsg-id b{white-space:nowrap;flex:none}
