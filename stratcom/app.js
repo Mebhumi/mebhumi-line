@@ -160,7 +160,7 @@ var Outbox = {
 /* The judgement part of answer_json. The chain, DE and Owner results in the same answer keep changing
    while Owners work, so a save only checks and writes these fields, merged onto the latest answer. */
 var DEC = ['verdict', 'bottomLine', 'exec', 'judgement', 'risks', 'assumptions', 'checks', 'facts', 'nextStep', 'notes', 'approved'];
-var SEC_EDIT = ['judge', 'reviewed', 'include', 'hide'];
+var SEC_EDIT = ['judge', 'judgeAt', 'reviewed', 'include', 'hide'];
 function decisionPrint(a) {
   a = normAnswer(clone(a));
   var o = {};
@@ -734,10 +734,9 @@ function tabOwners() {
     body = '<div class="empty"><b>' + esc(ownerName(k)) + ' ยังไม่มีผล</b><p class="small muted">' + (st0 ? 'สถานะตอนนี้: ' + esc(chainLabel(st0)) + ' ผลจะขึ้นที่นี่เมื่อ ' + esc(ownerName(k)) + ' ส่งกลับ' : 'ยังไม่ได้ส่งงานให้ ' + esc(ownerName(k)) + ' ในเคสนี้') + '</p>' +
       (st0 ? '' : '<button class="sq main wide-sq" id="ho-one"' + (screened() ? '' : ' disabled') + '>Hand off to ' + esc(ownerName(k)) + '</button>') + '</div>';
   } else {
-    body = ownerResultHtml(s, k) +
-      '<h2><label for="judge-one">Judgement ของคุณต่อผล ' + esc(ownerName(k)) + '</label></h2><textarea id="judge-one" rows="4" placeholder="เห็นด้วยไหม ต้องปรับตรงไหน ใช้ในบทสรุปอย่างไร">' + esc(s.judge || '') + '</textarea>' +
+    body = ownerResultHtml(s, k) + judgeHtml(s, k) +
       '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
-      '<button class="sq wide-sq" style="margin-top:10px" id="save-one">Save</button><p class="small muted" id="autosave">พิมพ์แล้วเก็บในเครื่องให้อัตโนมัติ</p>';
+      '<button class="sq wide-sq" style="margin-top:10px" id="save-one"' + (S.dirty ? '' : ' hidden') + '>Save</button><p class="small muted" id="autosave">' + (judgeComposing(s, k) ? 'พิมพ์แล้วเก็บในเครื่องให้อัตโนมัติ' : '') + '</p>';
   }
   var extra = k === 'calq' ? '<details class="info-box" id="ox"><summary>Calq inputs (HABU + feasibility)</summary><div id="ox-in"></div></details>'
             : k === 'valiq' ? '<details class="info-box" id="ox"><summary>Valiq A2: comparables</summary><div id="ox-in"></div></details>' : '';
@@ -747,15 +746,62 @@ function tabOwners() {
   wireChainButtons(); if (hasResult(s)) wireOwnerTabs(k);
   if ($('#ox')) $('#ox').ontoggle = function () { if (this.open && !$('#ox-in').innerHTML) renderInto($('#ox-in'), k === 'calq' ? tabCalq : tabA2); };
   $$('[data-sel]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-sel'); tabOwners(); }; });
-  if (s && $('#judge-one')) {
-    $('#judge-one').oninput = function () { s.judge = this.value; saveDraftLocal(); };
-    $('#rv').onchange = function () { s.reviewed = this.checked; saveDraftLocal(); };
-    $('#inc').onchange = function () { s.include = this.checked; saveDraftLocal(); };
-    $('#save-one').onclick = saveAnswer;
+  if (s && $('#rv')) {
+    var showSave = function () { var b = $('#save-one'); if (b) b.hidden = false; };
+    $('#rv').onchange = function () { s.reviewed = this.checked; saveDraftLocal(); showSave(); };
+    $('#inc').onchange = function () { s.include = this.checked; saveDraftLocal(); showSave(); };
+    $('#save-one').onclick = function () { judgeSend(s, k, true); };
+    wireJudge(s, k);
   }
   wireDE(k);
   if (S.desk && S.desk.caseId === S.c.case_id) drawDesk(k);
   else API.call('stratcomOwnerGetCaseDesk', S.c.case_id).then(function (d) { S.desk = d; if (S.tab === 'owners' && S.sel === k) drawDesk(k); }, function (e) { var el = $('#desk'); if (el) el.innerHTML = '<p class="bad small">' + esc(e.message || 'โหลด Owner Desk ไม่ได้') + '</p>'; });
+}
+/* Your judgement on one Owner's result. Once it is in the system it shows like a sent message, with your
+   photo and name, and Edit and Delete. Edit and Delete save straight to the case (stratcomSaveDecision). */
+var EXPERT = { name: 'เอกราช ตั้งสุขเกษมสันติ์', photo: 'icons/expert.jpg' };
+function savedSec(k) { return ((S.c && S.c.answer && S.c.answer.sections) || []).filter(function (x) { return secKey(x) === k; })[0] || {}; }
+function judgeSaved(s, k) { var j = String(s.judge || '').trim(); return !!j && j === String(savedSec(k).judge || '').trim(); }
+function judgeComposing(s, k) { return S.jEdit === S.c.case_id + ':' + k || !String(s.judge || '').trim(); }
+function judgeTime(v) {
+  var d = v ? new Date(v) : null; if (!d || isNaN(d)) return '';
+  var p = function (n) { return ('0' + n).slice(-2); };
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function judgeHtml(s, k) {
+  var head = '<h2><label for="judge-one">Judgement ของคุณต่อผล ' + esc(ownerName(k)) + '</label></h2>';
+  if (judgeComposing(s, k)) {
+    var editing = !!String(savedSec(k).judge || '').trim();
+    return head + '<div class="jmsg-compose"><textarea id="judge-one" rows="4" placeholder="เห็นด้วยไหม ต้องปรับตรงไหน ใช้ในบทสรุปอย่างไร">' + esc(s.judge || '') + '</textarea>' +
+      '<div class="row" style="margin-top:8px">' + (editing ? '<button class="btn grow" id="j-cancel">Cancel</button>' : '') +
+      '<button class="btn primary grow" id="j-send">' + (editing ? 'Save changes' : 'Send') + '</button></div></div>';
+  }
+  var saved = judgeSaved(s, k), at = judgeTime(s.judgeAt);
+  return head + '<div class="jmsg" role="group" aria-label="Judgement ของ ' + esc(EXPERT.name) + '">' +
+    '<div class="jmsg-who"><img class="jmsg-ph" src="' + EXPERT.photo + '" alt="" width="40" height="40"><div class="jmsg-id"><b>' + esc(EXPERT.name) + '</b>' +
+      '<small>' + (saved ? 'Sent' + (at ? ' · ' + esc(at) : '') : 'Not sent yet') + '</small></div></div>' +
+    '<div class="jmsg-text">' + esc(String(s.judge).trim()) + '</div>' +
+    '<div class="jmsg-act">' + (saved ? '' : '<button class="btn primary" id="j-send">Send</button>') +
+      '<button class="btn" id="j-edit">Edit</button><button class="btn danger" id="j-del">Delete</button></div></div>';
+}
+function judgeSend(s, k, keepEmpty) {
+  if (!keepEmpty && !String(s.judge || '').trim()) return toast('พิมพ์ Judgement ก่อน');
+  if (String(s.judge || '').trim() && !judgeSaved(s, k)) s.judgeAt = new Date().toISOString();
+  S.jEdit = null; clearTimeout(saveDraftLocal.t);   // a draft timer firing after the save would bring the old text back
+  var id = S.c.case_id;
+  return saveAnswer().then(function () { if (S.c && S.c.case_id === id && S.tab === 'owners' && S.sel === k) tabOwners(); });
+}
+function wireJudge(s, k) {
+  var t = $('#judge-one');
+  if (t) t.oninput = function () { s.judge = this.value; S.jEdit = S.c.case_id + ':' + k; saveDraftLocal(); };
+  if ($('#j-send')) $('#j-send').onclick = function () { if (t) s.judge = t.value; judgeSend(s, k); };
+  if ($('#j-cancel')) $('#j-cancel').onclick = function () { var o = savedSec(k); s.judge = o.judge || ''; s.judgeAt = o.judgeAt || ''; S.jEdit = null;
+    if (decisionPrint(S.a) === S.base) { clearTimeout(saveDraftLocal.t); DB.del('draft:' + S.c.case_id); S.dirty = false; } else saveDraftLocal();
+    tabOwners(); };
+  if ($('#j-edit')) $('#j-edit').onclick = function () { S.jEdit = S.c.case_id + ':' + k; tabOwners(); var x = $('#judge-one'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } };
+  if ($('#j-del')) $('#j-del').onclick = function () {
+    confirmSheet('ลบ Judgement ต่อผล ' + ownerName(k) + '?', 'ข้อความนี้จะถูกลบออกจากเคสและไม่ไปอยู่ในรายงาน', 'Delete', function () { s.judge = ''; s.judgeAt = ''; judgeSend(s, k, true); });
+  };
 }
 function drawDesk(k) {
   var el = $('#desk'); if (!el) return;
@@ -860,7 +906,7 @@ function md(text) {
 /* One Owner's answer, laid out like the Hub's result card: headline, verdict, figures with their sources,
    findings, warnings, assumptions, next steps, files and sources, then anything else the Owner sent. */
 var SEC_SHOWN = { p: 1, step: 1, name: 1, headline: 1, verdict: 1, confidence: 1, figures: 1, findings: 1, red_flags: 1, assumptions: 1,
-  next_steps: 1, sources: 1, files: 1, visuals: 1, returnedAt: 1, judge: 1, reviewed: 1, include: 1, hide: 1, full_url: 1 };
+  next_steps: 1, sources: 1, files: 1, visuals: 1, returnedAt: 1, judge: 1, judgeAt: 1, reviewed: 1, include: 1, hide: 1, full_url: 1 };
 function mdList(title, arr, cls) {
   arr = [].concat(arr || []).filter(function (x) { return x !== null && x !== undefined && x !== ''; });
   if (!arr.length) return '';
@@ -892,7 +938,7 @@ function secHtml(s, k) {
    and sources. Everything the Owner returned is shown; nothing is cut. ---------- */
 S.osub = S.osub || {};
 var OWNER_KNOWN = { p: 1, step: 1, name: 1, request_id: 1, headline: 1, hc: 1, verdict: 1, confidence: 1, figures: 1, findings: 1, red_flags: 1,
-  assumptions: 1, next_steps: 1, sources: 1, files: 1, visuals: 1, sec: 1, competitors: 1, extra: 1, returnedAt: 1, judge: 1, reviewed: 1,
+  assumptions: 1, next_steps: 1, sources: 1, files: 1, visuals: 1, sec: 1, competitors: 1, extra: 1, returnedAt: 1, judge: 1, judgeAt: 1, reviewed: 1,
   include: 1, hide: 1, full_url: 1, off: 1, auto: 1 };
 function offList(s, key) {
   var arr = [].concat(s[key] || []), off = (s.off && s.off[key]) || [];
@@ -1162,7 +1208,7 @@ var FULL_LABEL = { headline: 'สรุป', verdict: 'ข้อสรุป', c
   assumptions: 'สมมติฐาน', next_steps: 'ขั้นตอนถัดไป', sources: 'แหล่งที่มา', summary: 'สรุป', detail: 'รายละเอียด', details: 'รายละเอียด',
   detail_summary: 'รายละเอียด', judgement: 'ผลวิเคราะห์', analysis: 'การวิเคราะห์', method: 'วิธีคิด', risks: 'ความเสี่ยง', notes: 'หมายเหตุ',
   submitted_at: 'ส่งเมื่อ', version: 'ฉบับที่', status: 'สถานะ', p: 'Owner' };
-var FULL_SKIP = { judge: 1, reviewed: 1, include: 1, hide: 1 };
+var FULL_SKIP = { judge: 1, judgeAt: 1, reviewed: 1, include: 1, hide: 1 };
 function fullLabel(k) { return FULL_LABEL[k] || String(k).replace(/_/g, ' '); }
 function fullHtml(v, depth) {
   depth = depth || 0;
