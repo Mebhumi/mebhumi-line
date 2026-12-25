@@ -107,7 +107,8 @@ header .t span{font-size:12px;color:#d9cfb4}
 .mp-l{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--mute);font-size:13px;min-height:44px}
 .mp-l a{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--navy);font-weight:600;text-decoration:none}
 #mp .mp-l a svg{width:16px;height:16px}
-.mp-f .btn{margin-top:4px;min-height:48px}
+.mp-f .btn{margin-top:4px;min-height:48px;font-size:16px;font-weight:600}
+.mp-e .btn{font-size:15px;font-weight:600}
 .mp-f .btn.g{width:100%}
 #mp .hidden,#mp [hidden]{display:none!important}
 .hidden{display:none!important}
@@ -393,9 +394,9 @@ function mpShow() {
   var c = MP.map.getCenter().wrap(), near = MP.map.getZoom() >= 15, k = c.lat.toFixed(4) + ',' + c.lng.toFixed(4), b = $('mpOk');
   clearTimeout(MP.tm); MP.name = '';
   b.className = 'btn ' + (near ? 'p' : 'g'); b.textContent = near ? tx('ใช้ตำแหน่งนี้', 'Use this location') : tx('ซูมเข้าไปที่หมุด', 'Zoom in to the pin');
-  $('mpC').textContent = near ? mpLL(c) : ''; $('mpSat').hidden = !near;
+  $('mpC').textContent = near ? mpLL(c) : tx('ซูมจนเห็นถนนหน้าแปลง แล้วค่อยยืนยัน', 'Zoom in until you see the road by the plot.'); $('mpSat').hidden = !near;
   $('mpSat').href = 'https://www.google.com/maps/@?api=1&map_action=map&center=' + c.lat.toFixed(6) + ',' + c.lng.toFixed(6) + '&zoom=18&basemap=satellite';
-  if (!near) { $('mpN').textContent = tx('เลื่อนแผนที่ให้หมุดอยู่บนแปลง หรือค้นหาชื่อถนนด้านบน', 'Move the map until the pin sits on the plot, or search above.'); return; }
+  if (!near) { $('mpN').textContent = tx('เลื่อนแผนที่ให้หมุดอยู่บนแปลง หรือค้นหาด้านบน', 'Move the map until the pin sits on the plot, or search above.'); return; }
   if (MP.cache[k] != null) return mpName(MP.cache[k]);
   $('mpN').textContent = tx('กำลังดูชื่อที่ตั้ง…', 'Reading the place name…');
   MP.tm = setTimeout(function () {
