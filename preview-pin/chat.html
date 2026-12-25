@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<title>MeBhumi Advisory</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0A1F3C;--navy2:#13305a;--gold:#C9A24B;--dgold:#8a6a22;--paper:#F7F5EF;--line:#E4DFD2;--ink:#1d2433;--mute:#6b7280;--red:#B3261E;--ok:#1f7a4d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:15px/1.55 'IBM Plex Sans Thai',system-ui,sans-serif}
+.app{display:flex;flex-direction:column;height:100dvh;max-width:640px;margin:0 auto;background:var(--paper)}
+header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
+header img{height:34px;width:auto}
+header .t{flex:1;min-width:0}
+header .t b{display:block;font:600 15px 'IBM Plex Serif','IBM Plex Sans Thai',serif;color:#fff}
+header .t span{font-size:12px;color:#d9cfb4}
+.lang{display:flex;border:1px solid rgba(201,162,75,.6);border-radius:999px;overflow:hidden}
+.lang button{background:none;border:0;color:#fff;font:600 12px inherit;padding:6px 10px;min-height:32px;cursor:pointer}
+.lang button.on{background:var(--gold);color:var(--navy)}
+.prog{background:#fff;border-bottom:1px solid var(--line);padding:7px 14px;font-size:12px;color:var(--mute);display:flex;align-items:center;gap:10px}
+.prog .bar{flex:1;height:5px;background:#eee7d6;border-radius:9px;overflow:hidden}
+.prog .bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .4s}
+#log{flex:1;overflow-y:auto;padding:14px 12px 6px;scroll-behavior:smooth}
+.msg{display:flex;margin:0 0 10px}
+.msg .b{max-width:84%;padding:9px 13px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
+.msg.a .b{background:#fff;border:1px solid var(--line);border-top-left-radius:5px}
+.msg.u{justify-content:flex-end}
+.msg.u .b{background:var(--navy);color:#fff;border-top-right-radius:5px}
+.msg.a .who{width:28px;height:28px;border-radius:50%;background:var(--navy);color:var(--gold);font:600 13px 'IBM Plex Serif',serif;display:flex;align-items:center;justify-content:center;flex:none;margin-right:7px;margin-top:2px}
+.typing .b{color:var(--mute)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin:2px 0 12px 35px}
+.card h3{margin:0 0 8px;font:600 14px 'IBM Plex Serif','IBM Plex Sans Thai',serif;color:var(--navy)}
+.sum{width:100%;border-collapse:collapse;font-size:14px}
+.sum td{padding:7px 4px;border-top:1px solid #f0ece2;vertical-align:top}
+.sum td:first-child{color:var(--mute);width:40%}
+.sum tr{cursor:pointer}
+.sum .miss{color:var(--dgold);font-style:italic}
+.sum .ed{color:var(--dgold);font-size:12px;white-space:nowrap;text-align:right}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:12px;border:0;font:600 15px inherit;cursor:pointer}
+.btn.p{background:var(--navy);color:#fff;width:100%;margin-top:12px}
+.btn.p:disabled{opacity:.45}
+.btn.g{background:var(--gold);color:var(--navy)}
+#chips{display:flex;gap:7px;overflow-x:auto;padding:6px 12px 2px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--gold);background:#fff;color:var(--navy);border-radius:999px;padding:7px 13px;font:500 14px inherit;min-height:38px;cursor:pointer}
+.chip.skip{border-color:var(--line);color:var(--mute)}
+.bar2{display:flex;gap:7px;align-items:flex-end;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+.ib{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--navy);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ib svg{width:21px;height:21px}
+#txt{flex:1;font:16px/1.4 inherit;padding:11px 13px;border:1px solid var(--line);border-radius:22px;resize:none;max-height:120px;min-height:44px;background:var(--paper);color:var(--ink)}
+#send{background:var(--navy);border-color:var(--navy);color:var(--gold)}
+#send:disabled{opacity:.4}
+/* map pin picker (2026-12-26) */
+.pinmsg .b{padding:0;overflow:hidden;width:248px;max-width:84%;white-space:normal}
+.pinm{position:relative;height:124px;overflow:hidden;background:#e9e5da}
+.pinm img{position:absolute;width:256px;height:256px;max-width:none}
+.pinm svg{position:absolute;left:50%;top:50%;width:30px;height:38px;margin:-37px 0 0 -15px}
+.pinm small{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.85);color:#333;font-size:10px;line-height:1;padding:3px 5px}
+.pint{padding:9px 13px 3px;font-size:14px;line-height:1.45}
+.pint span{display:block;font-size:12.5px;color:#d9cfb4}
+.pinx{display:block;width:100%;min-height:44px;border:0;background:none;color:var(--gold);font:600 14px 'IBM Plex Sans Thai',system-ui,sans-serif;text-align:left;padding:0 13px;cursor:pointer}
+.chip.pinchip{display:inline-flex;align-items:center;gap:6px;background:var(--navy);color:#fff;border-color:var(--navy)}
+.chip.pinchip svg{width:17px;height:17px;color:var(--gold)}
+#mp{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;max-width:640px;margin:0 auto;background:var(--paper);font:15px/1.5 'IBM Plex Sans Thai',system-ui,sans-serif;color:var(--ink)}
+#mp button,#mp input{font-family:inherit}
+.mp-top{display:flex;align-items:center;gap:4px;background:var(--navy);color:#fff;padding:calc(6px + env(safe-area-inset-top)) 12px 6px 4px}
+.mp-top b{flex:1;font-weight:600;font-size:16px}
+.mp-x{width:44px;height:44px;flex:none;border:0;background:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#mp svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mp-s{display:flex;gap:8px;padding:10px 12px;margin:0;background:#fff;border-bottom:1px solid var(--line)}
+.mp-s label{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--mute)}
+.mp-s label:focus-within{border-color:var(--gold)}
+.mp-s input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:16px;color:var(--ink);padding:0;-webkit-appearance:none;appearance:none}
+.mp-s input::-webkit-search-cancel-button{display:none}
+.mp-s button{height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--navy);color:#fff;font-size:15px;font-weight:600;flex:none;cursor:pointer}
+.mp-w{position:relative;flex:1;min-height:0;overflow:hidden;background:#e9e5da}
+#mpMap{position:absolute;inset:0;z-index:0;background:#e9e5da}
+#mpMap .leaflet-control-attribution{font:11px/1.5 'IBM Plex Sans Thai',system-ui,sans-serif;background:rgba(255,255,255,.88);padding:1px 6px}
+#mpMap .leaflet-control-attribution a{color:#1d2433}
+.mp-c{position:absolute;left:50%;top:50%;width:44px;height:56px;margin:-55px 0 0 -22px;z-index:2;pointer-events:none;transition:transform .15s}
+.mp-c svg{width:44px;height:56px;display:block;filter:drop-shadow(0 2px 3px rgba(10,31,60,.35))}
+.mp-d{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:rgba(10,31,60,.45);z-index:1;pointer-events:none}
+.mp-mv .mp-c{transform:translateY(-10px)}
+.mp-z{position:absolute;right:12px;bottom:36px;z-index:3;display:flex;flex-direction:column;gap:10px}
+.mp-z button,.mp-z div{border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(10,31,60,.18)}
+.mp-z button{width:46px;height:46px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.mp-z div button{border:0;border-radius:0;box-shadow:none}
+.mp-z div button+button{border-top:1px solid var(--line)}
+.mp-z .on svg{animation:mpr 1s linear infinite}
+@keyframes mpr{50%{opacity:.25}}
+.mp-r{position:absolute;left:0;right:0;top:0;max-height:100%;overflow-y:auto;z-index:4;background:#fff;box-shadow:0 6px 16px rgba(10,31,60,.18)}
+.mp-r button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 16px;min-height:56px;font-size:15px;line-height:1.4;cursor:pointer}
+.mp-r button small{display:block;color:var(--mute);font-size:13px}
+.mp-r p{margin:0;padding:14px 16px;color:var(--ink);font-size:14.5px}
+.mp-r .go{color:var(--navy);font-weight:600}
+.mp-t{position:absolute;left:12px;right:12px;top:12px;z-index:3;background:var(--navy);color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.45}
+.mp-e{position:absolute;inset:0;z-index:5;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
+.mp-e i{width:30px;height:30px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:mps 1s linear infinite}
+@keyframes mps{to{transform:rotate(360deg)}}
+.mp-e .btn{min-width:200px}
+.mp-e .txt{background:none;color:var(--navy);border:1px solid var(--line)}
+.mp-f{background:#fff;border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+.mp-n{min-height:46px;font-size:15px;line-height:1.5;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mp-l{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--mute);font-size:13px;min-height:44px}
+.mp-l a{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--navy);font-weight:600;text-decoration:none}
+#mp .mp-l a svg{width:16px;height:16px}
+.mp-f .btn{margin-top:4px;min-height:48px}
+.mp-f .btn.g{width:100%}
+#mp .hidden,#mp [hidden]{display:none!important}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="t"><b data-th="ปรึกษาเคสอสังหาฯ" data-en="Property case intake"></b><span data-th="หน้าตัวอย่างสำหรับทดสอบ" data-en="Test preview page"></span></div>
+    <div class="lang"><button id="lth">TH</button><button id="len">EN</button></div>
+  </header>
+  <div class="prog"><span id="progTxt"></span><div class="bar"><i id="progBar"></i></div></div>
+  <div id="log" aria-live="polite"></div>
+  <div id="chips"></div>
+  <div class="bar2" id="inputBar">
+    <button class="ib" id="pin" title="" aria-label=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button>
+    <button class="ib" id="att" title="" aria-label=""></button>
+    <textarea id="txt" rows="1"></textarea>
+    <button class="ib" id="send" aria-label="send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5l18-8.5L3 3.5v6.6l12 1.9-12 1.9z"/></svg></button>
+  </div>
+</div>
+
+<script>
+var SKIP = '__skip';
+var ST = { lang: 'th', mode: 'script', slots: {}, hist: [], ask: 'question', phase: 'chat', files: [], slip: null, pin: null, asked: {}, busy: false };
+var tx = function (th, en) { return ST.lang === 'en' ? en : th; };
+var $ = function (id) { return document.getElementById(id); };
+var V = { asset: { land: ['ที่ดิน', 'Land'], condo: ['คอนโด', 'Condo'] }, intent: { buy: ['จะซื้อ', 'Buy'], sell: ['จะขาย', 'Sell'] } };
+var lab = function (k, v) { var m = V[k] && V[k][v]; return m ? tx(m[0], m[1]) : v; };
+var chipsOf = function (k, keys) { return (keys || Object.keys(V[k])).map(function (v) { return { v: v, t: lab(k, v) }; }); };
+var STEPS = [
+  { k: 'question', crit: 1, lbl: ['เรื่องที่อยากให้ช่วย', 'What you want to decide'], q: ['สวัสดีครับ ผมเป็นผู้ช่วยรับเรื่องของ MeBhumi Advisory\nเล่าให้ฟังได้เลยครับว่าอยากให้ช่วยดูเรื่องอะไร เช่น "ที่ดิน 2 ไร่ แถวบางนา ควรซื้อไหม" พิมพ์สั้น ๆ ก็พอ', 'Hi, I am the intake assistant of MeBhumi Advisory.\nTell me what you would like us to look at, e.g. "2 rai of land near Bang Na, should I buy?" A short line is enough.'] },
+  { k: 'asset', crit: 1, lbl: ['ประเภททรัพย์', 'Asset type'], q: ['เป็นทรัพย์ประเภทไหนครับ', 'What type of property is it?'], chips: function () { return chipsOf('asset'); } },
+  { k: 'location', crit: 1, lbl: ['ที่ตั้ง', 'Location'], q: ['อยู่ที่ไหนครับ บอกถนน ซอย เขต/อำเภอ หรือกดปุ่มหมุดเพื่อปักบนแผนที่ หรือวางลิงก์ Google Maps ก็ได้', 'Where is it? Road, soi, district, or tap the pin button to mark it on a map, or paste a Google Maps link.'] },
+  { k: 'size', crit: 1, lbl: ['ขนาด', 'Size'], q: ['ขนาดประมาณเท่าไรครับ เช่น "2 ไร่ 1 งาน 50 ตร.ว." หรือ "120 ตร.ม."', 'Roughly how big? e.g. "2 rai 1 ngan 50 sq.wah" or "120 sq.m".'] },
+  { k: 'intent', lbl: ['เป้าหมาย', 'Goal'], q: ['ตอนนี้คุณจะทำอะไรกับทรัพย์นี้ครับ', 'What do you plan to do with it?'], chips: function () { return chipsOf('intent'); } }
+];
+var STEP = {}; STEPS.forEach(function (s) { STEP[s.k] = s; });
+var CRIT = STEPS.filter(function (s) { return s.crit; }).map(function (s) { return s.k; });
+var has = function (k) { var v = ST.slots[k]; return v != null && v !== ''; };
+function extract(t) {
+  var o = {}, s = ' ' + t + ' ', m;
+  if ((m = s.match(/(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{2,3}\.\d{3,})/))) ST.pin = { lat: Number(m[1]), lng: Number(m[2]) };
+  return o;
+}
+
+/* ---- Rendering ---- */
+function bubble(r, t) {
+  var d = document.createElement('div'); d.className = 'msg ' + r;
+  d.innerHTML = (r === 'a' ? '<div class="who">M</div>' : '') + '<div class="b"></div>';
+  d.querySelector('.b').textContent = t;
+  var pm = r === 'u' && String(t).match(PIN_RE); if (pm) pinFill(d, Number(pm[1]), Number(pm[2]));
+  $('log').appendChild(d); scrollEnd();
+  ST.hist.push({ r: r, t: t }); save();
+}
+function card(html) { var d = document.createElement('div'); d.className = 'card'; d.innerHTML = html; $('log').appendChild(d); scrollEnd(); return d; }
+function scrollEnd() { setTimeout(function () { $('log').scrollTop = $('log').scrollHeight; }, 30); }
+function typing(on) {}
+function setChips(list, skippable) {
+  var c = $('chips'); c.innerHTML = '';
+  if (arguments.length > 1 && ST.ask === 'location' && ST.phase === 'chat') { var mb = document.createElement('button'); mb.className = 'chip pinchip'; mb.innerHTML = $('pin').innerHTML + tx('ปักหมุดบนแผนที่', 'Pin it on the map'); mb.onclick = mpOpen; c.appendChild(mb); }
+  (list || []).forEach(function (x) { var b = document.createElement('button'); b.className = 'chip'; b.textContent = x.t; b.onclick = function () { send(x.t, x.v); }; c.appendChild(b); });
+  if (skippable) { var b = document.createElement('button'); b.className = 'chip skip'; b.textContent = tx('ไม่ทราบ / ข้าม', 'Not sure / skip'); b.onclick = function () { send(b.textContent, SKIP); }; c.appendChild(b); }
+}
+function progress() {
+  var n = CRIT.filter(has).length, all = STEPS.filter(function (s) { return !s.when || s.when(ST.slots); }), done = all.filter(function (s) { return has(s.k); }).length;
+  $('progTxt').textContent = n < CRIT.length ? tx('ข้อมูลหลัก ' + n + '/' + CRIT.length, 'Key details ' + n + '/' + CRIT.length) : tx('ข้อมูลครบแล้ว ' + done + '/' + all.length, 'Details ' + done + '/' + all.length);
+  $('progBar').style.width = Math.round(done / all.length * 100) + '%';
+}
+function applyLang() {
+  document.documentElement.lang = ST.lang;
+  document.querySelectorAll('[data-th]').forEach(function (e) { e.textContent = e.getAttribute('data-' + ST.lang); });
+  $('lth').className = ST.lang === 'th' ? 'on' : ''; $('len').className = ST.lang === 'en' ? 'on' : '';
+  $('txt').placeholder = tx('พิมพ์ตอบได้เลย…', 'Type your answer…');
+  $('pin').title = $('pin').ariaLabel = tx('ปักหมุดบนแผนที่', 'Pin it on the map');
+  document.querySelectorAll('.pinmsg').forEach(function (e) { var p = e.getAttribute('data-ll').split(','); pinFill(e, Number(p[0]), Number(p[1])); });
+  progress();
+}
+function nextStep() {
+  for (var i = 0; i < STEPS.length; i++) { var s = STEPS[i]; if (!has(s.k) && (!s.when || s.when(ST.slots))) return s; }
+  return null;
+}
+function askNext(prefix) {
+  var s = nextStep();
+  if (!s) return finishChat(prefix);
+  ST.ask = s.k; ST.asked[s.k] = 1;
+  bubble('a', (prefix ? prefix + '\n' : '') + tx(s.q[0], s.q[1]));
+  setChips(s.chips ? s.chips() : [], !s.crit);
+  progress();
+}
+function ack() { var a = ST.lang === 'en' ? ['Got it.', 'Thanks.', 'Noted.'] : ['รับทราบครับ', 'ขอบคุณครับ', 'ได้ครับ']; return a[ST.hist.length % 3]; }
+function send(text, value) {
+  text = String(text || '').trim();
+  if (!text || ST.busy || ST.phase !== 'chat') return;
+  $('txt').value = ''; autoGrow();
+  bubble('u', text); setChips([]);
+  var pin0 = ST.pin, cur = ST.ask, found = extract(text), got = [];
+  if (ST.pin && ST.pin !== pin0) pinPut();   // coordinates or a map link typed in the chat: show them on a map card
+  if (value !== undefined) ST.slots[cur] = value;
+  else if (!has(cur) || cur === 'question') ST.slots[cur] = text.slice(0, 200);
+  save();
+  askNext(ack());
+}
+function fmt(k) { var v = ST.slots[k]; if (v === SKIP || v == null || v === '') return null; if (V[k]) return lab(k, v); return v; }
+function finishChat(prefix) {
+  ST.phase = 'summary'; setChips([]); save(); progress(); $('inputBar').classList.add('hidden');
+  bubble('a', (prefix ? prefix + '\n' : '') + tx('ครบแล้วครับ นี่คือสรุปที่ผมจดไว้ แตะบรรทัดไหนเพื่อแก้ได้ ช่องที่ว่าง ทีมจะหาข้อมูลให้เอง', 'That is everything. Here is my summary. Tap a line to change it. The team will find whatever is blank.'));
+  var rows = STEPS.filter(function (s) { return s.k !== 'unit' && (!s.when || s.when(ST.slots)); }).map(function (s) {
+    var v = fmt(s.k);
+    return '<tr data-k="' + s.k + '"><td>' + tx(s.lbl[0], s.lbl[1]) + '</td><td>' + (v ? esc(v) : '<span class="miss">' + tx('ทีมหาให้', 'Team will find') + '</span>') + '</td><td class="ed">' + tx('แก้', 'Edit') + '</td></tr>';
+  }).join('');
+  rows += '<tr data-pin="1"><td>' + tx('หมุดแผนที่', 'Map pin') + '</td><td></td><td class="ed"></td></tr>';
+  var c = card('<h3>' + tx('สรุปเคสของคุณ', 'Your case summary') + '</h3><table class="sum">' + rows + '</table>');
+  c.querySelectorAll('tr[data-k]').forEach(function (tr) { tr.onclick = function () { editSlot(tr.getAttribute('data-k')); }; });
+  pinRow();
+  contactCard();
+}
+function editSlot(k) {
+  delete ST.slots[k];
+  ST.phase = 'chat'; $('inputBar').classList.remove('hidden'); document.querySelectorAll('.card').forEach(function (e) { e.remove(); });
+  var s = STEP[k]; ST.ask = k; bubble('a', tx(s.q[0], s.q[1])); setChips(s.chips ? s.chips() : [], !s.crit); progress();
+}
+function contactCard() { var c = card('<div>(' + tx('ช่องติดต่อและปุ่มส่งเคสอยู่ตรงนี้ในหน้าจริง', 'Contact fields and Send are here on the real page') + ')</div>'); var x = function () {
+    ST.phase = 'sent'; ST.caseId = r.id; save();
+    c.remove(); $('inputBar').classList.add('hidden'); document.querySelectorAll('.pinx').forEach(function (e) { e.remove(); });
+  }; }
+/* ---- Map pin picker (2026-12-26) ----
+   The map moves under a fixed pin, so it works without the phone's location permission (LINE's browser often refuses it).
+   Map and search: OpenStreetMap (free, no key). Search runs only when the client asks; the place name is read once the map rests. */
+var MP = { map: null, layer: null, open: false, hist: false, name: '', cache: {}, noGps: false };
+var PIN_RE = /^📍 (-?\d+\.\d+), (-?\d+\.\d+)$/;
+var PIN_SVG = '<svg viewBox="0 0 44 56" aria-hidden="true"><path d="M22 55S4 36 4 21a18 18 0 0 1 36 0c0 15-18 34-18 34z" fill="#0A1F3C" stroke="#fff" stroke-width="2.5"/><circle cx="22" cy="21" r="7" fill="#C9A24B"/></svg>';
+var mpIcon = function (d) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>'; };
+var mpLL = function (p) { return p.lat.toFixed(5) + ', ' + p.lng.toFixed(5); };
+var pinLoc = function (p) { return (p.name ? tx('ใกล้ ', 'Near ') + p.name : tx('ตามหมุดแผนที่', 'At the map pin')).slice(0, 200); };
+
+/* Pin card in the chat: a still map, the place, and a way to change it. */
+function pinFill(d, lat, lng) {
+  d.className = 'msg u pinmsg'; d.setAttribute('data-ll', lat + ',' + lng);
+  var z = 16, W = 248, H = 124, n = Math.pow(2, z) * 256, s = Math.sin(lat * Math.PI / 180), h = '';
+  var x0 = (lng + 180) / 360 * n - W / 2, y0 = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - H / 2;
+  for (var i = Math.floor(x0 / 256); i * 256 < x0 + W; i++) for (var j = Math.floor(y0 / 256); j * 256 < y0 + H; j++)
+    h += '<img alt="" referrerpolicy="strict-origin-when-cross-origin" onerror="this.remove()" src="https://tile.openstreetmap.org/' + z + '/' + i + '/' + j + '.png" style="left:' + Math.round(i * 256 - x0) + 'px;top:' + Math.round(j * 256 - y0) + 'px">';
+  var here = ST.pin && Math.abs(ST.pin.lat - lat) < 1e-5 && Math.abs(ST.pin.lng - lng) < 1e-5;
+  d.innerHTML = '<div class="b"><div class="pinm">' + h + PIN_SVG + '<small>© OpenStreetMap</small></div><div class="pint">' +
+    esc(here && ST.pin.name ? pinLoc(ST.pin) : tx('หมุดที่ตั้งแปลง', 'Plot location')) + '<span>' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</span></div>' +
+    '<button type="button" class="pinx">' + tx('เปลี่ยนหมุด', 'Move pin') + '</button></div>';
+  d.querySelector('.pinx').onclick = function () { if (ST.phase !== 'sent') mpOpen(); };
+}
+/* One pin per case: a new pin updates the card that is already there. */
+function pinPut() {
+  var t = '📍 ' + mpLL(ST.pin), i = ST.hist.length, c = document.querySelectorAll('.pinmsg'); c = c[c.length - 1];
+  while (i-- > 0) if (ST.hist[i].r === 'u' && PIN_RE.test(ST.hist[i].t)) break;
+  if (i >= 0 && c) { ST.hist[i].t = t; pinFill(c, ST.pin.lat, ST.pin.lng); save(); if (ST.phase === 'chat') c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (ST.phase !== 'chat') { ST.hist.push({ r: 'u', t: t }); save(); return; }
+  bubble('u', t);
+}
+function pinApply(p) {
+  if (ST.busy) { setTimeout(function () { pinApply(p); }, 300); return; }
+  var old = ST.pin, loc = ST.slots.location, first = !old;
+  var auto = !has('location') || loc === SKIP || (old && old.auto && old.auto === loc);
+  ST.pin = p;
+  if (auto) ST.slots.location = p.auto = pinLoc(p);
+  pinPut(); progress();
+  if (ST.phase === 'summary') { pinRow(); return; }
+  if (ST.phase !== 'chat') return;
+  if (ST.ask === 'location') return askNext(ack());
+  if (!first) return;
+  if (ST.ask === 'question') bubble('a', tx('ได้ตำแหน่งแปลงแล้วครับ อยากให้ช่วยดูเรื่องอะไรของแปลงนี้', 'Got the plot location. What would you like us to look at for this plot?'));
+  else bubble('a', tx('ได้ตำแหน่งแปลงแล้วครับ ตอบคำถามก่อนหน้าต่อได้เลย', 'Got the plot location. Please carry on with the last question.'));
+}
+/* Summary table: the pin line opens the map again. */
+function pinRow() {
+  var r = document.querySelector('tr[data-pin]'); if (!r) return;
+  r.cells[1].innerHTML = ST.pin ? mpLL(ST.pin) : '<span class="miss">' + tx('ยังไม่ได้ปัก', 'Not set') + '</span>';
+  r.cells[2].textContent = ST.pin ? tx('แก้', 'Edit') : tx('ปักหมุด', 'Set pin');
+  r.onclick = mpOpen;
+  var l = document.querySelector('tr[data-k="location"]'), v = fmt('location'); if (l && v) l.cells[1].textContent = v;
+}
+
+function mpLeaflet(cb) {
+  if (window.L && L.map) return cb(true);
+  var hosts = ['https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/', 'https://unpkg.com/leaflet@1.9.4/dist/'];
+  (function go(i) {
+    if (i >= hosts.length) return cb(false);
+    var over = false, end = function (ok) { if (over) return; over = true; clearTimeout(t); if (ok && window.L && L.map) cb(true); else go(i + 1); }, t = setTimeout(end, 12000);
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.crossOrigin = 'anonymous'; l.integrity = 'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H'; l.href = hosts[i] + 'leaflet.css';
+    var s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.integrity = 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH'; s.src = hosts[i] + 'leaflet.js';
+    var n = 0, one = function () { if (++n === 2) end(true); };
+    l.onload = one; s.onload = one; l.onerror = s.onerror = function () { end(false); };
+    document.head.appendChild(l); document.head.appendChild(s);
+  })(0);
+}
+
+function mpBuild() {
+  var d = document.createElement('div'); d.id = 'mp'; d.className = 'hidden';
+  d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+  d.innerHTML = '<div class="mp-top"><button type="button" class="mp-x" id="mpX">' + mpIcon('<path d="M6 6l12 12M18 6L6 18"/>') + '</button><b id="mpH"></b></div>' +
+    '<form class="mp-s" id="mpS"><label>' + mpIcon('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>') + '<input id="mpQ" type="search" enterkeyhint="search" autocomplete="off" maxlength="300"></label><button type="submit" id="mpGo"></button></form>' +
+    '<div class="mp-w" id="mpW"><div id="mpMap"></div><div class="mp-d"></div><div class="mp-c">' + PIN_SVG + '</div>' +
+    '<div class="mp-z"><button type="button" id="mpMe">' + mpIcon('<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5"/>') + '</button>' +
+    '<div><button type="button" id="mpIn">' + mpIcon('<path d="M12 5v14M5 12h14"/>') + '</button><button type="button" id="mpOut">' + mpIcon('<path d="M5 12h14"/>') + '</button></div></div>' +
+    '<div class="mp-t" id="mpT" role="status" hidden></div><div class="mp-r" id="mpR" hidden></div><div class="mp-e" id="mpE"></div></div>' +
+    '<div class="mp-f"><div class="mp-n" id="mpN" aria-live="polite"></div><div class="mp-l"><span id="mpC"></span><a id="mpSat" target="_blank" rel="noopener"></a></div><button type="button" class="btn p" id="mpOk"></button></div>';
+  document.body.appendChild(d);
+  $('mpX').onclick = mpClose;
+  $('mpS').onsubmit = function (e) { e.preventDefault(); $('mpQ').blur(); mpSearch($('mpQ').value, false); };
+  $('mpQ').onfocus = function () { this.select(); };
+  $('mpQ').oninput = function () { $('mpR').hidden = true; };
+  $('mpIn').onclick = function () { if (MP.map) MP.map.zoomIn(); };
+  $('mpOut').onclick = function () { if (MP.map) MP.map.zoomOut(); };
+  $('mpMe').onclick = mpMe;
+  $('mpOk').onclick = function () {
+    if (!MP.map) return;
+    if (MP.map.getZoom() < 15) { MP.map.setZoom(16); return; }
+    var c = MP.map.getCenter().wrap(); mpClose();
+    pinApply({ lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)), name: MP.name });
+  };
+  document.addEventListener('keydown', function (e) { if (MP.open && e.key === 'Escape') mpClose(); });
+  window.addEventListener('popstate', function () { if (MP.open) { MP.hist = false; mpClose(); } });
+  window.addEventListener('resize', function () { if (MP.open && MP.map) MP.map.invalidateSize(); });
+}
+function mpText() {
+  $('mp').setAttribute('aria-label', $('mpH').textContent = tx('ปักหมุดที่ตั้งแปลง', 'Pin the plot'));
+  $('mpX').ariaLabel = tx('ปิดแผนที่', 'Close map'); $('mpGo').textContent = tx('ค้นหา', 'Search');
+  $('mpQ').placeholder = tx('ถนน ซอย ย่าน หรือสถานที่', 'Road, soi, area or place'); $('mpQ').ariaLabel = $('mpQ').placeholder;
+  $('mpMe').title = $('mpMe').ariaLabel = tx('ไปที่ตำแหน่งของฉัน', 'Go to my location');
+  $('mpIn').ariaLabel = tx('ซูมเข้า', 'Zoom in'); $('mpOut').ariaLabel = tx('ซูมออก', 'Zoom out');
+  $('mpSat').innerHTML = tx('ดูภาพดาวเทียม', 'Satellite view') + mpIcon('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>');
+}
+function mpOpen() {
+  if (MP.open || (ST.phase !== 'chat' && ST.phase !== 'summary')) return;
+  if (!$('mp')) mpBuild();
+  MP.open = true; mpText(); $('txt').blur(); $('mpR').hidden = $('mpT').hidden = true;
+  $('mp').classList.remove('hidden'); document.querySelector('.app').inert = true;
+  try { history.pushState({ mp: 1 }, ''); MP.hist = true; } catch (e) { MP.hist = false; }   // the phone's Back button closes the map, not the chat
+  $('mpMe').hidden = MP.noGps || !navigator.geolocation;
+  try { navigator.permissions.query({ name: 'geolocation' }).then(function (p) { if (p.state === 'denied') $('mpMe').hidden = MP.noGps = true; }, function () {}); } catch (e) {}
+  mpLoad();
+}
+function mpClose() {
+  if (!MP.open) return;
+  MP.open = false; clearTimeout(MP.tm);
+  $('mp').classList.add('hidden'); document.querySelector('.app').inert = false; $('pin').focus({ preventScroll: true });
+  if (MP.hist) { MP.hist = false; try { history.back(); } catch (e) {} }
+}
+function mpLoad() {
+  var e = $('mpE'); $('mpOk').disabled = true; $('mpN').textContent = $('mpC').textContent = ''; $('mpSat').hidden = true;
+  if (!MP.map) { e.hidden = false; e.innerHTML = '<i></i><div>' + tx('กำลังเปิดแผนที่…', 'Opening the map…') + '</div>'; }
+  mpLeaflet(function (ok) {
+    if (!MP.open) return;
+    if (!ok) {
+      e.hidden = false;
+      e.innerHTML = '<div>' + tx('เปิดแผนที่ไม่ได้ เช็กอินเทอร์เน็ตแล้วลองใหม่', 'The map did not open. Check your connection and try again.') + '</div><button type="button" class="btn g">' + tx('ลองใหม่', 'Try again') + '</button><button type="button" class="btn txt">' + tx('พิมพ์ที่ตั้งแทน', 'Type the location instead') + '</button>';
+      e.querySelector('.g').onclick = mpLoad; e.querySelector('.txt').onclick = function () { mpClose(); if (ST.phase === 'chat') $('txt').focus(); };
+      return;
+    }
+    e.hidden = true; $('mpOk').disabled = false;
+    if (!MP.map) mpInit(); else MP.map.invalidateSize();
+    var loc = ST.slots.location, q = has('location') && loc !== SKIP && !/https?:/.test(loc) && !(ST.pin && ST.pin.auto) ? String(loc).slice(0, 100) : '';
+    if (ST.pin) { MP.map.setView([ST.pin.lat, ST.pin.lng], 17, { animate: false }); $('mpQ').value = ''; }
+    else if (q && q !== MP.auto) { MP.auto = q; $('mpQ').value = q; MP.map.setView([13.7563, 100.5018], 11, { animate: false }); mpSearch(q, true); }
+    else if (!MP.map._loaded) MP.map.setView([13.7563, 100.5018], 11, { animate: false });
+    mpShow();
+  });
+}
+function mpInit() {
+  var m = MP.map = L.map('mpMap', { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 19, zoomSnap: 1, worldCopyJump: true });
+  m.attributionControl.setPrefix(false);
+  var good = 0, bad = 0;
+  MP.layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>' })
+    .on('tileload', function () { if (!good++ && bad) $('mpT').hidden = true; })
+    .on('tileerror', function () { if (++bad >= 3 && !good) mpToast(tx('ภาพแผนที่ยังไม่ขึ้น เช็กอินเทอร์เน็ต แล้วเลื่อนแผนที่อีกครั้ง', 'Map images are not loading. Check your connection, then move the map again.'), true); }).addTo(m);
+  m.on('movestart zoomstart', function () { $('mpW').classList.add('mp-mv'); $('mpR').hidden = true; });
+  m.on('moveend zoomend', function () { $('mpW').classList.remove('mp-mv'); mpShow(); });
+  m.on('click', function (e) { m.panTo(e.latlng); });
+}
+function mpToast(t, stay) { var e = $('mpT'); e.textContent = t; e.hidden = false; clearTimeout(MP.tt); if (!stay) MP.tt = setTimeout(function () { e.hidden = true; }, 6000); }
+
+/* Foot of the map: what the pin is on now. */
+function mpShow() {
+  var c = MP.map.getCenter().wrap(), near = MP.map.getZoom() >= 15, k = c.lat.toFixed(4) + ',' + c.lng.toFixed(4), b = $('mpOk');
+  clearTimeout(MP.tm); MP.name = '';
+  b.className = 'btn ' + (near ? 'p' : 'g'); b.textContent = near ? tx('ใช้ตำแหน่งนี้', 'Use this location') : tx('ซูมเข้าไปที่หมุด', 'Zoom in to the pin');
+  $('mpC').textContent = near ? mpLL(c) : ''; $('mpSat').hidden = !near;
+  $('mpSat').href = 'https://www.google.com/maps/@?api=1&map_action=map&center=' + c.lat.toFixed(6) + ',' + c.lng.toFixed(6) + '&zoom=18&basemap=satellite';
+  if (!near) { $('mpN').textContent = tx('เลื่อนแผนที่ให้หมุดอยู่บนแปลง หรือค้นหาชื่อถนนด้านบน', 'Move the map until the pin sits on the plot, or search above.'); return; }
+  if (MP.cache[k] != null) return mpName(MP.cache[k]);
+  $('mpN').textContent = tx('กำลังดูชื่อที่ตั้ง…', 'Reading the place name…');
+  MP.tm = setTimeout(function () {
+    mpGet('reverse', { lat: c.lat.toFixed(6), lon: c.lng.toFixed(6), zoom: 17 }, function (r) {
+      var a = r && r.address, out = [];
+      if (a) [a.road, a.village || a.neighbourhood, a.suburb || a.quarter || a.town || a.municipality, a.city_district || a.district || a.county, a.city || a.province || a.state].forEach(function (v) { if (v && out.indexOf(v) < 0) out.push(v); });
+      var n = out.join(' '); if (r) MP.cache[k] = n;
+      if (MP.open && MP.map.getCenter().wrap().lat.toFixed(4) + ',' + MP.map.getCenter().wrap().lng.toFixed(4) === k) mpName(n);
+    });
+  }, 1000);
+}
+function mpName(n) { MP.name = n; $('mpN').textContent = n ? tx('ใกล้ ', 'Near ') + n : tx('หมุดอยู่ตรงนี้ เลื่อนแผนที่เพื่อขยับได้', 'The pin is here. Move the map to adjust it.'); }
+
+/* OpenStreetMap search (Nominatim): at most one call a second. */
+function mpGet(path, q, cb) {
+  var wait = Math.max(0, (MP.last || 0) + 1100 - Date.now()); MP.last = Date.now() + wait;
+  q.format = 'jsonv2'; q['accept-language'] = ST.lang === 'en' ? 'en' : 'th';
+  setTimeout(function () {
+    var ab = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ab) ab.abort(); }, 10000);
+    fetch('https://nominatim.openstreetmap.org/' + path + '?' + new URLSearchParams(q), { signal: ab ? ab.signal : undefined, referrerPolicy: 'strict-origin-when-cross-origin' })
+      .then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (j) { clearTimeout(t); cb(j); }, function () { clearTimeout(t); cb(null); });
+  }, wait);
+}
+function mpGo(r) {
+  $('mpR').hidden = true;
+  var b = (r.boundingbox || []).map(Number);
+  if (b.length === 4 && !b.some(isNaN)) MP.map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 17, animate: false });
+  if (MP.map.getZoom() >= 15 || b.length !== 4) MP.map.setView([Number(r.lat), Number(r.lon)], Math.max(MP.map.getZoom(), 16), { animate: false });
+}
+function mpSearch(q, auto) {
+  q = String(q || '').trim(); var R = $('mpR'); if (!q || !MP.map) return;
+  var say = function (t) { R.innerHTML = '<p>' + esc(t) + '</p>'; R.hidden = false; };
+  var m = q.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || q.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || q.match(/[?&](?:q|query|ll|center|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)\+?(-?\d{1,3}\.\d+)/i) || q.match(/^(-?\d{1,2}\.\d{2,})[,\s]+(-?\d{1,3}\.\d{2,})$/);
+  if (m) { R.hidden = true; MP.map.setView([Number(m[1]), Number(m[2])], 17, { animate: false }); return; }
+  if (/https?:\/\//i.test(q)) {
+    if (ST.phase !== 'chat' || ST.pin) return say(tx('อ่านพิกัดจากลิงก์นี้ไม่ได้ ลองพิมพ์ชื่อถนนหรือย่านแทน', 'This link has no coordinates to read. Try a road or area name.'));
+    say(tx('ลิงก์แบบนี้ส่งในแชทได้เลย ระบบจะอ่านพิกัดให้ตอนส่งเคส', 'Send this link in the chat. We read its location when you send the case.'));
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'go'; b.textContent = tx('ส่งลิงก์นี้ในแชท', 'Send this link in the chat');
+    b.onclick = function () { mpClose(); $('mpQ').value = ''; send(q); }; R.appendChild(b); return;
+  }
+  if (!auto) say(tx('กำลังค้นหา…', 'Searching…'));
+  var id = MP.sid = (MP.sid || 0) + 1, v = MP.map.getBounds();
+  mpGet('search', { q: q, countrycodes: 'th', limit: 6, viewbox: [v.getWest(), v.getNorth(), v.getEast(), v.getSouth()].map(function (x) { return x.toFixed(4); }).join(',') }, function (r) {
+    if (id !== MP.sid || !MP.open) return;
+    if (auto) { if (r && r[0]) mpGo(r[0]); return; }
+    if (!r) return say(tx('ค้นหาไม่ได้ตอนนี้ เลื่อนแผนที่ไปที่แปลงแทนได้', 'Search is not available right now. You can move the map to the plot instead.'));
+    if (!r.length) return say(tx('ไม่พบที่นี่ในแผนที่ ลองชื่อถนน เขต หรือจังหวัด แล้วเลื่อนแผนที่ต่อ', 'No match. Try the road, district or province, then move the map.'));
+    R.innerHTML = '';
+    r.forEach(function (x) {
+      var p = String(x.display_name || '').split(', '), b = document.createElement('button'); b.type = 'button';
+      b.innerHTML = esc(x.name || p[0]) + '<small>' + esc(p.slice(1).filter(function (s) { return !/^\d{5}$/.test(s) && s !== 'ประเทศไทย' && s !== 'Thailand'; }).join(' ')) + '</small>';
+      b.onclick = function () { mpGo(x); }; R.appendChild(b);
+    });
+    R.scrollTop = 0; R.hidden = false;
+  });
+}
+/* Extra: jump to where the phone is. Hidden once the phone or LINE refuses. */
+function mpMe() {
+  var b = $('mpMe'), over = false; if (b.classList.contains('on')) return; b.classList.add('on');
+  var no = function (e) {
+    if (over) return; over = true; b.classList.remove('on');
+    if (!e || e.code === 1) b.hidden = MP.noGps = true;
+    mpToast(e && e.code !== 1 ? tx('หาตำแหน่งไม่เจอ ลองอีกครั้ง หรือเลื่อนแผนที่แทน', 'Could not find your position. Try again, or move the map.') : tx('ที่นี่ใช้ตำแหน่งปัจจุบันไม่ได้ เลื่อนแผนที่หรือค้นหาแทนได้', 'Your current location is not available here. Move the map or search instead.'));
+  };
+  setTimeout(function () { no(); }, 25000);
+  navigator.geolocation.getCurrentPosition(function (p) { if (over) return; over = true; b.classList.remove('on'); if (MP.open) MP.map.setView([p.coords.latitude, p.coords.longitude], 17, { animate: false }); }, no, { enableHighAccuracy: true, timeout: 12000 });
+}
+$('pin').onclick = mpOpen;
+
+/* ---- Input, storage, start ---- */
+function autoGrow() { var t = $('txt'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; $('send').disabled = !t.value.trim(); }
+$('txt').oninput = autoGrow;
+$('send').onclick = function () { send($('txt').value); };
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function save() {}
+function start() { applyLang(); askNext(); }
+$('lth').onclick = function () { ST.lang = 'th'; applyLang(); var s = STEP[ST.ask]; if (ST.phase === 'chat') setChips(s && s.chips ? s.chips() : [], s && !s.crit); save(); };
+$('len').onclick = function () { ST.lang = 'en'; applyLang(); var s = STEP[ST.ask]; if (ST.phase === 'chat') setChips(s && s.chips ? s.chips() : [], s && !s.crit); save(); };
+ST.lang = /[?&]lang=en/.test(location.search) ? 'en' : 'th';
+applyLang(); $('send').disabled = true;
+start();
+</script>
+</body>
+</html>
