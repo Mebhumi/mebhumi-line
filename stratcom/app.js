@@ -3,12 +3,14 @@
 'use strict';
 var CFG = window.STRATCOM_CONFIG || {};
 var DEMO = !CFG.apiUrl || /[?&]demo=1\b/.test(location.search);
+if (DEMO && /[?&]theme=(dark|light)\b/.test(location.search)) document.documentElement.style.colorScheme = RegExp.$1; // demo only: force a theme to check screens
   // ?theme=dark or ?theme=light shows the app in that colour scheme whatever the phone is set to (for checking screens)
   var THEME = (location.search.match(/[?&]theme=(dark|light)\b/) || [])[1]; if (THEME) document.documentElement.style.colorScheme = THEME;
 var OWNERS = [['nitiq', 'Nitiq', 'กฎหมายและเอกสารสิทธิ์'], ['calq', 'Calq', 'ผังเมือง พื้นที่อาคาร ต้นทุน'], ['rooq', 'Rooq', 'ทำเลและตลาด'], ['valiq', 'Valiq', 'ช่วงราคากลาง'], ['finq', 'Finq', 'การเงินและผลตอบแทน']];
 var VERDICTS = ['Go', 'Go with Conditions', 'Hold', 'Reposition', 'No-Go', 'Exit / Monetise'];
 var STATUS = { received: 'รับเรื่องแล้ว', in_analysis: 'กำลังวิเคราะห์', result_ready: 'ผลพร้อมแล้ว', moved_advisory: 'ย้ายไปบริการมีค่าบริการ', declined: 'ไม่รับเรื่อง' };
 var ROUTES = { '': '-', answer_only: 'ตอบอย่างเดียว', quick_check: 'Quick Check', advisory: 'Advisory', sloq_call: 'นัดคุย (SLOQ)', referral: 'ส่งต่อผู้เชี่ยวชาญ', decline: 'ไม่รับ' };
+var MQ_TYPES = [['Call', 'โทร'], ['Meeting', 'ประชุม'], ['LINE', 'LINE'], ['Email', 'อีเมล'], ['Note', 'บันทึก']];
 var PAY = { 'n/a': 'ไม่มี', awaiting_slip: 'รอสลิป', slip_uploaded: 'ส่งสลิปแล้ว', paid: 'ชำระแล้ว', refunded: 'คืนเงินแล้ว', quote_pending: 'รอใบเสนอราคา' };
 var CALQ_FIELDS = ['job_type', 'province', 'district', 'subdistrict', 'lat', 'lng', 'station_name', 'station_dist_m', 'interchange', 'pier_dist_m', 'land_sqw', 'frontage_m', 'depth_m', 'plot_shape', 'neck_width_m', 'existing_building', 'road1_name', 'road1_row_m', 'road2_name', 'road2_row_m', 'road_status', 'road_continuity', 'zone_current', 'zone_draft', 'far_known', 'osr_known', 'planned_road', 'water_body', 'special_area', 'adjacent_rowhouses', 'product', 'floors_units', 'avg_unit_sqm', 'share_60sqm_pct', 'parking_type', 'bonus_far', 'eff_pct', 'land_price_sqw', 'brand_tier', 'rise', 'target_price_sqm', 'concost_sqm', 'gp_target_pct', 'spec_level', 'fitout', 'start_month', 'vat'];
 var A2_SUBJ = [['valuation_date', 'วันประเมิน', 'date'], ['area_sqw', 'ขนาด (ตร.ว.)', 'number'], ['frontage_m', 'หน้ากว้าง (ม.)', 'number'], ['road_kind', 'ประเภทถนน', 'road'], ['road_width_m', 'ความกว้างถนน (ม.)', 'number'], ['shape', 'รูปแปลง', 'text'], ['zoning_colour', 'สีผังเมือง', 'text'], ['far', 'FAR', 'number']];
@@ -1590,7 +1592,9 @@ var ICO = {
   chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
   file: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h5"/>',
-  block: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>'
+  block: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
 };
 function ico(k, cls) { return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICO[k] || '') + '</svg>'; }
 function shHead(icon, title) { return '<div class="sh-head"><h2 class="ih">' + ico(icon) + '<span>' + title + '</span></h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>'; }
@@ -1708,11 +1712,12 @@ function tabReport() {
     a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + esc(ROLE[secKey(s)] || ownerName(secKey(s))) + '</h3><div>' + esc(roleText(s.headline)) + '</div>'; }).join('') + '</div>' +
     (SHOW_QA ? '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') : '') +
     (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
-    '<div class="row" style="margin-top:12px"><select id="pdf-lang" aria-label="ภาษา PDF" style="width:auto"><option value="th"' + (c.report_lang === 'en' ? '' : ' selected') + '>ไทย</option><option value="en"' + (c.report_lang === 'en' ? ' selected' : '') + '>English</option></select><button class="btn grow" id="pdf">Export PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'Unapprove' : 'Approve') + '</button></div>' +
+    '<div style="margin-top:12px">' + pickHtml('pdf-lang', [['th', 'ไทย'], ['en', 'English']], c.report_lang === 'en' ? 'en' : 'th', 'ภาษา PDF') + '</div><div class="row"><button class="btn grow" id="pdf">Export PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'Unapprove' : 'Approve') + '</button></div>' +
     '<label class="check" style="margin-top:8px"><input type="checkbox" id="rel-notify" checked> แจ้งลูกค้าเมื่อปล่อยผล</label>' +
     '<button class="btn gold wide" style="margin-top:8px" id="rel"' + (blockers.length || !a.approved ? ' disabled' : '') + '>Release to client</button>' +
     (c.result_url ? '<p class="small">ผลที่ปล่อยแล้ว: ' + pdfLinks(c.result_url, 'ผล_' + c.case_id + '.pdf') + '</p>' : '') + '<p class="small" id="pdfout"></p>';
   $$('[data-qa]').forEach(function (x) { x.onchange = function () { qa[x.getAttribute('data-qa')] = x.checked; }; });
+  wirePick(tabBox());
   $('#pdf').onclick = function () {
     var b = this, lang = $('#pdf-lang').value;
     /* open the viewer tab now, inside the tap, so the phone does not block it; it shows the PDF once it is made */
@@ -1739,13 +1744,16 @@ function tabReport() {
 /* ---------- Case info: status, route, payment, language, map ---------- */
 function tabInfo() {
   var c = S.c;
-  var sel = function (id, map, v) { return '<select id="' + id + '">' + Object.keys(map).map(function (k) { return '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(map[k]) + '</option>'; }).join('') + '</select>'; };
+  var pairs = function (map) { return Object.keys(map).map(function (k) { return [k, map[k]]; }); };
   var kv = [['ชื่อลูกค้า', c.name], ['อีเมล', c.email], ['ประเภททรัพย์', c.asset_type], ['ทำเล', c.location_text], ['ขนาด', c.size_value ? c.size_value + ' ' + c.size_unit : ''], ['หน้ากว้าง', c.frontage_m ? c.frontage_m + ' ม.' : ''], ['ราคา', c.price_value], ['แพ็กเกจ', c.tier_raw || c.tier], ['Triage', c.excluded_check]];
   tabBox().innerHTML = '<div class="card">' + kv.filter(function (x) { return x[1]; }).map(function (x) { return '<div class="kv"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join('') + '<div id="geo-box" class="small muted" style="margin-top:8px">กำลังหาพิกัด…</div></div>' +
-    '<label class="f">สถานะ' + sel('st', STATUS, c.status) + '</label><label class="f">เส้นทางบริการ' + sel('rt', ROUTES, c.route_to || '') + '</label>' +
-    '<label class="f">การชำระเงิน' + sel('py', PAY, c.payment_status || 'n/a') + '</label><label class="f">ภาษารายงาน' + sel('lg', { th: 'ไทย', en: 'English' }, c.report_lang || 'th') + '</label>' +
+    pickHtml('st', pairs(STATUS), c.status, 'สถานะ') +
+    pickHtml('rt', nextOpts(c), c.route_to || '', 'เส้นทางบริการ', c.route_to && ROUTES[c.route_to] ? 'ค่าเดิม: ' + ROUTES[c.route_to] + ' (ยังเก็บไว้ จนกว่าจะเลือกใหม่)' : '') +
+    pickHtml('py', pairs(PAY), c.payment_status || 'n/a', 'การชำระเงิน') +
+    pickHtml('lg', [['th', 'ไทย'], ['en', 'English']], c.report_lang || 'th', 'ภาษารายงาน') +
     '<button class="btn primary wide" id="upd">Save case info</button>' +
     (screened() ? '<button class="btn wide" style="margin-top:8px" id="tri-redo">Exclude this case</button>' : '');
+  wirePick(tabBox());
   $('#upd').onclick = function () {
     var patch = { status: $('#st').value, route_to: $('#rt').value, payment_status: $('#py').value, report_lang: $('#lg').value };
     doWork('ข้อมูลเคส ' + c.case_id, 'adminUpdateCase', { id: c.case_id, patch: patch }).then(function (r) { if (!r.queued) { toast('บันทึกแล้ว'); openCase(c.case_id, 'info'); } }, fail);
@@ -1763,7 +1771,7 @@ function tabInfo() {
 function tabMarq() {
   var c = S.c;
   tabBox().innerHTML = '<label class="f">อีเมลลูกค้า<input id="mq-email" type="email" value="' + esc(c.email || '') + '"></label><button class="btn wide" id="mq-go">Search Marq</button><div id="mq-out"></div><a class="mq-all" href="#marq">Search all clients in Marq ›</a>' +
-    '<h2>บันทึกกิจกรรม</h2><label class="f">ประเภท<select id="mq-type"><option value="Call">โทร</option><option value="Meeting">ประชุม</option><option value="LINE">LINE</option><option value="Email">อีเมล</option><option value="Note">บันทึก</option></select></label>' +
+    '<h2>บันทึกกิจกรรม</h2>' + pickHtml('mq-type', MQ_TYPES, 'Call', 'ประเภท') +
     '<label class="f">สรุป<textarea id="mq-sum" rows="3"></textarea></label><div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="mq-next"></label><label class="f">วันที่ต้องทำ<input id="mq-nextd" type="date"></label></div>' +
     '<button class="btn primary wide" id="mq-save">Log activity</button>';
   var person = '';
@@ -1779,6 +1787,7 @@ function tabMarq() {
       $$('#mq-out [data-person]').forEach(function (x) { x.onclick = function () { location.hash = 'marq/' + encodeURIComponent(x.getAttribute('data-person')); }; });
     }, function (e) { b.disabled = false; b.textContent = 'Search Marq'; fail(e); });
   };
+  wirePick(tabBox());
   $('#mq-save').onclick = function () {
     var s = $('#mq-sum').value.trim(); if (!s) return toast('ใส่สรุปก่อน');
     var d = new Date(), today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -1893,6 +1902,31 @@ function drawPerson(r) {
   if ($('#mq-book')) $('#mq-book').onclick = function () { bookSloq(p, name); };
   $('#mq-log').onclick = function () { mqLogSheet(p, name, {}); };
 }
+/* Pickers in the app's own style instead of the phone's pop-up list (26 Dec). A hidden input keeps the id, so code that
+   reads $('#id').value is unchanged, and it keeps the stored value even when that value is not among the choices shown.
+   Up to five short choices: a row of buttons (gold when chosen). Longer lists: a button that opens the list in place. */
+function pickHtml(id, opts, v, title, note) {
+  var cur = opts.filter(function (x) { return x[0] === v; })[0], n = opts.length;
+  var head = '<div class="pk-t" id="' + id + '-t">' + esc(title) + '</div>', hid = '<input type="hidden" id="' + id + '" value="' + esc(v == null ? '' : v) + '">';
+  var old = (!cur && v && note) ? '<div class="small muted pk-old">' + esc(note) + '</div>' : '';
+  if (n <= 5) return '<div class="pk">' + head + hid + '<div class="sq-grid v3 pk-row" role="radiogroup" aria-labelledby="' + id + '-t" data-pk="' + id + '" style="grid-template-columns:repeat(' + n + ',minmax(0,1fr))">' +
+    opts.map(function (x) { var on = x[0] === v; return '<button type="button" class="sq' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-pv="' + esc(x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' + old + '</div>';
+  return '<div class="pk">' + head + hid + '<div class="pk-list" data-pk="' + id + '"><button type="button" class="pk-cur" aria-expanded="false" aria-labelledby="' + id + '-t ' + id + '-v"><span id="' + id + '-v">' + esc(cur ? cur[1] : 'เลือก') + '</span>' + ico('down') + '</button>' +
+    '<div class="pk-opts" role="listbox" aria-labelledby="' + id + '-t" hidden>' + opts.map(function (x) { var on = x[0] === v; return '<button type="button" class="pk-o' + (on ? ' on' : '') + '" role="option" aria-selected="' + on + '" data-pv="' + esc(x[0]) + '"><span>' + esc(x[1]) + '</span>' + ico('check') + '</button>'; }).join('') + '</div></div>' + old + '</div>';
+}
+function wirePick(root) {
+  $$('[data-pk]', root).forEach(function (g) {
+    var id = g.getAttribute('data-pk'), inp = document.getElementById(id), list = g.classList.contains('pk-list'), cur = $('.pk-cur', g), box = $('.pk-opts', g);
+    if (cur) cur.onclick = function () { var open = box.hidden; box.hidden = !open; cur.setAttribute('aria-expanded', open); };
+    $$('[data-pv]', g).forEach(function (b) { b.onclick = function () {
+      inp.value = b.getAttribute('data-pv');
+      $$('[data-pv]', g).forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute(list ? 'aria-selected' : 'aria-checked', on); });
+      if (list) { document.getElementById(id + '-v').textContent = b.textContent; box.hidden = true; cur.setAttribute('aria-expanded', 'false'); cur.focus(); }
+      var old = $('.pk-old', g.parentNode); if (old) old.hidden = true;
+      inp.dispatchEvent(new Event('change'));
+    }; });
+  });
+}
 /* Next step on the Executive page (Top, 26 Dec): buttons in the app's style, not the phone's pop-up list, and only the
    choices that fit the case, each leading to its real next step. The stored values are the old ones (answer_only,
    sloq_call, quick_check, advisory, decline); an old case holding a value not offered here shows nothing selected.
@@ -1973,12 +2007,13 @@ function bookSloq(p, name) {
   };
 }
 function mqLogSheet(p, name, o) {
-  var types = [['Call', 'โทร'], ['Meeting', 'ประชุม'], ['LINE', 'LINE'], ['Email', 'อีเมล'], ['Note', 'บันทึก']];
+  var types = MQ_TYPES;
   sheet('<h2>' + esc(o.title || 'Log activity') + '</h2>' + (o.intro ? '<p class="small">' + esc(o.intro) + '</p>' : '<p class="small muted">' + esc(name) + '</p>') +
-    '<label class="f">ประเภท<select id="lg-type">' + types.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === (o.type || 'Call') ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
+    pickHtml('lg-type', types, o.type || 'Call', 'ประเภท') +
     '<label class="f">สรุป<textarea id="lg-sum" rows="3" maxlength="1000">' + esc(o.summary || '') + '</textarea></label>' +
     '<div class="grid2"><label class="f">สิ่งที่ต้องทำต่อ<input id="lg-next" maxlength="300" value="' + esc(o.next || '') + '"></label><label class="f">วันที่ต้องทำ<input id="lg-date" type="date"></label></div>' +
     '<button class="btn primary wide" id="lg-ok">' + esc(o.ok || 'Log activity') + '</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">' + esc(o.skip || 'Cancel') + '</button>');
+  wirePick($('#sheet') || document);
   $('#lg-ok').onclick = function () {
     var s = $('#lg-sum').value.trim(); if (!s) return toast('ใส่สรุปก่อน');
     var b = this; b.disabled = true; b.textContent = 'Saving…';

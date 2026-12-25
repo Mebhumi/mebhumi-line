@@ -527,3 +527,20 @@ h2.ih .ico{width:22px;height:22px}
 .check input[type=checkbox]:checked{background:#C9A24B url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%230A1F3C' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
 .check input[type=checkbox]:focus-visible{outline:2px solid #C9A24B;outline-offset:2px}
 .check input[type=checkbox]:disabled{opacity:.45;cursor:default}
+/* Pickers in place of the phone's pop-up lists (26 Dec) */
+.pk{margin:0 0 12px}
+.pk-t{font-size:13px;color:var(--muted);margin:0 0 4px}
+.pk .sq-grid{margin:0}
+.pk-row .sq{font-size:13px;min-height:44px;padding:4px 2px}
+.pk-old{margin-top:4px}
+.pk-list{border:1px solid var(--line);background:var(--bg)}
+.pk-cur{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;min-height:46px;padding:0 12px;border:0;background:transparent;color:var(--ink);font:600 15px/1.3 'IBM Plex Sans Thai',system-ui,sans-serif;cursor:pointer;text-align:left}
+.pk-cur .ico{width:18px;height:18px;color:#C9A24B;transition:transform .15s}
+.pk-cur[aria-expanded=true] .ico{transform:rotate(180deg)}
+.pk-opts{border-top:1px solid var(--line)}
+.pk-o{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;min-height:46px;padding:0 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:500 15px/1.3 'IBM Plex Sans Thai',system-ui,sans-serif;cursor:pointer;text-align:left}
+.pk-o:last-child{border-bottom:0}
+.pk-o .ico{width:18px;height:18px;color:#C9A24B;visibility:hidden}
+.pk-o.on{font-weight:700;background:color-mix(in srgb,#C9A24B 14%,transparent)}
+.pk-o.on .ico{visibility:visible}
+.pk-cur:focus-visible,.pk-o:focus-visible{outline:2px solid #C9A24B;outline-offset:-2px}
