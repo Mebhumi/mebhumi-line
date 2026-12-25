@@ -457,3 +457,11 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .mq-guest{border-left:4px solid #C9A24B;background:var(--soft);padding:8px 12px;margin:0 0 10px;overflow-wrap:anywhere}
 .mq-all{display:inline-block;margin:4px 0 14px;font-size:14px;font-weight:600;color:light-dark(#8A6A1E,#D9B45E);text-decoration:none;min-height:44px;line-height:44px}
 button.card[disabled]{cursor:default;opacity:.7}
+/* Answer & close (Quick / Scan) */
+.ac-bubble{white-space:pre-line;border:1px solid var(--line);border-left:3px solid #06C755;background:var(--soft);padding:12px;font-size:15px;line-height:1.5;margin:10px 0;max-height:46vh;overflow:auto;overflow-wrap:anywhere}
+.ac-to{display:grid;gap:4px;margin:6px 0 4px;font-size:14px}
+.ac-to div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:6px 0}
+.ac-to span{color:var(--muted)}
+.ac-to b{text-align:right;overflow-wrap:anywhere}
+.ac-done{border:1px solid var(--line);border-left:3px solid var(--gold);padding:10px 12px;background:var(--soft)}
+.ac-k{font-weight:700}

@@ -379,7 +379,7 @@ function saveDraftLocal() {
 function screened() { return /^checked by Top: OK/.test(S.c.excluded_check || ''); }
 
 var TABS = [['owners', 'Owners'], ['report', 'Report'], ['marq', 'Marq']];
-/* Quick answer is only for free and Quick Scan cases. */
+/* Answer & close is only for free (Scan) and Quick cases. */
 function caseIsQuick(c) { return /scan|quick|free/i.test(String(c.tier || '') + ' ' + String(c.tier_raw || '')); }
 function drawCase() {
   var c = S.c;
@@ -401,7 +401,7 @@ function drawCase() {
     (stale.length ? '<div class="banner warn"><b>ผลบางส่วนอาจไม่ตรงกับข้อมูลล่าสุด</b><br>' + stale.map(function (x) { return esc(typeof x === 'string' ? x : (x.step || x.owner || '') + ' ' + (x.reason || '')); }).join('<br>') + '</div>' : '') +
     (stopped ? '<div class="banner warn">รอบ Hand off นี้หยุดไว้อยู่ Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก <button class="sq" id="ch-resume1" style="margin-top:8px;width:100%">Resume</button></div>' : '') +
     '<div class="act-row' + (caseIsQuick(c) ? ' q' : '') + '"><button class="sq main" id="handoff"' + (on ? '' : ' disabled') + '>Hand off</button>' +
-      (caseIsQuick(c) ? '<button class="sq ' + (S.tab === 'quick' ? 'on' : '') + '" id="go-quick">Quick answer</button>' : '') +
+      (caseIsQuick(c) ? '<button class="sq ' + (S.tab === 'quick' ? 'on' : '') + '" id="go-quick">Answer &amp; close</button>' : '') +
       '<button class="sq more" id="chain-more" aria-label="คำสั่งอื่น">More</button></div>' +
     '<div class="tabs sections" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
   view(c.case_id + ' ▾', (c.name || '') + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
@@ -1485,22 +1485,75 @@ function conflictSheet() {
   $('#cf-theirs').onclick = function () { closeSheet(); openCase(S.c.case_id, S.tab); };
 }
 
-/* ---------- Quick reply: opinion, quick figures, close, upgrade to paid ---------- */
-var QF = [['unitPrice', 'ราคาต่อหน่วย'], ['areaSqM', 'พื้นที่ (ตร.ม.)'], ['monthlyRent', 'ค่าเช่าต่อเดือน'], ['annualOpex', 'ค่าใช้จ่ายต่อปี']];
+/* ---------- Answer & close (Quick and Scan only, Top 25 Dec) ----------
+   Top picks one of two ways for a Quick or Scan case: Hand off to the Owners, or answer with his Judgement and close.
+   The Judgement here is the same one as on the Exec page. Answer & close asks the server for a preview first
+   (stratcomAnswerClose with dryRun: who it goes to on LINE and the exact text), shows it in a confirm sheet, and
+   only then sends. The server closes the case only after LINE accepts the push. Never queued offline. */
+var AC_SIGN = '— ' + 'เอกราช ตั้งสุขเกษมสันติ์' + '\nMeBhumi Advisory';
+function acMessage(c, text) {
+  return 'คำตอบเบื้องต้น เคส ' + c.case_id + '\n\n' + String(text || '').trim() + '\n\n' + AC_SIGN;
+}
+function acClosed(c) { var x = sc().answer_close || null; return x && x.sent_at ? x : null; }
 function tabQuick() {
-  var c = S.c, st = sc(), qf = st.qf || {}, ops = st.opinions || [];
-  var last = ops.length ? ops[ops.length - 1] : null;
-  tabBox().innerHTML = '<p class="small muted">สำหรับเคสที่ตอบได้เลยโดยไม่ต้องส่ง Owner</p>' +
-    '<label class="f">ความเห็นถึงลูกค้า<textarea id="op" rows="6">' + esc(last ? (last.opinion || last.text || (typeof last === 'string' ? last : '')) : '') + '</textarea></label>' +
-    '<h2>ตัวเลขประกอบ</h2><div class="grid2">' + QF.map(function (q) { return '<label class="f">' + q[1] + '<input type="number" step="any" data-qf="' + q[0] + '" value="' + esc(qf[q[0]] || '') + '"></label>'; }).join('') + '</div>' +
-    '<label class="check"><input type="checkbox" id="op-notify" checked> แจ้งลูกค้าเมื่อปิดเคส</label>' +
-    '<div class="row" style="margin-top:8px"><button class="btn primary grow" id="op-send">Send opinion</button><button class="btn grow" id="op-close">Send and close case</button></div>' +
-    (/paid/.test(c.payment_status || '') ? '' : '<button class="btn wide gold" style="margin-top:12px" id="upgrade">Upgrade to paid</button>') +
-    (ops.length > 1 ? '<h2>ความเห็นก่อนหน้า</h2>' + ops.slice(0, -1).reverse().map(function (o) { return '<div class="card small">' + esc(o.at || o.sent_at || '') + '<div>' + esc(o.opinion || o.text || (typeof o === 'string' ? o : '')) + '</div></div>'; }).join('') : '');
-  var arg = function () { var q = {}; $$('[data-qf]').forEach(function (x) { if (x.value !== '') q[x.getAttribute('data-qf')] = Number(x.value); }); return { id: c.case_id, opinion: $('#op').value.trim(), qf: q }; };
-  $('#op-send').onclick = function () { var a = arg(); if (!a.opinion) return toast('เขียนความเห็นก่อน'); confirmSheet('ส่งความเห็นของ ' + c.case_id + '?', 'ความเห็นนี้จะถูกบันทึกและส่งตามที่ Hub ตั้งไว้', 'Send opinion', function () { act('ความเห็น ' + c.case_id, 'stratcomSendOpinion', a, 'ส่งความเห็นแล้ว'); }); };
-  $('#op-close').onclick = function () { var a = arg(); a.notifyClient = $('#op-notify').checked; if (!a.opinion) return toast('เขียนความเห็นก่อน'); confirmSheet('ปิดเคส ' + c.case_id + '?', a.notifyClient ? 'ระบบจะส่งความเห็นและแจ้งลูกค้าว่าเคสปิดแล้ว' : 'ปิดเคสโดยไม่แจ้งลูกค้า', 'Close case', function () { act('ปิดเคส ' + c.case_id, 'stratcomCloseCase', a, 'ปิดเคสแล้ว'); }); };
+  var c = S.c, done = acClosed(c), ops = sc().opinions || [];
+  var hist = ops.length ? '<h2>ความเห็นที่เคยส่ง</h2>' + ops.slice().reverse().map(function (o) { return '<div class="card small"><div class="muted">' + esc(o.at || o.sent_at || '') + '</div><div style="white-space:pre-line">' + esc(o.opinion || o.text || (typeof o === 'string' ? o : '')) + '</div></div>'; }).join('') : '';
+  if (done) {
+    tabBox().innerHTML = '<div class="ac-done"><div class="ac-k">Closed · sent on LINE</div><div class="small muted">' + esc(judgeTime(done.sent_at) || done.sent_at) + (done.to_name ? ' · ถึง ' + esc(done.to_name) : '') + '</div></div>' +
+      '<div class="ac-bubble">' + esc(done.message || '') + '</div>' + hist;
+    return;
+  }
+  var t = ojText(S.a);
+  tabBox().innerHTML = '<p class="small muted">ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
+    '<label class="f" for="ac-text">Judgement ของคุณ</label><textarea id="ac-text" rows="7" maxlength="4000" placeholder="คำตอบถึงลูกค้า เช่น ข้อสรุป เงื่อนไข และสิ่งที่ควรตรวจต่อ">' + esc(t) + '</textarea>' +
+    '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Exec ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
+    '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
+    '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
+    (/paid/.test(c.payment_status || '') ? '' : '<button class="btn wide" style="margin-top:8px" id="upgrade">Upgrade to paid</button>') + hist;
+  var ta = $('#ac-text'), err = $('#ac-err');
+  ta.oninput = function () { ojSet(this.value); S.ojEdit = c.case_id; saveDraftLocal(); };
+  var showErr = function (m) { err.textContent = m; err.hidden = false; };
+  $('#ac-go').onclick = function () {
+    var b = this, text = ta.value.trim(); err.hidden = true;
+    if (!text) { showErr('พิมพ์ Judgement ก่อน แล้วกดส่ง'); ta.focus(); return; }
+    if (!navigator.onLine && !DEMO) { showErr('ต้องต่ออินเทอร์เน็ตก่อน คำตอบถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง'); return; }
+    var msg = acMessage(c, text);
+    b.disabled = true; b.textContent = 'Checking…';
+    API.call('stratcomAnswerClose', { id: c.case_id, message: msg, judgement: text, dryRun: true }).then(function (p) {
+      b.disabled = false; b.textContent = 'Send on LINE & close';
+      p = p || {};
+      if (!p.ok) { showErr(p.error || 'ยังส่งทาง LINE ไม่ได้ เคสยังเปิดอยู่'); return; }
+      acConfirm(c, msg, text, p);
+    }, function (e) {
+      b.disabled = false; b.textContent = 'Send on LINE & close';
+      var m = (e && e.message) || '';
+      showErr(/unknown|not allowed|ไม่รู้จัก|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่ง LINE จากหน้านี้ เคสยังเปิดอยู่ ไม่มีอะไรส่งออกไป' : 'เช็กผู้รับไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง');
+    });
+  };
   if ($('#upgrade')) $('#upgrade').onclick = function () { confirmSheet('อัปเกรด ' + c.case_id + ' เป็นงานมีค่าบริการ?', 'เคสจะย้ายไปขั้นตอนชำระเงินตามที่ Hub ตั้งไว้', 'Upgrade', function () { act('อัปเกรด ' + c.case_id, 'stratcomUpgradeToPaid', { id: c.case_id }, 'อัปเกรดแล้ว'); }); };
+}
+/* The last look before the answer goes out: who gets it on LINE and the exact text. */
+function acConfirm(c, msg, text, p) {
+  var who = p.to_name || c.name || 'ลูกค้า', line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
+  sheet('<div class="sh-head"><h2>Send to ' + esc(who) + ' on LINE?</h2><button class="sh-x" id="sh-x" type="button" aria-label="Close">\u00d7</button></div>' +
+    (p.test ? '<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>' : '') +
+    '<div class="ac-to"><div><span>ถึง</span><b>' + esc(who) + '</b></div><div><span>ช่องทาง</span><b>' + esc(line) + '</b></div><div><span>เคส</span><b>' + esc(c.case_id) + '</b></div></div>' +
+    '<div class="ac-bubble">' + esc(msg) + '</div>' +
+    '<p class="small muted">เมื่อ LINE รับข้อความแล้ว เคสจะปิดเป็น "ผลพร้อมแล้ว" ส่งแล้วยกเลิกไม่ได้</p>' +
+    '<div class="sheet-foot"><div id="acf-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="acf-ok">Send & close case</button><button class="btn wide" style="margin-top:6px;border:0" id="sh-close">Cancel</button></div>');
+  $('#sh-x').onclick = closeSheet;
+  $('#acf-ok').onclick = function () {
+    var b = this, e1 = $('#acf-err'); e1.hidden = true; b.disabled = true; b.textContent = 'Sending…';
+    API.call('stratcomAnswerClose', { id: c.case_id, message: msg, judgement: text, expectTo: p.to_key || '' }).then(function (r) {
+      r = r || {};
+      if (!r.ok || !r.sent) { b.disabled = false; b.textContent = 'Send & close case'; e1.textContent = (r.error || 'LINE ไม่รับข้อความ') + ' · ยังไม่ได้ส่ง เคสยังเปิดอยู่'; e1.hidden = false; return; }
+      closeSheet();
+      S.ojEdit = null; clearTimeout(saveDraftLocal.t); DB.del('draft:' + c.case_id); S.dirty = false;
+      if (r.caseData && r.caseData.case_id) applyCase(r.caseData);
+      toast(r.test ? 'ส่งเข้า LINE ของคุณแล้ว (ทดสอบ)' : 'ส่งถึง ' + who + ' ทาง LINE แล้ว ปิดเคสแล้ว');
+      drawCase();
+    }, function (e) { b.disabled = false; b.textContent = 'Send & close case'; e1.textContent = 'ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' · เคสยังเปิดอยู่'; e1.hidden = false; });
+  };
 }
 
 /* ---------- Report: preview, QA, draft PDF, approve, release ---------- */
@@ -2000,6 +2053,11 @@ var Demo = (function () {
     stratcomSetExcludedCheck: function (p) { var c = find(p.id); c.excluded_check = p.excludedCheck + ' (' + nowText() + ')'; return dto(c); },
     stratcomUpgradeToPaid: function (p) { var c = find(p.id); c.tier = 'quick'; c.tier_raw = 'Quick Check'; c.payment_status = 'awaiting_slip'; return dto(c); },
     stratcomSendOpinion: function (p) { var c = find(p.id), s = st(c); s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
+    stratcomAnswerClose: function (p) { var c = find(p.id), s = st(c); if (!String(p.message || '').trim()) throw { code: 'error', message: 'ไม่มีข้อความ' };
+      var pv = { ok: true, test: true, to_name: c.name, to_line_name: 'Top (ทดสอบ)', to_key: 'U-demo' };
+      if (p.dryRun) return pv;
+      s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name, test: true }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
+      return Object.assign({ sent: true, caseData: dto(c) }, pv); },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
     stratcomReleaseResult: function (p) { var c = find(p.id); if (!c.answer || !c.answer.approved) throw { code: 'error', message: 'ยังไม่ได้อนุมัติ' }; c.status = 'result_ready'; c.result_url = samplePdf(['MeBhumi Advisory - result', 'Case ' + p.id, 'SAMPLE (demo data)']); return { caseData: dto(c), releaseResult: { ok: true, notified: !!p.notifyClient } }; },
