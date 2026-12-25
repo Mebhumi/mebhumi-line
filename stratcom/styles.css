@@ -494,7 +494,6 @@ h2.ih .ico{width:22px;height:22px}
 .of-tx b{font-size:16px;line-height:1.3}
 .of-tx small{font-size:13px;line-height:1.4;color:var(--muted)}
 .of-pr{font-weight:700;font-size:15px;white-space:nowrap;text-align:right}
-.of-opt:has(input[value=advisory]) .of-pr{font-weight:500;font-size:13px;color:var(--muted)}
 .of-amt{margin:0 0 4px}
 .of-amt label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
 .of-amt-box{display:flex;align-items:center;border:1px solid var(--line);background:var(--bg)}
@@ -508,3 +507,5 @@ h2.ih .ico{width:22px;height:22px}
 .of-block span{color:var(--muted);font-size:13px}
 .btn.quiet{border:0;background:none;color:var(--muted);font-weight:600;margin-top:6px}
 @media (max-width:380px){.of-opt{grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:12px}.of-ic{width:40px;height:40px}}
+.of-pr .muted{font-weight:500;font-size:13px}
+.of-amt-hint{margin-top:6px}

@@ -1597,40 +1597,49 @@ var OFFER_SVC = [['quick', 'Quick Check', 'ผู้เชี่ยวชาญ�
   ['advisory', 'Full Advisory', 'ที่ปรึกษาเต็มรูปแบบ นัดคุยได้']];
 function bahtFmt(v) { var n = String(v || '').replace(/[^0-9]/g, '').replace(/^0+/, ''); return n ? Number(n).toLocaleString('en-US') : ''; }
 function offerChoose(c) {
-  var cur = S.ofSvc || 'quick';
+  /* Each option has its own price for this case (Top, 26 Dec): Quick Check starts at the Config default (20 บาท), Full Advisory starts empty. */
+  var cur = S.ofSvc || 'quick', amts = S.ofAmts || (S.ofAmts = {}), lab = { quick: 'Quick Check', advisory: 'Full Advisory' };
   sheet(shHead('send', 'Offer paid work') +
     '<div id="ofs-block" class="of-block" role="alert" hidden></div>' +
     '<div class="of-list" role="radiogroup" aria-label="เลือกงานที่จะเสนอ">' + OFFER_SVC.map(function (o) {
       return '<label class="of-opt"><input class="sr" type="radio" name="of-svc" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '>' +
         '<span class="of-ic">' + ico(o[0]) + '</span><span class="of-tx"><b>' + o[1] + '</b><small>' + esc(o[2]) + '</small></span>' +
-        '<span class="of-pr" id="of-pr-' + o[0] + '">' + (o[0] === 'quick' ? '<span class="muted">…</span>' : 'ใส่ราคาเอง') + '</span></label>'; }).join('') + '</div>' +
-    '<div class="of-amt" id="of-amt-l"' + (cur === 'advisory' ? '' : ' hidden') + '><label for="of-amt">ราคา Full Advisory ของเคสนี้</label>' +
-    '<div class="of-amt-box"><input id="of-amt" type="text" inputmode="numeric" autocomplete="off" placeholder="50,000" value="' + esc(bahtFmt(S.ofAmt)) + '"><span>บาท</span></div></div>' +
+        '<span class="of-pr" id="of-pr-' + o[0] + '"></span></label>'; }).join('') + '</div>' +
+    '<div class="of-amt" id="of-amt-l"><label for="of-amt" id="of-amt-t"></label>' +
+    '<div class="of-amt-box"><input id="of-amt" type="text" inputmode="numeric" autocomplete="off" placeholder="0"><span>บาท</span></div><div class="of-amt-hint small muted" id="of-amt-h"></div></div>' +
     '<div class="sheet-foot"><div id="ofs-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofs-go">Preview offer</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
   var svc = function () { var r = document.querySelector('input[name="of-svc"]:checked'); return r ? r.value : 'quick'; };
-  var amtVal = function () { return Number(String($('#of-amt').value || '').replace(/[^0-9]/g, '')); };
-  $$('input[name="of-svc"]').forEach(function (r) { r.onchange = function () { S.ofSvc = svc(); $('#ofs-err').hidden = true; $('#of-amt-l').hidden = svc() !== 'advisory'; if (svc() === 'advisory') $('#of-amt').focus(); }; });
-  $('#of-amt').oninput = function () { var f = bahtFmt(this.value); this.value = f; S.ofAmt = f.replace(/,/g, ''); };
+  var num = function (v) { return Number(String(v || '').replace(/[^0-9]/g, '')); };
+  var cfgQuick = 0;
+  var paint = function () {
+    ['quick', 'advisory'].forEach(function (k) { var v = num(amts[k]); $('#of-pr-' + k).innerHTML = v > 0 ? esc(v.toLocaleString('en-US')) + ' บาท' : '<span class="muted">ใส่ราคาเอง</span>'; });
+    var k = svc(); $('#of-amt-t').textContent = 'ราคา ' + lab[k] + ' ของเคสนี้';
+    $('#of-amt-h').textContent = k === 'quick' && cfgQuick ? 'ค่าเริ่มต้น ' + cfgQuick.toLocaleString('en-US') + ' บาท จากแท็บ Config แก้ได้ทุกเคส' : '';
+  };
+  var load = function () { $('#of-amt').value = bahtFmt(amts[svc()]); paint(); };
+  $$('input[name="of-svc"]').forEach(function (r) { r.onchange = function () { S.ofSvc = svc(); $('#ofs-err').hidden = true; load(); $('#of-amt').focus(); }; });
+  $('#of-amt').oninput = function () { var f = bahtFmt(this.value); this.value = f; amts[svc()] = f.replace(/,/g, ''); paint(); };
+  load();
   /* Check up front whether this case can get an offer at all (no LINE customer, Config not filled, already paid).
-     Quick Check's price comes back from Config with the same check. */
+     The same check returns Quick Check's default price from Config. */
   var go = $('#ofs-go'), blocked = false;
   if (navigator.onLine || DEMO) API.call('stratcomUpgradeOffer', { id: c.case_id, service: 'quick', dryRun: true }).then(function (p) {
     p = p || {}; if (!$('#ofs-block')) return;
-    if (p.ok && p.price) { $('#of-pr-quick').textContent = Number(p.price).toLocaleString('en-US') + ' บาท'; return; }
-    $('#of-pr-quick').textContent = '—';
-    if (!p.ok) { blocked = true; var b0 = $('#ofs-block'); b0.innerHTML = ico('block') + '<div><b>ส่งข้อเสนอเคสนี้ไม่ได้</b><span>' + esc(p.error || 'ระบบไม่ยอมส่งข้อเสนอของเคสนี้') + '</span></div>'; b0.hidden = false; go.disabled = true; }
-  }, function () { if ($('#of-pr-quick')) $('#of-pr-quick').textContent = 'จาก Config'; });
+    if (p.price > 0) { cfgQuick = Number(p.price); if (!num(amts.quick)) { amts.quick = String(cfgQuick); if (svc() === 'quick') $('#of-amt').value = bahtFmt(amts.quick); } paint(); }
+    if (!p.ok && !p.missing) { blocked = true; var b0 = $('#ofs-block'); b0.innerHTML = ico('block') + '<div><b>ส่งข้อเสนอเคสนี้ไม่ได้</b><span>' + esc(p.error || 'ระบบไม่ยอมส่งข้อเสนอของเคสนี้') + '</span></div>'; b0.hidden = false; go.disabled = true; }
+  }, function () {});
   go.onclick = function () {
-    var b = this, e1 = $('#ofs-err'), k = svc(), amt = k === 'advisory' ? amtVal() : 0; e1.hidden = true;
+    var b = this, e1 = $('#ofs-err'), k = svc(), amt = num($('#of-amt').value); e1.hidden = true;
     var show = function (m) { e1.textContent = m; e1.hidden = false; };
     if (blocked) return;
-    if (k === 'advisory' && !(amt > 0)) { show('ใส่ราคา Full Advisory ของเคสนี้ก่อน'); $('#of-amt').focus(); return; }
+    if (!(amt > 0)) { show('ใส่ราคา ' + lab[k] + ' ของเคสนี้ก่อน'); $('#of-amt').focus(); return; }
     if (!navigator.onLine && !DEMO) return show('ต้องต่ออินเทอร์เน็ตก่อน ข้อเสนอถึงลูกค้าจะไม่เก็บไว้ส่งทีหลัง');
     b.disabled = true; b.textContent = 'Checking…';
     API.call('stratcomUpgradeOffer', { id: c.case_id, service: k, amount: amt, dryRun: true }).then(function (p) {
       b.disabled = false; b.textContent = 'Preview offer'; p = p || {};
       if (!p.ok) return show(p.error || 'ยังส่งข้อเสนอไม่ได้');
+      if (Number(p.price) !== amt) return show('ระบบหลังบ้านยังใช้ราคา ' + Number(p.price || 0).toLocaleString('en-US') + ' บาท ไม่ตรงกับที่คุณใส่ ยังไม่ได้ส่ง');
       offerConfirm(c, p, k, amt);
     }, function (e) { b.disabled = false; b.textContent = 'Preview offer'; var m = (e && e.message) || ''; show(/unknown|not allowed|no such/i.test(m) ? 'ระบบหลังบ้านยังไม่รองรับการส่งข้อเสนอ ไม่มีอะไรส่งออกไป' : 'เช็กไม่สำเร็จ: ' + (m || 'เกิดข้อผิดพลาด') + ' ยังไม่ได้ส่ง'); });
   };
@@ -2186,7 +2195,7 @@ var Demo = (function () {
       if (ac0 && ac0.sent_at) { if (ac0.paid_sent_at || !(o0 && o0.service === 'quick' && c.payment_status === 'paid')) return { ok: false, error: 'เคสนี้ส่งคำตอบทาง LINE ไปแล้วเมื่อ ' + (ac0.paid_sent_at || ac0.sent_at) }; ac0.paid_sent_at = new Date().toISOString(); ac0.paid_message = p.message; c.status = 'result_ready'; return Object.assign({ sent: true, caseData: dto(c) }, pv); }
       s.answer_close = { sent_at: new Date().toISOString(), message: p.message, to_name: c.name }; c.answer = c.answer || {}; c.answer.judgement = String(p.judgement || '').split('\n').filter(Boolean); c.status = 'result_ready';
       return Object.assign({ sent: true, caseData: dto(c) }, pv); },
-    stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = adv ? Number(p.amount) : 20;
+    stratcomUpgradeOffer: function (p) { var c = find(p.id), s = st(c), adv = p.service === 'advisory', price = Number(p.amount) > 0 ? Number(p.amount) : (adv ? 0 : 20);
       if (/BACKTEST/i.test(String(c.question || '') + String(c.name || '')) || /[?&]noline=1/.test(location.search)) return { ok: false, error: 'เคสนี้ไม่มี LINE ของลูกค้า (อาจมาจากเว็บหรืออีเมล) จึงส่งข้อเสนอทาง LINE ไม่ได้' };
       if (!(price > 0)) return { ok: false, missing: true, error: 'ยังส่งข้อเสนอไม่ได้ ต้องใส่ ราคา Full Advisory ของเคสนี้ ก่อน' };
       var msg = 'MeBhumi Advisory · เคส ' + c.case_id + '\n' + (adv ? 'เรื่องนี้ควรทำเป็นงาน Full Advisory: งานที่ปรึกษาเต็มรูปแบบตามสายบริการ พร้อมนัดคุย' : 'ถ้าต้องการคำตอบด่วน เราแนะนำ Quick Check: ผู้เชี่ยวชาญตอบคำถามของคุณทางแชทแบบเร่งด่วน เคสเป็นความลับ') + '\nค่าบริการ ' + price.toLocaleString('en-US') + ' บาท ชำระผ่าน PromptPay (ตัวอย่าง)\nส่งสลิปในแชตนี้ได้เลย เราเริ่มงานทันทีที่ยืนยันยอด';
