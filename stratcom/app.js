@@ -461,7 +461,7 @@ function pickCase() {
 
 /* Report area: the overall judgement first, then the report itself */
 function tabReportArea() {
-  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Exec</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
+  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Executive</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
   $$('[data-rep]').forEach(function (b) { b.onclick = function () { S.rep = b.getAttribute('data-rep'); tabReportArea(); }; });
   renderInto($('#rep-in'), S.rep === 'pdf' ? tabReport : tabJudge);
 }
@@ -922,13 +922,13 @@ function autoExec() {
   var first = !cur.split('\n').some(isAutoLine);
   setExecText(merged);
   if (S.tab === 'report' && S.rep !== 'pdf') judgeAgain();
-  if (S.dirty) { saveDraftLocal(); return toast((first ? 'Exec drafted the summary' : 'Exec updated the Owner lines') + ' · tap Save'); }
+  if (S.dirty) { saveDraftLocal(); return toast((first ? 'Executive summary drafted' : 'Executive summary: Owner lines updated') + ' · tap Save'); }
   var id = S.c.case_id;
-  doWork('Exec summary ' + id, 'stratcomSaveDecision', { id: id, casePatch: {} }, { base: S.base, mine: cleanAnswer(S.a), force: false }).then(function (r) {
+  doWork('Executive summary ' + id, 'stratcomSaveDecision', { id: id, casePatch: {} }, { base: S.base, mine: cleanAnswer(S.a), force: false }).then(function (r) {
     if (!r || r.queued) return;
     if (r.conflict) { saveDraftLocal(); return; }
     if (r.result && r.result.case_id && S.c && S.c.case_id === id) { applyCase(r.result); drawCase(); }
-    toast(first ? 'Exec drafted the summary from the Owners' : 'Exec updated the Owner lines');
+    toast(first ? 'Executive summary drafted from the Owners' : 'Executive summary: Owner lines updated');
   }, function () { saveDraftLocal(); });
 }
 function drawDesk(k) {
@@ -1426,7 +1426,7 @@ function tabJudge() {
   tabBox().innerHTML = '<h2>สรุปจากทุก Owner</h2>' + digestHtml() + decideHtml(dItems) +
     '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
     '<h2><label for="bl">Executive summary</label></h2><p class="small muted">บทวิเคราะห์รวมจากทุก Owner: ข้อสรุป เหตุผล ความเสี่ยง และเงื่อนไข ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
-    (heads.length ? '<p class="small muted" style="margin:0 0 6px">' + (chainDone() ? 'Exec เขียนบรรทัดของ Owner ให้เองและอัปเดตเมื่อ Owner คำนวณใหม่ บรรทัดที่คุณเขียนเองจะไม่ถูกแตะ' : 'Exec จะร่างบรรทัดของ Owner ให้เองเมื่อ Owner ทุกตัวส่งผลครบ') + '</p><button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Redraft from Owners</button>' : '') +
+    (heads.length ? '<p class="small muted" style="margin:0 0 6px">' + (chainDone() ? 'Executive เขียนบรรทัดของ Owner ให้เองและอัปเดตเมื่อ Owner คำนวณใหม่ บรรทัดที่คุณเขียนเองจะไม่ถูกแตะ' : 'Executive จะร่างบรรทัดของ Owner ให้เองเมื่อ Owner ทุกตัวส่งผลครบ') + '</p><button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Redraft from Owners</button>' : '') +
     '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
     ojHtml() +
@@ -1507,7 +1507,7 @@ function tabQuick() {
   var waitPay = !!(acOffer(c) && acOffer(c).sent_at) || /awaiting_slip|slip_uploaded|^paid$/.test(String(c.payment_status || ''));
   tabBox().innerHTML = (waitPay ? acOfferHtml(c) : '') + '<p class="small muted"' + (waitPay ? ' style="margin-top:14px"' : '') + '>ตอบลูกค้าด้วย Judgement ของคุณแล้วจบเคส ไม่ต้องส่ง Owner คำตอบไปถึงลูกค้าทาง LINE ทันทีที่กดยืนยัน</p>' +
     '<label class="f" for="ac-text">Judgement ของคุณ</label><textarea id="ac-text" rows="7" maxlength="4000" placeholder="คำตอบถึงลูกค้า เช่น ข้อสรุป เงื่อนไข และสิ่งที่ควรตรวจต่อ">' + esc(t) + '</textarea>' +
-    '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Exec ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
+    '<p class="small muted" style="margin:4px 0 0">ข้อความเดียวกับ Judgement ในหน้า Executive ระบบเติมหัวข้อเคสและชื่อคุณให้</p>' +
     '<div id="ac-err" class="banner warn" role="alert" hidden style="margin-top:10px"></div>' +
     '<button class="sq main wide-sq" id="ac-go" style="margin-top:12px;width:100%">Send on LINE & close</button>' +
     (waitPay ? '' : acOfferHtml(c)) + hist;
