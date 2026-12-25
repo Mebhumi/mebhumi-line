@@ -387,3 +387,25 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .hand-to{font-size:13px;font-weight:700;margin-bottom:2px}
 .hand-k{font-size:12px;font-weight:600;color:var(--muted);margin-right:4px}
 .hand-w .hand-k{color:var(--bad)}
+/* Executive summary page and messages to an Owner (25 Dec) */
+.rp-q{font-size:13px;margin:6px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+.rp-q span,.dg-q::before{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.dg-list{display:flex;flex-direction:column;gap:8px}
+.dg{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);cursor:pointer;font:inherit;color:inherit}
+.dg-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.dg-q{font-size:13px;color:var(--muted);margin-bottom:4px}
+.dg-q::before{content:'คำถามที่ตอบ';display:inline;margin-right:6px}
+.dg-hl{font-size:15px;line-height:1.5}
+.dg-f{display:grid;gap:4px;margin-top:8px}
+.dg-f div{display:flex;justify-content:space-between;gap:10px;font-size:13px;border-top:1px solid var(--line);padding-top:4px}
+.dg-f span{color:var(--muted)}
+.dg-f b{text-align:right}
+.dg-more{font-size:13px;color:var(--muted);margin-top:8px;text-align:right}
+.dc{border-left:4px solid var(--bad)}
+.dc-i{font-size:14px;padding:6px 0;border-top:1px solid var(--line)}
+.dc-i:first-child{border-top:0;padding-top:0}
+.om-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}
+.om-i{align-self:flex-end;max-width:90%;background:var(--soft);border:1px solid var(--line);border-radius:12px 12px 2px 12px;padding:8px 10px}
+.om-meta{font-size:11px;color:var(--muted)}
+.om-t{white-space:pre-line;font-size:14px}
+.om-act{margin-top:8px}
