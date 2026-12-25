@@ -459,7 +459,7 @@ function pickCase() {
 
 /* Report area: the overall judgement first, then the report itself */
 function tabReportArea() {
-  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Summary</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
+  tabBox().innerHTML = '<div class="tabs sub" role="tablist"><button data-rep="judge" class="' + (S.rep !== 'pdf' ? 'on' : '') + '">1 Executive summary</button><button data-rep="pdf" class="' + (S.rep === 'pdf' ? 'on' : '') + '">2 Export</button></div><div id="rep-in"></div>';
   $$('[data-rep]').forEach(function (b) { b.onclick = function () { S.rep = b.getAttribute('data-rep'); tabReportArea(); }; });
   renderInto($('#rep-in'), S.rep === 'pdf' ? tabReport : tabJudge);
 }
@@ -734,9 +734,9 @@ function tabOwners() {
     body = '<div class="empty"><b>' + esc(ownerName(k)) + ' ยังไม่มีผล</b><p class="small muted">' + (st0 ? 'สถานะตอนนี้: ' + esc(chainLabel(st0)) + ' ผลจะขึ้นที่นี่เมื่อ ' + esc(ownerName(k)) + ' ส่งกลับ' : 'ยังไม่ได้ส่งงานให้ ' + esc(ownerName(k)) + ' ในเคสนี้') + '</p>' +
       (st0 ? '' : '<button class="sq main wide-sq" id="ho-one"' + (screened() ? '' : ' disabled') + '>Hand off to ' + esc(ownerName(k)) + '</button>') + '</div>';
   } else {
-    body = ownerResultHtml(s, k) + judgeHtml(s, k) +
+    body = ownerResultHtml(s, k) + ownerMsgHtml(k) +
       '<div class="row" style="margin-top:8px"><label class="check"><input type="checkbox" id="rv"' + (s.reviewed ? ' checked' : '') + '> ตรวจแล้ว</label><label class="check"><input type="checkbox" id="inc"' + (s.include !== false ? ' checked' : '') + '> ใส่ในรายงาน</label></div>' +
-      '<button class="sq wide-sq" style="margin-top:10px" id="save-one"' + (S.dirty ? '' : ' hidden') + '>Save</button><p class="small muted" id="autosave">' + (judgeComposing(s, k) ? 'พิมพ์แล้วเก็บในเครื่องให้อัตโนมัติ' : '') + '</p>';
+      '<button class="sq wide-sq" style="margin-top:10px" id="save-one"' + (S.dirty ? '' : ' hidden') + '>Save</button>';
   }
   var extra = k === 'calq' ? '<details class="info-box" id="ox"><summary>Calq inputs (HABU + feasibility)</summary><div id="ox-in"></div></details>'
             : k === 'valiq' ? '<details class="info-box" id="ox"><summary>Valiq A2: comparables</summary><div id="ox-in"></div></details>' : '';
@@ -750,9 +750,9 @@ function tabOwners() {
     var showSave = function () { var b = $('#save-one'); if (b) b.hidden = false; };
     $('#rv').onchange = function () { s.reviewed = this.checked; saveDraftLocal(); showSave(); };
     $('#inc').onchange = function () { s.include = this.checked; saveDraftLocal(); showSave(); };
-    $('#save-one').onclick = function () { judgeSend(s, k, true); };
-    wireJudge(s, k);
+    $('#save-one').onclick = function () { saveAnswer(); };
   }
+  wireOwnerMsg(k);
   wireDE(k);
   if (S.desk && S.desk.caseId === S.c.case_id) drawDesk(k);
   else API.call('stratcomOwnerGetCaseDesk', S.c.case_id).then(function (d) { S.desk = d; if (S.tab === 'owners' && S.sel === k) drawDesk(k); }, function (e) { var el = $('#desk'); if (el) el.innerHTML = '<p class="bad small">' + esc(e.message || 'โหลด Owner Desk ไม่ได้') + '</p>'; });
@@ -761,47 +761,131 @@ function tabOwners() {
    photo and name, and Edit and Delete. Edit and Delete save straight to the case (stratcomSaveDecision). */
 var EXPERT = { name: 'เอกราช ตั้งสุขเกษมสันติ์', photo: 'icons/expert.jpg' };
 function savedSec(k) { return ((S.c && S.c.answer && S.c.answer.sections) || []).filter(function (x) { return secKey(x) === k; })[0] || {}; }
-function judgeSaved(s, k) { var j = String(s.judge || '').trim(); return !!j && j === String(savedSec(k).judge || '').trim(); }
-function judgeComposing(s, k) { return S.jEdit === S.c.case_id + ':' + k || !String(s.judge || '').trim(); }
 function judgeTime(v) {
   var d = v ? new Date(v) : null; if (!d || isNaN(d)) return '';
   var p = function (n) { return ('0' + n).slice(-2); };
   return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
-function judgeHtml(s, k) {
-  var head = '<h2><label for="judge-one">Judgement ของคุณต่อผล ' + esc(ownerName(k)) + '</label></h2>';
-  if (judgeComposing(s, k)) {
-    var editing = !!String(savedSec(k).judge || '').trim();
-    return head + '<div class="jmsg-compose"><textarea id="judge-one" rows="4" placeholder="เห็นด้วยไหม ต้องปรับตรงไหน ใช้ในบทสรุปอย่างไร">' + esc(s.judge || '') + '</textarea>' +
-      '<div class="row" style="margin-top:8px">' + (editing ? '<button class="btn grow" id="j-cancel">Cancel</button>' : '') +
-      '<button class="btn primary grow" id="j-send">' + (editing ? 'Save changes' : 'Send') + '</button></div></div>';
+/* Messages to one Owner (Top, 25 Dec): extra data or an instruction for that Owner, saved to the case inputs the
+   Owner reads, with Send & recalculate to run it again. They are a conversation with the Owner and stay out of the
+   report and the PDF. Each message gets its own label with the time, so earlier ones are kept. */
+function msgQ(k) { return 'ข้อความถึง ' + ownerName(k); }
+function ownerMsgs(k) {
+  var inputs = sc().inputs || {}, a = msgQ(k), b = replyQ(k);
+  return Object.keys(inputs).map(function (key) { return inputs[key]; }).filter(function (x) { var q = String((x && x.q) || ''); return x && (q.indexOf(a) === 0 || q.indexOf(b) === 0) && inputVal(x); })
+    .sort(function (x, y) { return String(x.at || '') < String(y.at || '') ? -1 : String(x.at || '') > String(y.at || '') ? 1 : 0; });
+}
+function ownerMsgHtml(k) {
+  var name = esc(ownerName(k)), list = ownerMsgs(k).slice(-5), key = S.c.case_id + ':' + k;
+  return '<h2><label for="om-text">Message to ' + name + '</label></h2><p class="small muted">ส่งข้อมูลเพิ่มหรือขอให้ ' + name + ' คิดใหม่ ข้อความนี้ไม่ออกไปในรายงาน</p>' +
+    (list.length ? '<div class="om-list">' + list.map(function (m) {
+      return '<div class="om-i"><div class="om-meta">' + esc(m.at ? m.at : 'ยังไม่ซิงค์') + '</div><div class="om-t">' + esc(inputVal(m)) + '</div></div>'; }).join('') + '</div>' : '') +
+    '<textarea id="om-text" rows="3" maxlength="2000" placeholder="เช่น ความลึกแปลง 140 ม. ให้คิดใหม่แบบอาคารเดียว">' + esc((S.omDraft || {})[key] || '') + '</textarea>' +
+    '<div id="om-err" class="banner warn" role="alert" hidden></div>' +
+    '<div class="row om-act"><button class="btn grow" id="om-save">Send only</button><button class="btn primary grow" id="om-run"' + (screened() ? '' : ' disabled') + '>Send & recalculate</button></div>';
+}
+function wireOwnerMsg(k) {
+  var t = $('#om-text'); if (!t) return;
+  var key = S.c.case_id + ':' + k; S.omDraft = S.omDraft || {};
+  t.oninput = function () { S.omDraft[key] = this.value; };
+  var go = function (run, b) {
+    var c = S.c, txt = t.value.trim(), err = $('#om-err'), label = b.textContent;
+    err.hidden = true;
+    if (!txt) { err.textContent = 'พิมพ์ข้อความก่อน แล้วกดส่ง'; err.hidden = false; t.focus(); return; }
+    var reset = function (m) { b.disabled = false; b.textContent = label; if (m) { err.textContent = m; err.hidden = false; } };
+    b.disabled = true; b.textContent = 'Sending…';
+    var q = msgQ(k) + ' · ' + new Date().toISOString().slice(0, 16).replace('T', ' ');
+    doWork(msgQ(k) + ' ' + c.case_id, 'stratcomChainSaveInput', { id: c.case_id, key: 'need', need: q, value: txt }).then(function (r) {
+      var res = r && r.result; if (res && res.case_id) applyCase(res); else if (res && res.caseData && res.caseData.case_id) applyCase(res.caseData);
+      else { var st = sc(); st.inputs = st.inputs || {}; st.inputs['need_local:' + q] = { v: txt, at: '', q: q }; }
+      delete S.omDraft[key];
+      if (r && r.queued) { toast('ออฟไลน์อยู่ เก็บข้อความไว้ส่งเมื่อออนไลน์'); drawCase(); return null; }
+      if (!run) { toast('ส่งข้อความถึง ' + ownerName(k) + ' แล้ว ใช้ในรอบคำนวณถัดไป'); drawCase(); return null; }
+      return doWork('คำนวณใหม่ ' + ownerName(k) + ' ' + c.case_id, 'stratcomHandOff', { id: c.case_id, owners: [k] }).then(function (r2) {
+        if (r2.conflict) { drawCase(); toast('บันทึกข้อความแล้ว แต่เคสถูกแก้จากที่อื่น ยังไม่ได้สั่งคำนวณใหม่'); return; }
+        if (r2.queued) { drawCase(); return; }
+        var res2 = r2.result; if (res2 && res2.case_id) applyCase(res2); else if (res2 && res2.caseData && res2.caseData.case_id) applyCase(res2.caseData);
+        toast('ส่งแล้ว ' + ownerName(k) + ' กำลังคำนวณใหม่'); drawCase();
+        API.call('adminListHandoffs', c.case_id).then(function (h) { S.hos = Array.isArray(h) ? h : ((h && h.handoffs) || []); if (S.tab === 'owners') drawCase(); }, function () {});
+      });
+    }).catch(function (e) { reset('ส่งไม่สำเร็จ: ' + ((e && e.message) || 'เกิดข้อผิดพลาด') + ' ลองอีกครั้ง'); });
+  };
+  $('#om-save').onclick = function () { go(false, this); };
+  $('#om-run').onclick = function () { go(true, this); };
+}
+/* Your Judgement on the whole case, on the Executive summary page only. Once saved it shows like a sent message,
+   with your photo and name, and Edit and Delete. It goes into the report as the adviser's judgement. */
+function ojText(a) { return [].concat((a && a.judgement) || []).map(String).filter(function (x) { return x.trim(); }).join('\n'); }
+function ojSaved() { var t = ojText(S.a).trim(); return !!t && t === ojText(S.c && S.c.answer).trim(); }
+function ojComposing() { return S.ojEdit === S.c.case_id || !ojText(S.a).trim(); }
+function ojHtml() {
+  var head = '<h2><label for="oj-text">Judgement ของคุณ</label></h2>';
+  if (ojComposing()) {
+    var editing = !!ojText(S.c && S.c.answer).trim();
+    return head + '<p class="small muted">ความเห็นและการตัดสินของคุณต่อทั้งเคส ออกไปในรายงานพร้อมรูปและชื่อของคุณ</p><div class="jmsg-compose"><textarea id="oj-text" rows="5" placeholder="เห็นด้วยกับข้อสรุปไหม เงื่อนไขที่ต้องมี และสิ่งที่ต้องตรวจต่อ">' + esc(ojText(S.a)) + '</textarea>' +
+      '<div class="row" style="margin-top:8px">' + (editing ? '<button class="btn grow" id="oj-cancel">Cancel</button>' : '') +
+      '<button class="btn primary grow" id="oj-send">' + (editing ? 'Save changes' : 'Send') + '</button></div></div>';
   }
-  var saved = judgeSaved(s, k), at = judgeTime(s.judgeAt);
+  var saved = ojSaved(), at = judgeTime(S.a.judgementAt);
   return head + '<div class="jmsg" role="group" aria-label="Judgement ของ ' + esc(EXPERT.name) + '">' +
     '<div class="jmsg-who"><img class="jmsg-ph" src="' + EXPERT.photo + '" alt="" width="40" height="40"><div class="jmsg-id"><b>' + esc(EXPERT.name) + '</b>' +
       '<small>' + (saved ? 'Sent' + (at ? ' · ' + esc(at) : '') : 'Not sent yet') + '</small></div></div>' +
-    '<div class="jmsg-text">' + esc(String(s.judge).trim()) + '</div>' +
-    '<div class="jmsg-act">' + (saved ? '' : '<button class="btn primary" id="j-send">Send</button>') +
-      '<button class="btn" id="j-edit">Edit</button><button class="btn danger" id="j-del">Delete</button></div></div>';
+    '<div class="jmsg-text">' + esc(ojText(S.a)) + '</div>' +
+    '<div class="jmsg-act">' + (saved ? '' : '<button class="btn primary" id="oj-send">Send</button>') +
+      '<button class="btn" id="oj-edit">Edit</button><button class="btn danger" id="oj-del">Delete</button></div></div>';
 }
-function judgeSend(s, k, keepEmpty) {
-  if (!keepEmpty && !String(s.judge || '').trim()) return toast('พิมพ์ Judgement ก่อน');
-  if (String(s.judge || '').trim() && !judgeSaved(s, k)) s.judgeAt = new Date().toISOString();
-  S.jEdit = null; clearTimeout(saveDraftLocal.t);   // a draft timer firing after the save would bring the old text back
-  var id = S.c.case_id;
-  return saveAnswer().then(function () { if (S.c && S.c.case_id === id && S.tab === 'owners' && S.sel === k) tabOwners(); });
+function ojSet(v) { S.a.judgement = String(v || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
+function ojSend(keepEmpty) {
+  if (!keepEmpty && !ojText(S.a).trim()) return toast('พิมพ์ Judgement ก่อน');
+  if (ojText(S.a).trim() && !ojSaved()) S.a.judgementAt = new Date().toISOString();
+  S.ojEdit = null; clearTimeout(saveDraftLocal.t);   // a draft timer firing after the save would bring the old text back
+  return saveAnswer();
 }
-function wireJudge(s, k) {
-  var t = $('#judge-one');
-  if (t) t.oninput = function () { s.judge = this.value; S.jEdit = S.c.case_id + ':' + k; saveDraftLocal(); };
-  if ($('#j-send')) $('#j-send').onclick = function () { if (t) s.judge = t.value; judgeSend(s, k); };
-  if ($('#j-cancel')) $('#j-cancel').onclick = function () { var o = savedSec(k); s.judge = o.judge || ''; s.judgeAt = o.judgeAt || ''; S.jEdit = null;
+function wireOJ() {
+  var t = $('#oj-text');
+  if (t) t.oninput = function () { ojSet(this.value); S.ojEdit = S.c.case_id; saveDraftLocal(); };
+  if ($('#oj-send')) $('#oj-send').onclick = function () { if (t) ojSet(t.value); ojSend(); };
+  if ($('#oj-cancel')) $('#oj-cancel').onclick = function () { var o = (S.c && S.c.answer) || {}; S.a.judgement = clone(o.judgement || []); S.a.judgementAt = o.judgementAt || ''; S.ojEdit = null;
     if (decisionPrint(S.a) === S.base) { clearTimeout(saveDraftLocal.t); DB.del('draft:' + S.c.case_id); S.dirty = false; } else saveDraftLocal();
-    tabOwners(); };
-  if ($('#j-edit')) $('#j-edit').onclick = function () { S.jEdit = S.c.case_id + ':' + k; tabOwners(); var x = $('#judge-one'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } };
-  if ($('#j-del')) $('#j-del').onclick = function () {
-    confirmSheet('ลบ Judgement ต่อผล ' + ownerName(k) + '?', 'ข้อความนี้จะถูกลบออกจากเคสและไม่ไปอยู่ในรายงาน', 'Delete', function () { s.judge = ''; s.judgeAt = ''; judgeSend(s, k, true); });
+    judgeAgain(); };
+  if ($('#oj-edit')) $('#oj-edit').onclick = function () { S.ojEdit = S.c.case_id; judgeAgain(); var x = $('#oj-text'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } };
+  if ($('#oj-del')) $('#oj-del').onclick = function () {
+    confirmSheet('ลบ Judgement ของคุณ?', 'ข้อความนี้จะถูกลบออกจากเคสและไม่ไปอยู่ในรายงาน', 'Delete', function () { S.a.judgement = []; S.a.judgementAt = ''; ojSend(true); });
   };
+}
+/* The Owners' key conclusions in one place, the points only the summary can settle, and a draft built from them */
+function digestSecs() { return OWNERS.map(function (o) { return { k: o[0], s: sectionOf(o[0]) }; }).filter(function (x) { return hasResult(x.s) && x.s.include !== false && !x.s.hide; }); }
+function verdictShort(v) { return String(v || '').split('·')[0].trim(); }
+function digestHtml() {
+  var secs = digestSecs();
+  if (!secs.length) return '<div class="empty"><b>ยังไม่มีผลจาก Owner</b><p class="small muted">กด Hand off แล้วสรุปของแต่ละ Owner จะมารวมที่นี่</p></div>';
+  return '<div class="dg-list">' + secs.map(function (x) {
+    var s = x.s, v = verdictShort(s.verdict), figs = [].concat(s.figures || []).filter(function (f) { return f && !f.off && f.show !== false && (f.k || f.v); }).slice(0, 3);
+    return '<button class="dg" data-dg="' + x.k + '"><div class="dg-h"><b>' + esc(ownerName(x.k)) + '</b>' + (v ? '<span class="badge">' + esc(v) + '</span>' : '') + '</div>' +
+      (ownerQ(s) ? '<div class="dg-q">' + mdInline(esc(ownerQ(s))) + '</div>' : '') +
+      (s.headline || s.hc ? '<div class="dg-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
+      (figs.length ? '<div class="dg-f">' + figs.map(function (f) { return '<div><span>' + mdInline(esc(f.k || '')) + '</span><b>' + mdInline(esc(f.v !== undefined ? f.v : '')) + '</b></div>'; }).join('') + '</div>' : '') +
+      '<div class="dg-more">Open ' + esc(ownerName(x.k)) + ' ›</div></button>';
+  }).join('') + '</div>';
+}
+function decideItems() {
+  var out = [];
+  digestSecs().forEach(function (x) {
+    [].concat(x.s.next_steps || []).forEach(function (l) { if (!isHand(l)) return; var m = String(l).match(HAND_RE); if (m && /สรุปผลรวม|summary/i.test(m[1] || '')) out.push({ k: x.k, t: String(l).replace(HAND_RE, '').trim() }); });
+    [].concat(x.s.red_flags || []).forEach(function (l) { if (/ตัวเลขขัดกับ/.test(String(l))) out.push({ k: x.k, t: String(l).trim() }); });
+  });
+  return out;
+}
+function decideHtml(items) {
+  if (!items.length) return '';
+  return '<h2>ประเด็นที่ต้องตัดสิน <span class="muted small">(' + items.length + ')</span></h2><div class="card dc">' + items.map(function (i) {
+    return '<div class="dc-i"><b>' + esc(ownerName(i.k)) + '</b> ' + mdInline(esc(i.t)) + '</div>'; }).join('') + '</div>';
+}
+function draftLines() {
+  var lines = digestSecs().map(function (x) { var v = verdictShort(x.s.verdict), h = String(x.s.headline || x.s.hc || '').replace(/\s+/g, ' ').trim(); return h || v ? '- ' + ownerName(x.k) + ': ' + (v ? v + ' · ' : '') + h : ''; }).filter(Boolean);
+  var d = decideItems();
+  if (d.length) lines.push('ต้องตัดสิน: ' + d.map(function (i) { return ownerName(i.k) + ' ' + i.t; }).join(' / '));
+  return lines;
 }
 function drawDesk(k) {
   var el = $('#desk'); if (!el) return;
@@ -952,6 +1036,8 @@ function blockList(title, arr, cls) {
    "ส่งต่อ <Owner>: ตรวจแล้ว ... ระวัง ...", and labels each finding with its topic ("ผังเมือง: ..."). These lines are
    shown apart from the Owner's own steps, and findings are grouped under their topic in the Owner's order. */
 var HAND_RE = /^\s*ส่งต่อ\s*(Nitiq|Calq|Rooq|Valiq|Finq|สรุปผลรวม|summary)?\s*[:：]\s*/i;
+var Q_RE = /^\s*คำถามที่ตอบ\s*[:：]\s*/;
+function ownerQ(s) { var q = [].concat((s && s.assumptions) || []).filter(function (x) { return typeof x === 'string' && Q_RE.test(x); })[0]; return q ? q.replace(Q_RE, '').trim() : ''; }
 function isHand(x) { return typeof x === 'string' && HAND_RE.test(x); }
 function topicSplit(x) {
   if (typeof x !== 'string') return null;
@@ -1202,10 +1288,11 @@ function ownerResultHtml(s, k) {
   var body;
   if (cur === 'sum') body =
     '<div class="row between"><span class="small muted">' + esc(ownerName(k)) + (s.returnedAt ? ' · ส่งกลับ ' + esc(s.returnedAt) : '') + '</span>' + (s.confidence ? '<span class="badge soft">ความเชื่อมั่น ' + esc(s.confidence) + '</span>' : '') + '</div>' +
+    (ownerQ(s) ? '<div class="rp-q"><span>คำถามที่ตอบ</span>' + mdInline(esc(ownerQ(s))) + '</div>' : '') +
     (s.verdict ? '<div class="rp-verdict">' + mdInline(esc(s.verdict)) + '</div>' : '') +
     (s.headline || s.hc ? '<div class="rp-hl">' + mdInline(esc(s.headline || s.hc)) + '</div>' : '') +
     groupedList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + (s.sec && s.sec.H ? sec2hBlock(s.sec) : '') + figList([].concat(s.figures || []));
-  else if (cur === 'find') body = groupedList('ข้อค้นพบ', offList(s, 'findings')) + groupedList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions')) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps').filter(function (x) { return !isHand(x); })) + handBlock(offList(s, 'next_steps'));
+  else if (cur === 'find') body = groupedList('ข้อค้นพบ', offList(s, 'findings')) + groupedList('สัญญาณเตือน', offList(s, 'red_flags'), 'bad') + blockList('สมมติฐาน', offList(s, 'assumptions').filter(function (x) { return !(typeof x === 'string' && Q_RE.test(x)); })) + blockList('ขั้นตอนถัดไป', offList(s, 'next_steps').filter(function (x) { return !isHand(x); })) + handBlock(offList(s, 'next_steps'));
   else if (cur === 'comp') { var cs = compsLL([].concat(s.competitors || [])); body = (compMap(cs) || (needGeo() ? '<p class="small muted" id="map-wait">กำลังโหลดแผนที่…</p>' : '<p class="small muted">ยังไม่มีพิกัดแปลง จึงแสดงแผนที่ไม่ได้</p>')) + compCards(cs); }
   else if (cur === 'map') body = '<div class="rp-blk"><div class="rp-t">ตำแหน่งแปลง</div>' + siteMapHtml() + '</div>' + landFacts();
   else if (cur === '2h' && !(s.sec && s.sec.H)) {
@@ -1291,12 +1378,14 @@ var SNIP_LABEL = { '[F]': 'Fact', '[A]': 'Assumption', '[J]': 'Judgement' };
 function judgeAgain() { var box = $('#rep-in'); if (box) renderInto(box, tabJudge); else tabJudge(); }
 function tabJudge() {
   var a = S.a;
-  var heads = (a.sections || []).filter(function (x) { return x && x.include !== false && (x.headline || x.hc); });
-  tabBox().innerHTML = '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
-    '<h2><label for="bl">บทสรุป</label></h2><p class="small muted">เขียนรวมได้ทั้งข้อสรุป เหตุผล ความเสี่ยง สมมติฐาน และข้อเท็จจริงพร้อมที่มา ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
-    (heads.length ? '<button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Insert ' + heads.length + ' Owner headlines</button>' : '') +
+  var heads = draftLines(), dItems = decideItems();
+  tabBox().innerHTML = '<h2>สรุปจากทุก Owner</h2>' + digestHtml() + decideHtml(dItems) +
+    '<h2>ผลการตัดสินใจ</h2><div class="sq-grid v3">' + VERDICTS.map(function (v) { return '<button class="sq' + (a.verdict === v ? ' on' : '') + '" data-v="' + esc(v) + '" aria-pressed="' + (a.verdict === v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
+    '<h2><label for="bl">Executive summary</label></h2><p class="small muted">บทวิเคราะห์รวมจากทุก Owner: ข้อสรุป เหตุผล ความเสี่ยง และเงื่อนไข ขึ้นบรรทัดใหม่เมื่อเป็นอีกประเด็น</p>' +
+    (heads.length ? '<button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Draft from Owner results</button>' : '') +
     '<textarea id="bl" rows="12">' + esc(a.bottomLine) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
+    ojHtml() +
     '<h2><label for="nx">ขั้นตอนถัดไป</label></h2><select id="nx">' + Object.keys(ROUTES).map(function (k) { return '<option value="' + k + '"' + (a.nextStep === k ? ' selected' : '') + '>' + ROUTES[k] + '</option>'; }).join('') + '</select>' +
     '<h2><label for="nt">บันทึกภายใน</label></h2><textarea id="nt" rows="3">' + esc(a.notes) + '</textarea>' +
     '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
@@ -1308,7 +1397,9 @@ function tabJudge() {
   };
   $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); $$('[data-v]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }; });
   $('#bl').oninput = function () { setSummary(this.value); };
-  if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), add = heads.map(function (x) { return '- ' + ownerName(secKey(x)) + ': ' + String(x.headline || x.hc).replace(/\s+/g, ' ').trim(); }).filter(function (l) { return t.value.indexOf(l) < 0; }); if (!add.length) return toast('ใส่ครบแล้ว'); t.value = (t.value ? t.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n'); setSummary(t.value); toast('ใส่ ' + add.length + ' บรรทัดแล้ว แก้ต่อได้เลย'); };
+  $$('[data-dg]').forEach(function (b) { b.onclick = function () { S.tab = 'owners'; S.sel = b.getAttribute('data-dg'); drawCase(); }; });
+  wireOJ();
+  if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), add = heads.filter(function (l) { return t.value.indexOf(l) < 0; }); if (!add.length) return toast('ใส่ครบแล้ว'); t.value = (t.value ? t.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n'); setSummary(t.value); toast('ใส่ ' + add.length + ' บรรทัดแล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
   $('#nx').onchange = function () { a.nextStep = this.value; saveDraftLocal(); };
   $('#nt').oninput = function () { a.notes = this.value; saveDraftLocal(); };
@@ -1380,7 +1471,7 @@ function tabReport() {
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
   tabBox().innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
     (JSON.stringify(summaryLines(a.bottomLine)) === JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); })) ? '' : '<div style="white-space:pre-line">' + esc(a.bottomLine) + '</div>') + list('บทสรุป', a.exec) + list('Judgement', a.judgement) + list('ความเสี่ยง', a.risks) +
-    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(secKey(s)) + '</h3><div>' + esc(s.headline) + '</div>' + (s.judge ? '<div class="small"><b>ความเห็น:</b> ' + esc(s.judge) + '</div>' : ''); }).join('') + '</div>' +
+    a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + ownerName(secKey(s)) + '</h3><div>' + esc(s.headline) + '</div>'; }).join('') + '</div>' +
     '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') +
     (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
     '<div class="row" style="margin-top:12px"><select id="pdf-lang" aria-label="ภาษา PDF" style="width:auto"><option value="th"' + (c.report_lang === 'en' ? '' : ' selected') + '>ไทย</option><option value="en"' + (c.report_lang === 'en' ? ' selected' : '') + '>English</option></select><button class="btn grow" id="pdf">Export PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'Unapprove' : 'Approve') + '</button></div>' +
@@ -1652,7 +1743,7 @@ var Demo = (function () {
         sections: [
           { p: 'Calq', request_id: 'MB-SAMPLE-03-calq-1', headline: 'ย.8 FAR 8 สร้างได้ราว 25,600 ตร.ม. สูงได้ 22.9 ม. เพราะเขตทาง 8 ม. ไม่ผ่านเกณฑ์อาคารสูง', confidence: '82%', returnedAt: '2026-12-23 17:10',
             figures: [{ k: 'ที่ดิน', v: '800 ตร.ว. = 3,200 ตร.ม.', src: 'โจทย์ (สมมติ)' }, { k: 'GFA สูงสุดตาม FAR', v: '25,600 ตร.ม.', src: 'HABU: 8 × 3,200' }, { k: 'GFA ที่ใช้ได้จริง', v: '9,999 ตร.ม.', src: 'HABU: ไม่ผ่านเงื่อนไขอาคารใหญ่พิเศษ (เขตทาง 8 ม. < 10 ม.)' }, { k: 'ความสูงสูงสุด', v: '22.9 ม. · 7 ชั้น', src: 'กฎ.33 ข้อ 2' }, { k: 'ราคาที่ดินสูงสุด (GP 25%)', v: '≈ 520,000 บ./ตร.ว.', src: 'QuickFeas (สมมติ)' }],
-            findings: ['ขีดความสามารถอาคาร: เขตทาง 8 ม. ทำให้สร้างอาคารสูงไม่ได้ จึงใช้ FAR ได้ไม่ถึงครึ่ง', 'ขีดความสามารถอาคาร: แบบเดียวที่ผ่านคืออาคาร 7 ชั้นเต็มแปลง', 'Residual: ราคาเสนอ 1.2 ล้าน/ตร.ว. สูงกว่าราคาที่ดินที่รับได้ตาม Residual มาก', 'ผังเมือง: ย.8 FAR 8 แต่ซอย 8 ม. จำกัดอาคารไม่เกิน 10,000 ตร.ม. (รายละเอียดดูที่ Nitiq)'], red_flags: ['ขีดความสามารถอาคาร: ถ้ารังวัดแล้วลึกไม่ถึง 100 ม. พื้นที่ขายลดลง', 'Residual: ราคาขายต่ำกว่า 230,000 บ./ตร.ม. ราคาที่ดินที่รับได้ต่ำกว่า 450,000'], next_steps: ['ส่งต่อ Rooq: ตรวจแล้ว ได้ราว 180 ยูนิต ขนาดเฉลี่ย 45 ตร.ม. ระวัง ราคาที่ใช้คิด 230,000 ยังเป็นค่าสมมติ', 'ส่งต่อ Finq: ตรวจแล้ว GFA 9,999 ตร.ม. พื้นที่ขาย 6,800 ตร.ม. ค่าก่อสร้าง 330 ล้านบาท ระวัง อาคารเดียวทำเฟสไม่ได้', 'ขอผังรังวัดเพื่อยืนยันความลึกแปลง (ตัวอย่าง)'], assumptions: ['ชั้นละ 3.2 ม.', 'ถอยร่นหน้า 6 ม.'], sources: ['HABU', 'QuickFeas', 'https://example.com/a-very-long-source-link-that-should-wrap-inside-the-card-without-pushing-the-screen-sideways/2026/12/23'],
+            findings: ['ขีดความสามารถอาคาร: เขตทาง 8 ม. ทำให้สร้างอาคารสูงไม่ได้ จึงใช้ FAR ได้ไม่ถึงครึ่ง', 'ขีดความสามารถอาคาร: แบบเดียวที่ผ่านคืออาคาร 7 ชั้นเต็มแปลง', 'Residual: ราคาเสนอ 1.2 ล้าน/ตร.ว. สูงกว่าราคาที่ดินที่รับได้ตาม Residual มาก', 'ผังเมือง: ย.8 FAR 8 แต่ซอย 8 ม. จำกัดอาคารไม่เกิน 10,000 ตร.ม. (รายละเอียดดูที่ Nitiq)'], red_flags: ['ขีดความสามารถอาคาร: ถ้ารังวัดแล้วลึกไม่ถึง 100 ม. พื้นที่ขายลดลง', 'Residual: ราคาขายต่ำกว่า 230,000 บ./ตร.ม. ราคาที่ดินที่รับได้ต่ำกว่า 450,000'], next_steps: ['ส่งต่อ Rooq: ตรวจแล้ว ได้ราว 180 ยูนิต ขนาดเฉลี่ย 45 ตร.ม. ระวัง ราคาที่ใช้คิด 230,000 ยังเป็นค่าสมมติ', 'ส่งต่อ Finq: ตรวจแล้ว GFA 9,999 ตร.ม. พื้นที่ขาย 6,800 ตร.ม. ค่าก่อสร้าง 330 ล้านบาท ระวัง อาคารเดียวทำเฟสไม่ได้', 'ขอผังรังวัดเพื่อยืนยันความลึกแปลง (ตัวอย่าง)'], assumptions: ['คำถามที่ตอบ: แปลงนี้สร้างคอนโดได้ใหญ่สุดเท่าไร และแบบนั้นรองรับราคาที่ดินได้เท่าไร', 'ชั้นละ 3.2 ม.', 'ถอยร่นหน้า 6 ม.'], sources: ['HABU', 'QuickFeas', 'https://example.com/a-very-long-source-link-that-should-wrap-inside-the-card-without-pushing-the-screen-sideways/2026/12/23'],
             visuals: [{ type: 'table', title: 'Calq 1 · ตรวจข้อกฎหมายรายข้อ', note: 'คัดกรองจากเอกสาร (ตัวอย่าง)', cols: ['ข้อกำหนด', 'กฎหมาย', 'เกณฑ์', 'แปลงนี้', 'ผล'], rows: [['ถนนสำหรับอาคารสูง', 'กฎ.33 ข้อ 2', 'เขตทาง ≥ 10 ม.', '8 ม.', 'ไม่ผ่าน'], ['FAR', 'ผังเมืองรวม', '≤ 8 : 1', '3.1 : 1', 'ผ่าน'], ['OSR', 'ผังเมืองรวม', '≥ 4%', '18%', 'ผ่าน'], ['เส้น 2H', 'กฎ.55 ข้อ 44', 'สูง ≤ 2 × (เขตทาง + ถอย)', '22.9 ≤ 28', 'ผ่าน']] }],
             sec: { row: 8, D: 100, front: 6, x: 6, bd: 70, rear: 24, H: 22.9, floors: 7, hCap: 22.99, h2front: 28 }, reviewed: false, include: true, judge: '' },
           { p: 'rooq', request_id: 'MB-SAMPLE-03-rooq-1', headline: 'คอนโดระดับบนในรัศมี 1 กม. ขายช้า ราคาเฉลี่ย 210,000 บ./ตร.ม.', verdict: 'Moderate market', confidence: '60%', returnedAt: '2026-12-23 17:30',
@@ -1662,7 +1753,7 @@ var Demo = (function () {
             competitors: [{ no: '1', name: 'คอนโดตัวอย่าง A', distance_km: '0.15', price: '205,000', sold_pct: '70%', src: 'BKK-Condo (สมมติ)' }, { no: '2', name: 'คอนโดตัวอย่าง B', distance_km: '0.42', price: '232,000', sold_pct: '41%', src: 'BKK-Condo (สมมติ)' }, { no: '3', name: 'คอนโดตัวอย่าง C ชื่อยาวมากเพื่อทดสอบการตัดบรรทัด', distance_km: '0.80', price: 'ไม่มีข้อมูล', sold_pct: '95%', src: 'BKK-Condo (สมมติ)' }],
             reviewed: false, include: true, judge: '' },
           { p: 'valiq', request_id: 'MB-SAMPLE-03-valiq-1', headline: 'ช่วงราคากลาง 480,000 ถึง 560,000 บ./ตร.ว.', verdict: 'ต่ำกว่าราคาเสนอมาก', confidence: '70%', returnedAt: '2026-12-23 18:00',
-            figures: [{ k: 'ค่ากลาง', v: '520,000 บ./ตร.ว.', src: 'Valiq (สมมติ)' }], red_flags: ['ราคาเสนอสูงกว่าค่ากลาง 131%'],
+            figures: [{ k: 'ค่ากลาง', v: '520,000 บ./ตร.ว.', src: 'Valiq (สมมติ)' }], red_flags: ['ราคาเสนอสูงกว่าค่ากลาง 131%', 'ตัวเลขขัดกับ Calq: Residual ของเรา 480,000 เทียบ 520,000 บ./ตร.ว.'], next_steps: ['ส่งต่อ สรุปผลรวม: ตรวจแล้ว ค่ากลาง 520,000 อิงราคาเสนอขายล้วน ระวัง ยังไม่มีราคาซื้อขายจริงในซอย'],
             extra: { range: { low: 480000, mid: 520000, high: 560000, unit: 'บ./ตร.ว.', total_low_thb: 384000000, total_mid_thb: 416000000, total_high_thb: 448000000, status: 'ok', primary: 'Residual + Comparison', half_width_pct: '7.7%' },
               comparables: [{ name: 'แปลงตัวอย่าง 1', kind: 'TRANSACTED', price_per_unit: '540,000 บ./ตร.ว.', date: 'มี.ค. 2568', area: '600 ตร.ว.', gross_adj_pct: '8%', src: 'Land-Price (สมมติ)' }, { name: 'แปลงตัวอย่าง 2', kind: 'ASKING', price_per_unit: '650,000 บ./ตร.ว.', date: 'ส.ค. 2569', area: '1,100 ตร.ว.', gross_adj_pct: '15%', src: 'Land-Price (สมมติ)' }] },
             reviewed: false, include: true, judge: '' }],
