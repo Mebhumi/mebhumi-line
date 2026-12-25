@@ -451,7 +451,7 @@ function mpSearch(q, auto) {
   });
   function found(r) {
     r = r && tidy(r);
-    if (auto) { if (r && r[0]) mpGo(r[0]); return; }
+    if (auto) { if (r && r[0]) { mpGo(r[0]); if (MP.map.getZoom() > 14) MP.map.setZoom(14, { animate: false }); } return; }   // stay wide: the client still has to find the plot
     if (!r) return say(tx('ค้นหาไม่ได้ตอนนี้ เลื่อนแผนที่ไปที่แปลงแทนได้', 'Search is not available right now. You can move the map to the plot instead.'));
     if (!r.length) return say(tx('ไม่พบที่นี่ในแผนที่ ลองชื่อถนน เขต หรือจังหวัด แล้วเลื่อนแผนที่ต่อ', 'No match. Try the road, district or province, then move the map.'));
     R.innerHTML = '';
