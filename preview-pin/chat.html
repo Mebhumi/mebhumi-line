@@ -312,7 +312,7 @@ function mpBuild() {
     '<div class="mp-z"><button type="button" id="mpMe">' + mpIcon('<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5"/>') + '</button>' +
     '<div><button type="button" id="mpIn">' + mpIcon('<path d="M12 5v14M5 12h14"/>') + '</button><button type="button" id="mpOut">' + mpIcon('<path d="M5 12h14"/>') + '</button></div></div>' +
     '<div class="mp-t" id="mpT" role="status" hidden></div><div class="mp-r" id="mpR" hidden></div><div class="mp-e" id="mpE"></div></div>' +
-    '<div class="mp-f"><div class="mp-n" id="mpN" aria-live="polite"></div><div class="mp-l"><span id="mpC"></span><a id="mpSat" target="_blank" rel="noopener"></a></div><button type="button" class="btn p" id="mpOk"></button></div>';
+    '<div class="mp-f" id="mpF"><div class="mp-n" id="mpN" aria-live="polite"></div><div class="mp-l"><span id="mpC"></span><a id="mpSat" target="_blank" rel="noopener"></a></div><button type="button" class="btn p" id="mpOk"></button></div>';
   document.body.appendChild(d);
   $('mpX').onclick = mpClose;
   $('mpS').onsubmit = function (e) { e.preventDefault(); $('mpQ').blur(); mpSearch($('mpQ').value, false); };
@@ -357,7 +357,7 @@ function mpClose() {
 }
 function mpLoad() {
   var e = $('mpE'); $('mpOk').disabled = true; $('mpN').textContent = $('mpC').textContent = ''; $('mpSat').hidden = true;
-  if (!MP.map) { e.hidden = false; e.innerHTML = '<i></i><div>' + tx('กำลังเปิดแผนที่…', 'Opening the map…') + '</div>'; }
+  if (!MP.map) { $('mpS').hidden = $('mpF').hidden = true; e.hidden = false; e.innerHTML = '<i></i><div>' + tx('กำลังเปิดแผนที่…', 'Opening the map…') + '</div>'; }
   mpLeaflet(function (ok) {
     if (!MP.open) return;
     if (!ok) {
@@ -366,7 +366,7 @@ function mpLoad() {
       e.querySelector('.g').onclick = mpLoad; e.querySelector('.txt').onclick = function () { mpClose(); if (ST.phase === 'chat') $('txt').focus(); };
       return;
     }
-    e.hidden = true; $('mpOk').disabled = false;
+    e.hidden = true; $('mpOk').disabled = false; $('mpS').hidden = $('mpF').hidden = false;
     if (!MP.map) mpInit(); else MP.map.invalidateSize();
     var loc = ST.slots.location, q = has('location') && loc !== SKIP && !/https?:/.test(loc) && !(ST.pin && ST.pin.auto) ? String(loc).slice(0, 100) : '';
     if (ST.pin) { MP.map.setView([ST.pin.lat, ST.pin.lng], 17, { animate: false }); $('mpQ').value = ''; }
