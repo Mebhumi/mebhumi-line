@@ -1692,13 +1692,13 @@ function drawPerson(r) {
     (p.contactable && p.contactable !== 'Y' && !stop ? '<p class="small muted">ข้อมูลติดต่อยังไม่ได้ยืนยัน (contactable: ' + esc(p.contactable) + ')</p>' : '') +
     '<div class="sq-row mq-acts">' + (stop ? '' : '<button class="sq main" id="mq-book">Book in SLOQ</button>') + '<button class="sq" id="mq-log">Log activity</button></div>' +
     '<h2>Profile</h2><div class="card">' +
-      [['บริษัท', p.company], ['ตำแหน่ง', p.position], ['กลุ่ม', p.segment], ['คะแนน', p.total_score], ['RE162', p.re162_batches || p.last_re162_batch], ['งานที่เคยมา', p.n_events], ['ยืนยันข้อมูลล่าสุด', p.last_verified_at], ['รหัส', p.person_id]]
+      [['กลุ่ม', p.segment], ['คะแนน', p.total_score], ['RE162', p.re162_batches || p.last_re162_batch], ['งานที่เคยมา', p.n_events], ['ยืนยันข้อมูลล่าสุด', p.last_verified_at], ['รหัส', p.person_id]]
         .filter(function (x) { return x[1] !== undefined && x[1] !== null && String(x[1]) !== ''; }).map(function (x) { return '<div class="kv"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div>' +
     (p.notes ? '<h2>Notes</h2><div class="card small" style="white-space:pre-line">' + esc(p.notes) + '</div>' : '') +
     '<h2>Activity</h2>' + (acts.length ? acts.map(function (a) { return '<div class="card small mq-act"><div class="muted">' + esc(a.date || '') + ' · ' + esc(a.type || '') + '</div>' + esc(a.summary || '') + (a.next_action ? '<div class="muted">ต่อไป: ' + esc(a.next_action) + (a.next_action_date ? ' (' + esc(a.next_action_date) + ')' : '') + '</div>' : '') + '</div>'; }).join('') : '<p class="muted small">ยังไม่มีกิจกรรม</p>') +
     (att.length ? '<h2>Events</h2><p class="small">' + att.slice(0, 12).map(function (a) { return esc(a.event); }).join(' · ') + '</p>' : '') +
     (mates.length ? '<h2>Same company</h2>' + mates.map(function (m) { return '<button class="card mq-row" data-person="' + esc(m.id) + '"><div class="mq-n"><b>' + esc(m.name) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(m.position || '') + '</div></button>'; }).join('') : '');
-  view(name, p.company || p.person_id || '', html, function () { location.hash = 'marq'; });
+  view('Marq', 'Client · ' + (p.person_id || ''), html, function () { location.hash = 'marq'; });
   $$('[data-person]').forEach(function (b) { b.onclick = function () { location.hash = 'marq/' + encodeURIComponent(b.getAttribute('data-person')); }; });
   if ($('#mq-book')) $('#mq-book').onclick = function () { bookSloq(p, name); };
   $('#mq-log').onclick = function () { mqLogSheet(p, name, {}); };
@@ -1713,10 +1713,11 @@ function sloqLink(title, note, guest) {
 function bookSloq(p, name) {
   if (!CFG.sloqUrl) return toast('ยังไม่ได้ตั้งลิงก์ SLOQ');
   var em = String(p.email || '').split(/[,;\s]+/).filter(function (s) { return /@/.test(s); })[0] || '';
-  var guest = '*' + name + ([p.position, p.company].filter(Boolean).length ? ' – ' + [p.position, p.company].filter(Boolean).join(' ').slice(0, 40) : '') + (em ? ' – ' + em : '');
+  var both = [p.position, p.company].filter(Boolean).join(' '), role = both.length <= 40 ? both : (p.position || p.company || '').slice(0, 40);
+  var guest = '*' + name + (role ? ' – ' + role : '') + (em ? ' – ' + em : '');
   sheet('<h2>Book in SLOQ</h2><label class="f">ชื่อนัด<input id="bk-t" maxlength="80" value="' + esc(('MeBhumi Advisory × ' + (p.company || name)).slice(0, 80)) + '"></label>' +
     '<label class="f">สถานที่หรือหมายเหตุ<input id="bk-n" maxlength="80" placeholder="เช่น Zoom หรือ ออฟฟิศลูกค้า"></label>' +
-    '<div class="mq-guest"><span class="small muted">ผู้เข้าร่วมที่ใส่ให้ใน SLOQ</span><div>' + esc(guest) + '</div>' + (em ? '' : '<div class="small bad">ไม่มีอีเมล ลูกค้าจะไม่ได้รับคำเชิญปฏิทิน ใส่เพิ่มใน SLOQ ได้</div>') + '</div>' +
+    '<div class="mq-guest"><span class="small muted">ผู้เข้าร่วมที่ใส่ให้ใน SLOQ (ต้องเข้าร่วม)</span><div><b>' + esc(name) + '</b>' + (role ? '<br>' + esc(role) : '') + (em ? '<br>' + esc(em) : '') + '</div>' + (em ? '' : '<div class="small bad">ไม่มีอีเมล ลูกค้าจะไม่ได้รับคำเชิญปฏิทิน ใส่เพิ่มใน SLOQ ได้</div>') + '</div>' +
     '<p class="small muted">SLOQ เปิดหน้าสร้างนัดที่กรอกไว้แล้ว เลือกวันและช่วงเวลา แล้วกดสร้างนัด ระบบยังไม่ส่งอะไรถึงลูกค้าจนกว่าคุณจะส่งลิงก์หรือล็อกเวลาเอง</p>' +
     '<button class="btn gold wide" id="bk-go">Open SLOQ</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Cancel</button>');
   $('#bk-go').onclick = function () {
