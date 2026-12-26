@@ -545,3 +545,5 @@ h2.ih .ico{width:22px;height:22px}
 .pk-o.on{font-weight:700;background:color-mix(in srgb,#C9A24B 14%,transparent)}
 .pk-o.on .ico{visibility:visible}
 .pk-cur:focus-visible,.pk-o:focus-visible{outline:2px solid #C9A24B;outline-offset:-2px}
+.pk .pk-row{display:flex;width:100%;gap:3px}
+.pk .pk-row .sq{flex:1 1 0;min-width:0}
