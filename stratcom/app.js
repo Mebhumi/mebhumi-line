@@ -841,6 +841,34 @@ function ojHtml() {
       '<div class="jmsg-act"><button class="jlink" id="oj-edit">Edit</button><button class="jlink danger" id="oj-del">Delete</button></div></div>' +
     (saved ? '' : '<button class="btn primary wide" id="oj-send">Send</button>') + '</div>';
 }
+/* English Judgement (Top 2026-12-26): an English report carries Top's Judgement in English only once he has checked it.
+   The server drafts it by machine on an English export or on Translate; it holds for the Thai text it was checked against. */
+function jEnTh(a) { return [].concat((a && a.judgement) || []).map(function (x) { return String(x).trim(); }).filter(Boolean).join('\n'); }
+function jEnState(a) { var th = jEnTh(a); if (!th) return ''; if (!a.judgementEn) return 'none'; if (String(a.judgementEnFor || '') !== th) return 'stale'; return a.judgementEnOk ? 'ok' : 'draft'; }
+function jEnNeeded(c) { var a = (c && c.answer) || {}; return !!jEnTh(a) && (c.report_lang === 'en' || !!a.judgementEn); }
+function ojEnHtml() {
+  var c = S.c, a = (c && c.answer) || {};
+  if (!ojSaved() || !jEnNeeded(c)) return '';
+  var st = jEnState(a), at = a.judgementEnAt ? ' · ' + esc(a.judgementEnAt) : '';
+  var note = { none: 'ยังไม่ได้แปล รายงานภาษาอังกฤษจะใช้ Judgement ภาษาอังกฤษที่คุณตรวจแล้วเท่านั้น', draft: 'แปลด้วยเครื่อง รอคุณตรวจก่อนถึงลูกค้า แก้คำได้ในกล่องนี้', stale: 'Judgement ภาษาไทยเปลี่ยนหลังแปล กด Translate again หรือแก้ให้ตรงแล้วกด Checked', ok: 'ตรวจแล้ว' + at + ' ใช้ในรายงานภาษาอังกฤษ' }[st];
+  return '<h2><label for="oj-en">Judgement in English</label></h2>' + (st === 'ok' ? '<p class="small muted">' + note + '</p>' : '<div class="banner warn small" style="margin-bottom:8px">' + note + '</div>') +
+    (st === 'none' ? '<button class="btn wide" id="oj-en-tr">Translate</button>' :
+      '<textarea id="oj-en" rows="5" lang="en">' + esc(a.judgementEn || '') + '</textarea>' +
+      '<div class="row" style="margin-top:8px"><button class="btn grow" id="oj-en-tr">Translate again</button><button class="btn primary grow" id="oj-en-ok">' + (st === 'ok' ? 'Save changes' : 'Checked') + '</button></div>');
+}
+function wireOJEn() {
+  var c = S.c, id = c && c.case_id, done = function (r, msg) { if (r && r.ok === false) return toast(r.error || 'ทำไม่สำเร็จ'); if (r && r.caseData && r.caseData.case_id) applyCase(r.caseData); toast(msg); judgeAgain(); };
+  if ($('#oj-en-tr')) $('#oj-en-tr').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = 'Translating…';
+    API.call('stratcomJudgeEnDraft', { id: id, fresh: true }).then(function (r) { done(r, 'แปลแล้ว ตรวจคำก่อนกด Checked'); }, function (e) { b.disabled = false; b.textContent = 'Translate'; fail(e); });
+  };
+  if ($('#oj-en-ok')) $('#oj-en-ok').onclick = function () {
+    var b = this, t = String($('#oj-en').value || '').trim();
+    if (!t) return toast('ใส่ Judgement ภาษาอังกฤษก่อน');
+    b.disabled = true;
+    API.call('stratcomSaveJudgeEn', { id: id, text: t, forTh: jEnTh(c.answer) }).then(function (r) { done(r, 'บันทึก Judgement ภาษาอังกฤษแล้ว'); }, function (e) { b.disabled = false; fail(e); });
+  };
+}
 function ojSet(v) { S.a.judgement = String(v || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
 function ojSend(keepEmpty) {
   if (!keepEmpty && !ojText(S.a).trim()) return toast('พิมพ์ Judgement ก่อน');
@@ -1444,7 +1472,7 @@ function tabJudge() {
     (heads.length ? '<p class="small muted" style="margin:0 0 6px">' + (chainDone() ? 'Executive เขียนบรรทัดของ Owner ให้เองและอัปเดตเมื่อ Owner คำนวณใหม่ บรรทัดที่คุณเขียนเองจะไม่ถูกแตะ' : 'Executive จะร่างบรรทัดของ Owner ให้เองเมื่อ Owner ทุกตัวส่งผลครบ') + '</p><button class="sq ghost wide-sq" id="pull" style="margin-bottom:6px">Redraft from Owners</button>' : '') +
     '<textarea id="bl" rows="12">' + esc(execShow(a.bottomLine)) + '</textarea>' +
     '<div class="row" style="margin-top:8px">' + SNIPPETS.map(function (s, i) { return '<button class="chip dash" data-sn="' + i + '">' + esc(SNIP_LABEL[s.trim()] || s.trim()) + '</button>'; }).join('') + '</div>' +
-    ojHtml() +
+    ojHtml() + ojEnHtml() +
     nextStepHtml(a) +
     '<h2><label for="nt">บันทึกภายใน</label></h2><textarea id="nt" rows="3">' + esc(a.notes) + '</textarea>' +
     '<p class="small muted">แตะไมค์บนคีย์บอร์ด Gboard เพื่อพูดแทนพิมพ์ · <span id="autosave">' + (S.dirty ? 'มีร่างที่ยังไม่บันทึกเข้าระบบ' : '') + '</span></p>' +
@@ -1458,7 +1486,7 @@ function tabJudge() {
   $$('[data-v]').forEach(function (b) { b.onclick = function () { a.verdict = b.getAttribute('data-v'); saveDraftLocal(); $$('[data-v]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }; });
   $('#bl').oninput = function () { setSummary(this.value); };
   $$('[data-dg]').forEach(function (b) { b.onclick = function () { S.tab = 'owners'; S.sel = b.getAttribute('data-dg'); drawCase(); }; });
-  wireOJ();
+  wireOJ(); wireOJEn();
   if ($('#pull')) $('#pull').onclick = function () { var t = $('#bl'), cur = execStore(t.value), v = mergeAuto(cur, heads); if (v === cur.trim()) return toast('บรรทัดของ Owner เป็นฉบับล่าสุดแล้ว'); t.value = execShow(v); setSummary(t.value); toast('อัปเดตบรรทัดของ Owner แล้ว แก้ต่อได้เลย'); };
   $$('[data-sn]').forEach(function (b) { b.onclick = function () { var t = $('#bl'); t.value = (t.value ? t.value + '\n' : '') + SNIPPETS[+b.getAttribute('data-sn')]; setSummary(t.value); t.focus(); }; });
   wireNextStep(a);
@@ -1848,6 +1876,7 @@ function tabReport() {
   if (deep && !execOk) blockers.push('ยังไม่ได้เขียนบทสรุป');
   if (deep && unrev.length) blockers.push('ยังไม่ได้ติ๊ก "ตรวจแล้ว" ที่ผลของ ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', ') + ' (ในหน้า Owners)');
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
+  if (c.report_lang === 'en' && jEnTh(c.answer) && jEnState(c.answer) !== 'ok') blockers.push('Judgement ภาษาอังกฤษยังไม่ได้ตรวจ (หน้า Executive)');
   tabBox().innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
     (JSON.stringify(summaryLines(a.bottomLine)) === JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); })) ? '' : '<div style="white-space:pre-line">' + esc(roleText(a.bottomLine)) + '</div>') + list('บทสรุป', (a.exec || []).map(function (x) { return typeof x === 'string' ? roleText(x) : x; })) + (ojText(a).trim() ? '<h3>Judgement</h3><div class="jmsg rp-j"><div class="jmsg-text">' + esc(ojText(a)) + '</div><div class="jmsg-foot"><div class="jmsg-who"><img class="jmsg-ph" src="' + EXPERT.photo + '" alt="" width="36" height="36"><div class="jmsg-id"><b>' + esc(EXPERT.name) + '</b>' + (EXPERT.title ? '<small>' + esc(EXPERT.title) + '</small>' : '') + '</div></div></div></div>' : '') + list('ความเสี่ยง', a.risks) +
     a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + esc(ROLE[secKey(s)] || ownerName(secKey(s))) + '</h3><div>' + esc(roleText(s.headline)) + '</div>'; }).join('') + '</div>' +
@@ -2450,6 +2479,8 @@ var Demo = (function () {
     stratcomMarkPaid: function (p) { var c = find(p.id), o = st(c).upgrade_offer; c.payment_status = 'paid'; if (o) { c.tier = o.service === 'advisory' ? 'advisory' : 'quick'; c.tier_raw = o.service === 'advisory' ? 'Advisory' : 'Quick Check'; } return { ok: true, caseData: dto(c) }; },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
+    stratcomJudgeEnDraft: function (p) { var c = find(p.id), a = c.answer; a.judgementEn = '(Sample machine translation) ' + jEnTh(a); a.judgementEnFor = jEnTh(a); a.judgementEnOk = false; a.judgementEnAt = nowText(); return { ok: true, caseData: dto(c) }; },
+    stratcomSaveJudgeEn: function (p) { var c = find(p.id), a = c.answer; a.judgementEn = p.text; a.judgementEnFor = jEnTh(a); a.judgementEnOk = true; a.judgementEnAt = nowText(); return { ok: true, caseData: dto(c) }; },
     stratcomReleaseResult: function (p) { var c = find(p.id); if (!c.answer || !c.answer.approved) throw { code: 'error', message: 'ยังไม่ได้อนุมัติ' }; c.status = 'result_ready'; c.result_url = samplePdf(['MeBhumi Advisory - result', 'Case ' + p.id, 'SAMPLE (demo data)']); return { caseData: dto(c), releaseResult: { ok: true, notified: !!p.notifyClient } }; },
     stratcomGenerateDraftPdf: function (p) { var c = find(p.id); return { fileName: 'DRAFT_' + p.id + '_' + (p.lang || 'th') + '.pdf', url: samplePdf(['MeBhumi Advisory - Stratcom', 'SAMPLE DRAFT (demo data)', 'Case ' + p.id, 'Verdict: ' + ((c.answer && c.answer.verdict) || '-'), 'Generated ' + nowText()]), caseId: p.id, generatedAt: nowText() }; },
     stratcomChainPlan: function (p) { var c = find(p.id); mustScreen(c); var ch = st(c).chain; var want = KEYS.filter(function (k) { return !/confirmed|done/.test(ch.state[k] || ''); }); return { owners: want, ready: want.filter(function (k) { return k !== 'finq'; }), all: KEYS, wake: want.filter(function (k) { return ch.state[k]; }), chain: clone(ch) }; },
