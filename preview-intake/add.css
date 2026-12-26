@@ -1,0 +1,29 @@
+/* short intake (2026-12-26): status bar, optional details, summary */
+.prog{min-height:48px;padding:4px 8px 4px 14px;font-size:13.5px;gap:8px;background:#FFF6E3;border-bottom-color:#F0DDB2;color:#7A4A00}
+.prog b{font-weight:600}
+.prog .dot{width:9px;height:9px;flex:none;border-radius:50%;background:#D9820F}
+.prog #progTxt{margin-left:auto;padding-right:6px;color:var(--ink);white-space:nowrap}
+.prog button{margin-left:auto;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--navy);color:#fff;font:600 13.5px 'IBM Plex Sans Thai',system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+.prog.sent{background:#E9F5EE;border-bottom-color:#C6E3D2;color:#175C3A}
+.prog.sent .dot{background:var(--ok)}
+.pl{height:3px;background:#eee7d6}
+.pl i{display:block;height:100%;width:0;background:var(--gold);transition:width .4s}
+.card.w{margin-left:0}
+.card h4{margin:14px 0 2px;font:600 14px 'IBM Plex Sans Thai',system-ui,sans-serif;color:var(--navy)}
+.card .note.k{margin:0 0 8px}
+.more{display:flex;flex-wrap:wrap;gap:8px}
+.more .chip{min-height:42px;font-family:'IBM Plex Sans Thai',system-ui,sans-serif}
+.more .chip.all{border-color:transparent;background:none;color:var(--dgold);font-weight:600;padding:7px 6px}
+.sum td{overflow-wrap:anywhere;padding:10px 4px}
+.chk input{flex:none}
+.card .t:focus{outline:2px solid var(--gold);outline-offset:0;border-color:var(--gold)}
+.sum .ed{overflow-wrap:normal}
+.sum .q{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.card input.t,.card select.t{font-family:'IBM Plex Sans Thai',system-ui,sans-serif;min-height:46px}
+.need{font-size:13px;color:#7A4A00;margin-top:8px;text-align:center}
+.link{border:0;background:none;color:var(--dgold);font:600 14px 'IBM Plex Sans Thai',system-ui,sans-serif;min-height:44px;padding:0;cursor:pointer}
+.btn,.chip,.lang button,#txt,.more .chip{font-family:'IBM Plex Sans Thai',system-ui,sans-serif}
+.btn{font-size:15px;font-weight:600}
+.chip{font-size:14px;font-weight:500}
+.lang button{font-size:12px;font-weight:600}
+#txt,.card input.t,.card select.t{font-size:16px}
