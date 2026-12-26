@@ -841,33 +841,38 @@ function ojHtml() {
       '<div class="jmsg-act"><button class="jlink" id="oj-edit">Edit</button><button class="jlink danger" id="oj-del">Delete</button></div></div>' +
     (saved ? '' : '<button class="btn primary wide" id="oj-send">Send</button>') + '</div>';
 }
-/* English Judgement (Top 2026-12-26): an English report carries Top's Judgement in English only once he has checked it.
-   The server drafts it by machine on an English export or on Translate; it holds for the Thai text it was checked against. */
+/* Judgement in English and Chinese (Top 2026-12-26): a report in another language carries Top's Judgement only once he has
+   checked its translation. The server drafts it by machine on an export or on Translate (answer.judgementTr[lang]);
+   it holds for the Thai text it was checked against. */
+var TR_LANGS = { en: 'English', zh: '中文' };
 function jEnTh(a) { return [].concat((a && a.judgement) || []).map(function (x) { return String(x).trim(); }).filter(Boolean).join('\n'); }
-function jEnState(a) { var th = jEnTh(a); if (!th) return ''; if (!a.judgementEn) return 'none'; if (String(a.judgementEnFor || '') !== th) return 'stale'; return a.judgementEnOk ? 'ok' : 'draft'; }
-function jEnNeeded(c) { var a = (c && c.answer) || {}; return !!jEnTh(a) && (c.report_lang === 'en' || !!a.judgementEn); }
+function jTr(a, l) { return (a && a.judgementTr && a.judgementTr[l]) || null; }
+function jTrState(a, l) { var th = jEnTh(a), t = jTr(a, l); if (!th) return ''; if (!t || !t.text) return 'none'; if (String(t['for'] || '') !== th) return 'stale'; return t.ok ? 'ok' : 'draft'; }
+function jTrLangs(c) { var a = (c && c.answer) || {}; if (!jEnTh(a)) return []; return Object.keys(TR_LANGS).filter(function (l) { return c.report_lang === l || !!jTr(a, l); }); }
 function ojEnHtml() {
   var c = S.c, a = (c && c.answer) || {};
-  if (!ojSaved() || !jEnNeeded(c)) return '';
-  var st = jEnState(a), at = a.judgementEnAt ? ' · ' + esc(a.judgementEnAt) : '';
-  var note = { none: 'ยังไม่ได้แปล รายงานภาษาอังกฤษจะใช้ Judgement ภาษาอังกฤษที่คุณตรวจแล้วเท่านั้น', draft: 'แปลด้วยเครื่อง รอคุณตรวจก่อนถึงลูกค้า แก้คำได้ในกล่องนี้', stale: 'Judgement ภาษาไทยเปลี่ยนหลังแปล กด Translate again หรือแก้ให้ตรงแล้วกด Checked', ok: 'ตรวจแล้ว' + at + ' ใช้ในรายงานภาษาอังกฤษ' }[st];
-  return '<h2><label for="oj-en">Judgement in English</label></h2>' + (st === 'ok' ? '<p class="small muted">' + note + '</p>' : '<div class="banner warn small" style="margin-bottom:8px">' + note + '</div>') +
-    (st === 'none' ? '<button class="btn wide" id="oj-en-tr">Translate</button>' :
-      '<textarea id="oj-en" rows="5" lang="en">' + esc(a.judgementEn || '') + '</textarea>' +
-      '<div class="row" style="margin-top:8px"><button class="btn grow" id="oj-en-tr">Translate again</button><button class="btn primary grow" id="oj-en-ok">' + (st === 'ok' ? 'Save changes' : 'Checked') + '</button></div>');
+  if (!ojSaved()) return '';
+  return jTrLangs(c).map(function (l) {
+    var st = jTrState(a, l), t = jTr(a, l) || {}, name = TR_LANGS[l], at = t.at ? ' · ' + esc(t.at) : '';
+    var note = { none: 'ยังไม่ได้แปล รายงานภาษา' + (l === 'zh' ? 'จีน' : 'อังกฤษ') + 'จะใช้คำแปลที่คุณตรวจแล้วเท่านั้น', draft: 'แปลด้วยเครื่อง รอคุณตรวจก่อนถึงลูกค้า แก้คำได้ในกล่องนี้', stale: 'Judgement ภาษาไทยเปลี่ยนหลังแปล กด Translate again หรือแก้ให้ตรงแล้วกด Checked', ok: 'ตรวจแล้ว' + at + ' ใช้ในรายงานภาษา' + (l === 'zh' ? 'จีน' : 'อังกฤษ') }[st];
+    return '<h2><label for="oj-tr-' + l + '">Judgement in ' + name + '</label></h2>' + (st === 'ok' ? '<p class="small muted">' + note + '</p>' : '<div class="banner warn small" style="margin-bottom:8px">' + note + '</div>') +
+      (st === 'none' ? '<button class="btn wide" data-trgo="' + l + '">Translate</button>' :
+        '<textarea id="oj-tr-' + l + '" rows="5" lang="' + (l === 'zh' ? 'zh-Hans' : 'en') + '">' + esc(t.text || '') + '</textarea>' +
+        '<div class="row" style="margin-top:8px"><button class="btn grow" data-trgo="' + l + '">Translate again</button><button class="btn primary grow" data-trok="' + l + '">' + (st === 'ok' ? 'Save changes' : 'Checked') + '</button></div>');
+  }).join('');
 }
 function wireOJEn() {
   var c = S.c, id = c && c.case_id, done = function (r, msg) { if (r && r.ok === false) return toast(r.error || 'ทำไม่สำเร็จ'); if (r && r.caseData && r.caseData.case_id) applyCase(r.caseData); toast(msg); judgeAgain(); };
-  if ($('#oj-en-tr')) $('#oj-en-tr').onclick = function () {
-    var b = this; b.disabled = true; b.textContent = 'Translating…';
-    API.call('stratcomJudgeEnDraft', { id: id, fresh: true }).then(function (r) { done(r, 'แปลแล้ว ตรวจคำก่อนกด Checked'); }, function (e) { b.disabled = false; b.textContent = 'Translate'; fail(e); });
-  };
-  if ($('#oj-en-ok')) $('#oj-en-ok').onclick = function () {
-    var b = this, t = String($('#oj-en').value || '').trim();
-    if (!t) return toast('ใส่ Judgement ภาษาอังกฤษก่อน');
+  $$('[data-trgo]').forEach(function (b) { b.onclick = function () {
+    var l = b.getAttribute('data-trgo'), label = b.textContent; b.disabled = true; b.textContent = 'Translating…';
+    API.call('stratcomJudgeTrDraft', { id: id, lang: l }).then(function (r) { done(r, 'แปลแล้ว ตรวจคำก่อนกด Checked'); }, function (e) { b.disabled = false; b.textContent = label; fail(e); });
+  }; });
+  $$('[data-trok]').forEach(function (b) { b.onclick = function () {
+    var l = b.getAttribute('data-trok'), t = String(($('#oj-tr-' + l) || {}).value || '').trim();
+    if (!t) return toast('ใส่คำแปลก่อน');
     b.disabled = true;
-    API.call('stratcomSaveJudgeEn', { id: id, text: t, forTh: jEnTh(c.answer) }).then(function (r) { done(r, 'บันทึก Judgement ภาษาอังกฤษแล้ว'); }, function (e) { b.disabled = false; fail(e); });
-  };
+    API.call('stratcomSaveJudgeTr', { id: id, lang: l, text: t, forTh: jEnTh(c.answer) }).then(function (r) { done(r, 'บันทึก Judgement ' + TR_LANGS[l] + ' แล้ว'); }, function (e) { b.disabled = false; fail(e); });
+  }; });
 }
 function ojSet(v) { S.a.judgement = String(v || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
 function ojSend(keepEmpty) {
@@ -1876,13 +1881,13 @@ function tabReport() {
   if (deep && !execOk) blockers.push('ยังไม่ได้เขียนบทสรุป');
   if (deep && unrev.length) blockers.push('ยังไม่ได้ติ๊ก "ตรวจแล้ว" ที่ผลของ ' + unrev.map(function (s) { return ownerName(secKey(s)); }).join(', ') + ' (ในหน้า Owners)');
   if (S.dirty) blockers.push('มีร่างที่ยังไม่บันทึกเข้าระบบ');
-  if (c.report_lang === 'en' && jEnTh(c.answer) && jEnState(c.answer) !== 'ok') blockers.push('Judgement ภาษาอังกฤษยังไม่ได้ตรวจ (หน้า Executive)');
+  if (TR_LANGS[c.report_lang] && jEnTh(c.answer) && jTrState(c.answer, c.report_lang) !== 'ok') blockers.push('Judgement ภาษา' + (c.report_lang === 'zh' ? 'จีน' : 'อังกฤษ') + 'ยังไม่ได้ตรวจ (หน้า Executive)');
   tabBox().innerHTML = '<div class="card report"><div class="small muted">ร่างรายงาน ' + esc(c.case_id) + '</div><div style="font-size:22px;font-weight:700">' + esc(a.verdict || 'ยังไม่เลือกผลการตัดสินใจ') + '</div>' +
     (JSON.stringify(summaryLines(a.bottomLine)) === JSON.stringify((a.exec || []).filter(function (x) { return String(x).trim(); })) ? '' : '<div style="white-space:pre-line">' + esc(roleText(a.bottomLine)) + '</div>') + list('บทสรุป', (a.exec || []).map(function (x) { return typeof x === 'string' ? roleText(x) : x; })) + (ojText(a).trim() ? '<h3>Judgement</h3><div class="jmsg rp-j"><div class="jmsg-text">' + esc(ojText(a)) + '</div><div class="jmsg-foot"><div class="jmsg-who"><img class="jmsg-ph" src="' + EXPERT.photo + '" alt="" width="36" height="36"><div class="jmsg-id"><b>' + esc(EXPERT.name) + '</b>' + (EXPERT.title ? '<small>' + esc(EXPERT.title) + '</small>' : '') + '</div></div></div></div>' : '') + list('ความเสี่ยง', a.risks) +
     a.sections.filter(function (s) { return s.include !== false && !s.hide && s.headline; }).map(function (s) { return '<h3>' + esc(ROLE[secKey(s)] || ownerName(secKey(s))) + '</h3><div>' + esc(roleText(s.headline)) + '</div>'; }).join('') + '</div>' +
     (SHOW_QA ? '<h2>ตรวจ QA ก่อนอนุมัติ</h2>' + QA.map(function (q, i) { return '<label class="check"><input type="checkbox" data-qa="' + i + '"' + (qa[i] ? ' checked' : '') + '> ' + esc(q) + '</label>'; }).join('') : '') +
     (blockers.length ? '<div class="banner warn" style="margin-top:12px"><b>ยังปล่อยผลไม่ได้:</b><br>' + blockers.map(esc).join('<br>') + '</div>' : '') +
-    '<div style="margin-top:12px">' + pickHtml('pdf-lang', [['th', 'ไทย'], ['en', 'English']], c.report_lang === 'en' ? 'en' : 'th', 'ภาษา PDF') + '</div><div class="row"><button class="btn grow" id="pdf">Export PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'Unapprove' : 'Approve') + '</button></div>' +
+    '<div style="margin-top:12px">' + pickHtml('pdf-lang', [['th', 'ไทย'], ['en', 'English'], ['zh', '中文']], TR_LANGS[c.report_lang] ? c.report_lang : 'th', 'ภาษา PDF') + '</div><div class="row"><button class="btn grow" id="pdf">Export PDF</button><button class="btn grow" id="appr">' + (a.approved ? 'Unapprove' : 'Approve') + '</button></div>' +
     '<label class="check" style="margin-top:8px"><input type="checkbox" id="rel-notify" checked> แจ้งลูกค้าเมื่อปล่อยผล</label>' +
     '<button class="btn gold wide" style="margin-top:8px" id="rel"' + (blockers.length || !a.approved ? ' disabled' : '') + '>Release to client</button>' +
     (c.result_url ? '<p class="small">ผลที่ปล่อยแล้ว: ' + pdfLinks(c.result_url, 'ผล_' + c.case_id + '.pdf') + '</p>' : '') + '<p class="small" id="pdfout"></p>';
@@ -1920,7 +1925,7 @@ function tabInfo() {
     pickHtml('st', pairs(STATUS), c.status, 'สถานะ') +
     pickHtml('rt', nextOpts(c), c.route_to || '', 'เส้นทางบริการ', c.route_to && ROUTES[c.route_to] ? 'ค่าเดิม: ' + ROUTES[c.route_to] + ' (ยังเก็บไว้ จนกว่าจะเลือกใหม่)' : '') +
     pickHtml('py', pairs(PAY), c.payment_status || 'n/a', 'การชำระเงิน') +
-    pickHtml('lg', [['th', 'ไทย'], ['en', 'English']], c.report_lang || 'th', 'ภาษารายงาน') +
+    pickHtml('lg', [['th', 'ไทย'], ['en', 'English'], ['zh', '中文']], c.report_lang || 'th', 'ภาษารายงาน') +
     '<button class="btn primary wide" id="upd">Save case info</button>' +
     (screened() ? '<button class="btn wide" style="margin-top:8px" id="tri-redo">Exclude this case</button>' : '');
   wirePick(tabBox());
@@ -2479,8 +2484,8 @@ var Demo = (function () {
     stratcomMarkPaid: function (p) { var c = find(p.id), o = st(c).upgrade_offer; c.payment_status = 'paid'; if (o) { c.tier = o.service === 'advisory' ? 'advisory' : 'quick'; c.tier_raw = o.service === 'advisory' ? 'Advisory' : 'Quick Check'; } return { ok: true, caseData: dto(c) }; },
     stratcomCloseCase: function (p) { var c = find(p.id), s = st(c); if (p.opinion) s.opinions.push({ opinion: p.opinion, at: nowText() }); s.qf = p.qf || {}; c.status = 'result_ready'; return dto(c); },
     stratcomSaveDecision: function (p) { var c = find(p.id); c.answer = clone(p.answer); if (c.status === 'received') c.status = 'in_analysis'; return dto(c); },
-    stratcomJudgeEnDraft: function (p) { var c = find(p.id), a = c.answer; a.judgementEn = '(Sample machine translation) ' + jEnTh(a); a.judgementEnFor = jEnTh(a); a.judgementEnOk = false; a.judgementEnAt = nowText(); return { ok: true, caseData: dto(c) }; },
-    stratcomSaveJudgeEn: function (p) { var c = find(p.id), a = c.answer; a.judgementEn = p.text; a.judgementEnFor = jEnTh(a); a.judgementEnOk = true; a.judgementEnAt = nowText(); return { ok: true, caseData: dto(c) }; },
+    stratcomJudgeTrDraft: function (p) { var c = find(p.id), a = c.answer; a.judgementTr = a.judgementTr || {}; a.judgementTr[p.lang] = { text: '(Sample machine translation, ' + p.lang + ') ' + jEnTh(a), 'for': jEnTh(a), ok: false, at: nowText() }; return { ok: true, caseData: dto(c) }; },
+    stratcomSaveJudgeTr: function (p) { var c = find(p.id), a = c.answer; a.judgementTr = a.judgementTr || {}; a.judgementTr[p.lang] = { text: p.text, 'for': jEnTh(a), ok: true, at: nowText() }; return { ok: true, caseData: dto(c) }; },
     stratcomReleaseResult: function (p) { var c = find(p.id); if (!c.answer || !c.answer.approved) throw { code: 'error', message: 'ยังไม่ได้อนุมัติ' }; c.status = 'result_ready'; c.result_url = samplePdf(['MeBhumi Advisory - result', 'Case ' + p.id, 'SAMPLE (demo data)']); return { caseData: dto(c), releaseResult: { ok: true, notified: !!p.notifyClient } }; },
     stratcomGenerateDraftPdf: function (p) { var c = find(p.id); return { fileName: 'DRAFT_' + p.id + '_' + (p.lang || 'th') + '.pdf', url: samplePdf(['MeBhumi Advisory - Stratcom', 'SAMPLE DRAFT (demo data)', 'Case ' + p.id, 'Verdict: ' + ((c.answer && c.answer.verdict) || '-'), 'Generated ' + nowText()]), caseId: p.id, generatedAt: nowText() }; },
     stratcomChainPlan: function (p) { var c = find(p.id); mustScreen(c); var ch = st(c).chain; var want = KEYS.filter(function (k) { return !/confirmed|done/.test(ch.state[k] || ''); }); return { owners: want, ready: want.filter(function (k) { return k !== 'finq'; }), all: KEYS, wake: want.filter(function (k) { return ch.state[k]; }), chain: clone(ch) }; },
