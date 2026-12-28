@@ -261,7 +261,7 @@ function caseGroup(c) {
 }
 function firstText(o, keys) { for (var i = 0; i < keys.length; i++) if (o && o[keys[i]]) return String(o[keys[i]]); return ''; }
 /* Queue tabs: paid work first, then Quick, then Scan */
-var QTABS = [['paid', 'Paid'], ['quick', 'Quick'], ['scan', 'Scan']];
+var QTABS = [['paid', 'Advisory'], ['quick', 'Quick'], ['scan', 'Scan']];
 function caseKind(c) { var t = (String(c.tier || '') + ' ' + String(c.tier_raw || '')).toLowerCase(); return /scan|free/.test(t) ? 'scan' : /quick/.test(t) ? 'quick' : 'paid'; }
 function showQueue() {
   view('Stratcom Queue', DEMO ? 'โหมดตัวอย่าง ข้อมูลสมมติ' : AUTH.email, '<p class="muted">กำลังโหลด…</p>');
