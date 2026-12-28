@@ -115,14 +115,18 @@ var CUT = /ควร|ดีไหม|ดีมั้ย|อยาก|จะ|ข�
 /* Province names people write without "จังหวัด". เลย ตาก น่าน แพร่ are left out: they are everyday words. */
 var PROV = /กรุงเทพ(?:มหานคร|ฯ)?|สมุทรปราการ|นนทบุรี|ปทุมธานี|สมุทรสาคร|สมุทรสงคราม|นครปฐม|ชลบุรี|พัทยา|ระยอง|จันทบุรี|ตราด|ฉะเชิงเทรา|ปราจีนบุรี|สระแก้ว|นครนายก|อยุธยา|สระบุรี|ลพบุรี|สิงห์บุรี|อ่างทอง|ชัยนาท|สุพรรณบุรี|กาญจนบุรี|ราชบุรี|เพชรบุรี|ประจวบคีรีขันธ์|หัวหิน|นครสวรรค์|อุทัยธานี|กำแพงเพชร|สุโขทัย|พิษณุโลก|พิจิตร|เพชรบูรณ์|อุตรดิตถ์|เชียงใหม่|เชียงราย|ลำพูน|ลำปาง|พะเยา|แม่ฮ่องสอน|นครราชสีมา|โคราช|บุรีรัมย์|สุรินทร์|ศรีสะเกษ|อุบลราชธานี|ยโสธร|อำนาจเจริญ|ชัยภูมิ|ขอนแก่น|มหาสารคาม|ร้อยเอ็ด|กาฬสินธุ์|อุดรธานี|หนองคาย|หนองบัวลำภู|บึงกาฬ|สกลนคร|นครพนม|มุกดาหาร|ชุมพร|ระนอง|สุราษฎร์ธานี|เกาะสมุย|นครศรีธรรมราช|กระบี่|พังงา|ภูเก็ต|ตรัง|พัทลุง|สงขลา|หาดใหญ่|สตูล|ปัตตานี|ยะลา|นราธิวาส/;
 function trimPlace(t) { var i = t.slice(2).search(CUT); return (i < 0 ? t : t.slice(0, i + 2)).replace(/[.,;:]+$/, '').trim(); }
+/* Words that follow "ถนน/ซอย" in a sentence without being its name: "ปากซอยพอสมควร", "ถนนที่ผ่านหน้าแปลง" */
+var NOROAD = 'กว้าง|หน้า|ใหญ่|ลาดยาง|คอนกรีต|ลูกรัง|สาย|เส้น|เล็ก|แคบ|ตัน|ลึก|ยาว|อะไร|ไหน|พอ(?=สมควร|ใช้|ได้|ดี)|ที่|นี้|นั้น|เดียว|ส่วน(?=ตัว|บุคคล|กลาง)|ย่อย|เข้า|ไป(?!ร)|มี(?!น)|และ|หรือ|แล้ว|เป็น|ได้|ไม่|ก็|เลย|กว่า|ประมาณ|รถ(?!ไฟ)|หลัก(?!สี่)|ๆ';
+/* A number that belongs to the name ("พระราม 9", "ลาดพร้าว 71", "บางนา-ตราด กม.5"), not to a size, price or distance */
+var NAMENO = '(?:\\s(?:กม\\.?\\s?\\d{1,3}(?:\\.\\d)?|\\d{1,3}(?:\\/\\d+)?(?![\\d.,\\-\\/]|\\s*(?:ไร่|งาน|วา|ตร|ม\\.|เมตร|ล้าน|แสน|บาท|แปลง|หลัง|ห้อง|ชั้น|คูหา|กม|กิโล|นาที|ปี|rai|sq|m))))?';
 function readPlace(s) {
   var o = {}, m, p = '';
-  if ((m = s.match(/(?:ถนน|ถ\.)\s?(?!กว้าง|หน้า|ใหญ่|ลาดยาง|คอนกรีต|สาย|เส้น|เล็ก|ซอย|อะไร|ไหน|\d)([^\s,]{2,})/))) o.road_name = 'ถนน' + trimPlace(m[1]);
-  if ((m = s.match(/(?:ซอย|ซ\.)\s?(?!กว้าง|ตัน|เล็ก|แคบ|อะไร|ไหน)([^\s,]+(?:\s\d+(?:\/\d+)?)?)/))) o.road_name = (o.road_name ? o.road_name + ' ' : '') + 'ซอย' + trimPlace(m[1]);
+  if ((m = s.match(new RegExp('(?:ถนน|ถ\\.)\\s?(?!' + NOROAD + '|ซอย|\\d)([^\\s,]{2,}' + NAMENO + ')')))) o.road_name = 'ถนน' + trimPlace(m[1]);
+  if ((m = s.match(new RegExp('(?:ซอย|ซ\\.)\\s?(?!' + NOROAD + ')([^\\s,]+' + NAMENO + ')')))) o.road_name = (o.road_name ? o.road_name + ' ' : '') + 'ซอย' + (/^\d/.test(m[1]) ? ' ' : '') + trimPlace(m[1]);
   if ((m = s.match(/(แขวง|ตำบล|ต\.)\s?([^\s,]{2,})/))) p += ' ' + (m[1] === 'แขวง' ? 'แขวง' : 'ต.') + trimPlace(m[2]);
   if ((m = s.match(/(เขต(?!ทาง)|อำเภอ|อ\.)\s?([^\s,]{2,})/))) p += ' ' + (m[1] === 'เขต' ? 'เขต' : 'อ.') + trimPlace(m[2]);
   if ((m = s.match(/(?:จังหวัด|จ\.)\s?([^\s,]{3,})/))) p += ' จ.' + trimPlace(m[1]);
-  if (!p && (m = s.match(/(แถว|ย่าน|บริเวณ|ใกล้|แถบ)\s?((?:(?:BTS|MRT|ARL|สถานี)\s?)?[^\s,]{2,})/i)) && !/^(นี้|นั้น|ๆ|กับ|รถไฟฟ้า|ทางด่วน|(BTS|MRT|ARL|สถานี)$|บ้านผม|บ้านฉัน)/i.test(m[2])) p = (m[1] === 'ใกล้' ? 'ใกล้ ' : '') + trimPlace(m[2]);
+  if (!p && (m = s.match(new RegExp('(แถว|ย่าน|บริเวณ|ใกล้|แถบ)\\s?((?:(?:BTS|MRT|ARL|สถานี)\\s?)?[^\\s,]{2,}' + NAMENO + ')', 'i'))) && !/^(นี้|นั้น|ๆ|กับ|รถไฟฟ้า|ทางด่วน|(BTS|MRT|ARL|สถานี)$|บ้านผม|บ้านฉัน)/i.test(m[2])) p = (m[1] === 'ใกล้' ? 'ใกล้ ' : '') + trimPlace(m[2]);
   if (!p && (m = s.match(/\b(?:near|in|at|around)\s+([A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}(?:\s\d+(?=\s*(?:$|[.,;?]\s)))?)/))) p = m[1];
   if ((m = s.replace(/บางนา-ตราด/g, '').match(PROV)) && p.indexOf(m[0]) < 0 && String(o.road_name || '').indexOf(m[0]) < 0) p += ' ' + m[0];
   if (!p && !o.road_name && (m = s.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.[a-z.]+\/maps)\S*/))) p = m[0];
@@ -268,7 +272,7 @@ function send(text, value) {
   });
   // A size given with its unit never leads to a question about the unit
   save(); progress();
-  if (ST.mode === 'gemini' && (!has(cur) || (!ST.one && !ready() && (cur === 'question' || text.length > 60)))) return aiRead(text, cur, got);
+  if (ST.mode === 'gemini' && (!has(cur) || (!ST.one && (cur === 'question' ? !ready() || text.length > 60 : !ready() && text.length > 60)))) return aiRead(text, cur, got);
   after(cur, got, text);
 }
 /* Reads the typed answer to the question on screen. Returns true when it was understood. */
@@ -337,6 +341,9 @@ function aiMerge(r, cur, text) {
   var put = function (k, ok) { if (r[k] && r[k] !== SKIP && !has(k) && ok) { ST.slots[k] = r[k]; got.push(k); return true; } };
   put('asset', cur === 'question' || cur === 'asset');
   put('location', said(r.location));
+  // A long first message: Gemini's place wins over the word rules when every part of it is in the client's text
+  var L0 = String(ST.slots.location || ''), L1 = String(r.location || '').trim();
+  if (cur === 'question' && L1.length > 3 && L1 !== SKIP && has('location') && !/^http|เขต|แขวง|อ\.|ต\.|จ\./.test(L0) && flat(L0).indexOf(flat(L1)) < 0 && L1.split(/[\s,]+/).every(function (w) { return ft.indexOf(flat(w)) > -1; })) ST.slots.location = L1.slice(0, 200);
   if (r.size && r.unit && r.unit !== SKIP && /\d|ครึ่ง/.test(t) && /ไร่|งาน|วา|ตร\.?|เมตร|rai|ngan|wah|sq|m2/i.test(t) && put('size', true)) ST.slots.unit = r.unit;
   put('intent', cur === 'intent');
   if (cur === 'price' && /\d/.test(t) && put('price', true)) ST.slots.price_basis = r.price_basis === 'per_sqw' ? 'per_sqw' : 'total';
