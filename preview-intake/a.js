@@ -253,6 +253,7 @@ function send(text, value) {
   bubble('u', text); setChips(false);
   if (value !== undefined) { ST.slots[cur] = value; return after(cur, [cur], text); }
   var found = extract(text, cur), pin = found.pin; delete found.pin;
+  if (cur === 'location' && !found.size && !pin) { var z = /^[\s\d.\-]+$/.test(norm(text)) && readSize(norm(text), 'size'); if (z) { found.size = z.size; found.unit = z.unit; } }
   if (pin && !(ST.pin && Math.abs(ST.pin.lat - pin.lat) < 1e-6 && Math.abs(ST.pin.lng - pin.lng) < 1e-6)) { ST.pin = pin; pinPut(); if (!has('location') && cur !== 'location' && (!found.location || /^http/.test(found.location))) ST.slots.location = pinLoc(pin); }
   if (answer(cur, text, found, pin)) got.push(cur);
   Object.keys(found).forEach(function (k) {
@@ -273,7 +274,7 @@ function answer(k, text, f, pin) {
   var bye = UNK.test(text) && text.length < 40;
   if (k === 'question') { if (/^(สวัสดี|หวัดดี|ดี|hello|hi|hey|good (morning|afternoon|evening))\s*(ครับ|คับ|ค่ะ|คะ|ค่า|จ้า|there)?[\s!.,]*$/i.test(text)) return false; S.question = text.slice(0, 3000); return true; }
   if (k === 'location') {
-    if (bye) return false;
+    if (bye || (!pin && !/[^\d\s.,\-\/]/.test(t))) return false;   // figures alone ("5-1-10") are not a place
     S.location = pin && text.replace(/[-\d.,\s°]/g, '').length < 3 ? pinLoc(pin) : text.slice(0, 200); return true;
   }
   if (k === 'asset') { if (f.asset) { S.asset = f.asset; return true; } hit = byChip(s, text); if (hit) S.asset = hit; return !!hit; }
@@ -318,7 +319,7 @@ function aiRead(text, cur, got) {
     else got = got.concat(aiMerge(r.slots, cur, text));
     after(cur, got, text);
   }, timer = setTimeout(function () { done({ mode: 'script', why: 'slow' }); }, 9000);
-  try { google.script.run.withSuccessHandler(done).withFailureHandler(function () { done(null); }).intakeChatTurn({ uid: uid(), lang: ST.lang, slots: ST.slots, history: ST.hist.slice(-3, -1), message: text }); } catch (e) { done(null); }
+  try { google.script.run.withSuccessHandler(done).withFailureHandler(function () { done(null); }).intakeChatTurn({ uid: uid(), lang: ST.lang, read: 1, ask: cur, message: text }); } catch (e) { done(null); }
 }
 /* Takes from Gemini only empty slots that the client's own words support. */
 function aiMerge(r, cur, text) {
