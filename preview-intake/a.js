@@ -148,6 +148,8 @@ function extract(t, cur) {
   var M = '(?:ม\\.|เมตร|ม(?=[\\s,)/]|$)|m\\b|met)';
   if ((m = s.match(new RegExp('(?:หน้ากว้าง|หน้าแปลง|หน้าที่ดิน|frontage)[^\\d\\n]{0,40}?(\\d+(?:\\.\\d+)?)\\s*' + M, 'i')))) o.frontage = String(num(m[1]));
   if ((m = s.match(new RegExp('(?:เขตทาง|ถนนกว้าง|ซอยกว้าง|ความกว้างถนน|ถนนหน้า|right of way|\\bROW\\b|road width|wide road)[^\\d\\n]{0,30}?(\\d+(?:\\.\\d+)?)\\s*' + M, 'i')))) o.road_width = String(num(m[1]));
+  // "ซอยอ่อนนุช 40 กว้าง 12 เมตร": the road and its width in one answer. "หน้ากว้าง" and "ที่ดินกว้าง" belong to the plot.
+  if (!o.road_width && ((m = s.match(new RegExp((cur === 'road_name' ? '^' : '(?:ถนน|ซอย|ถ\\.|ซ\\.)') + '(?:(?!หน้ากว้าง|หน้าแปลง|ที่ดินกว้าง|แปลงกว้าง)[^\\n,]){0,60}?กว้าง\\s*(?:ประมาณ|ราว|ราวๆ|~)?\\s*(\\d+(?:\\.\\d+)?)\\s*' + M, 'i'))) || (cur === 'road_name' && (m = s.match(/(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)\.?\s*wide/i))))) o.road_width = String(num(m[1]));
   if ((m = s.match(new RegExp('(?:ลึก|depth|deep)[^\\d\\n]{0,20}?(\\d+(?:\\.\\d+)?)\\s*' + M, 'i')))) o.depth = String(num(m[1]));
   add(readPlace(s)); x = readPin(s); if (x) o.pin = x;
   var a = s.replace(/(อำเภอ|อ\.|ตำบล|ต\.|แถว)\s?บ้าน|บ้าน(ฉาง|โป่ง|แพ้ว|บึง|ค่าย|นา|หมี่|ไผ่|จัดสรร)|สิ่งปลูกสร้าง/g, ' ');
@@ -256,6 +258,7 @@ function send(text, value) {
   if (cur === 'location' && !found.size && !pin) { var z = /^[\s\d.\-]+$/.test(norm(text)) && readSize(norm(text), 'size'); if (z) { found.size = z.size; found.unit = z.unit; } }
   if (pin && !(ST.pin && Math.abs(ST.pin.lat - pin.lat) < 1e-6 && Math.abs(ST.pin.lng - pin.lng) < 1e-6)) { ST.pin = pin; pinPut(); if (!has('location') && cur !== 'location' && (!found.location || /^http/.test(found.location))) ST.slots.location = pinLoc(pin); }
   if (answer(cur, text, found, pin)) got.push(cur);
+  if (cur === 'price' && got.length && found.price_type) got.push('price_type');
   Object.keys(found).forEach(function (k) {
     if (has(k) || k === cur || k === 'unit' || k === 'price_basis' || k === 'question') return;
     if (k === 'price_type' && !known('price') && !found.price) return;
@@ -287,12 +290,18 @@ function answer(k, text, f, pin) {
   if (k === 'unit') { S.unit = /ไร่|rai/i.test(t) ? 'rai' : /ว|wah/i.test(t) ? 'sqw' : /ม|m/i.test(t) ? 'sqm' : ''; if (f.size) { S.size = f.size; S.unit = f.unit; } return !!S.unit; }
   if (bye || /^\s*(ไม่มี|ยังไม่มี|none|no)\s*(ครับ|ค่ะ|คะ)?\s*$/i.test(text) && !s.chips) { S[k] = SKIP; return true; }
   if (k === 'price') { if (f.price) { S.price = f.price; S.price_basis = f.price_basis; if (f.price_type) S.price_type = f.price_type; } return !!f.price; }
-  if (k === 'road_width' || k === 'frontage' || k === 'depth') { if (m[0] && Number(m[0]) > 0) S[k] = String(Number(m[0])); return has(k); }
+  if (k === 'road_width' || k === 'frontage' || k === 'depth') {
+    if (m[0] && Number(m[0]) > 0) S[k] = String(Number(m[0]));
+    if (k === 'frontage' && m.length === 2 && /\d\s*[x×*]\s*\d/i.test(t) && !f.depth) f.depth = String(Number(m[1]));   // "40 x 80"
+    return has(k);
+  }
   if (k === 'timeframe' && (hit = t.match(/(\d+)\s*(เดือน|month|สัปดาห์|อาทิตย์|week|วัน|day)/i))) { var mo = Number(hit[1]) * (/เดือน|month/i.test(hit[2]) ? 1 : /วัน|day/i.test(hit[2]) ? 1 / 30 : 1 / 4.3); S.timeframe = mo <= 1.05 ? '1m' : mo <= 3.1 ? '3m' : 'none'; return true; }
   if (k === 'existing') { S.existing = /ไม่มี|เปล่า|ว่าง|vacant|empty|^no\b/i.test(text) ? 'none' : /มี|บ้าน|อาคาร|ตึก|yes|building|house/i.test(text) ? 'yes' : ''; return !!S.existing; }
   if (k === 'plot_shape') { S.plot_shape = /มุม|corner/i.test(text) ? 'corner' : /ธง|คอขวด|flag/i.test(text) ? 'flag' : /เหลี่ยม|rect|square/i.test(text) && !/คางหมู|สาม/.test(text) ? 'rect' : /รูป|ทรง|คางหมู|สาม|เบี้ยว|irregular/i.test(text) ? 'irregular' : ''; return !!S.plot_shape; }
   if (k === 'deed_type' || k === 'zone') { S[k] = String(f[k] || text).slice(0, k === 'zone' ? 20 : 40); return true; }
   if (s.chips) { hit = f[k] || byChip(s, text); if (hit) S[k] = hit; return !!hit; }
+  if (k === 'road_name' && f.road_width) text = text.replace(/[\s,(]*(กว้าง|เขตทาง)[^\d]{0,12}\d+(\.\d+)?\s*(เมตร|ม\.?|m\w*)?\)?/i, '').replace(/[\s,(]*\d+(\.\d+)?\s*m\w*\.?\s*wide\)?/i, '').trim() || text;
+  if (k === 'road_name' && f.frontage) text = text.replace(/[\s,(]*(ที่ดิน)?\s?(หน้ากว้าง|หน้าแปลง|หน้าที่ดิน|frontage)[^]*$/i, '').trim() || text;
   S[k] = text.slice(0, k === 'rent' ? 160 : 120); return true;   // road name, project idea, income: the client's own words
 }
 function byChip(s, text) { var t = text.toLowerCase(), h = s.chips ? s.chips().filter(function (c) { var x = c.t.toLowerCase(); return t.indexOf(x) > -1 || (t.length > 2 && x.indexOf(t) > -1); })[0] : null; return h ? h.v : ''; }
