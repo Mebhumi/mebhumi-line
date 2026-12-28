@@ -55,7 +55,7 @@ function resume(old) {
   if (last && last.r === 'a' && old.ask === next && old.phase === 'chat') { ST.ask = next; setChips(true); progress(); ST.quiet = false; }
   else { ST.quiet = false; askStep(next, ''); }
 }
-function resumeSummary(c) { ST.seen = true; ST.ask = ''; setChips(false); $('inputBar').classList.add('hidden'); drawSummary(); $('log').insertBefore(c, $('sumCard')); scrollTo_(c); save(); }
+function resumeSummary(c) { ST.seen = true; ST.ask = ''; setChips(false); $('inputBar').classList.add('hidden'); drawSummary(); $('log').insertBefore(c, $('sumCard')); scrollTo_(c); }
 function start(cfg) {
   ST.mode = ST.mode0 = cfg && cfg.ai ? 'gemini' : 'script';
   var old = null; try { old = JSON.parse(localStorage.getItem('mb_chat') || 'null'); } catch (e) {}

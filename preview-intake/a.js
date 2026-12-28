@@ -112,6 +112,8 @@ function readPrice(s, cur) {
   return null;
 }
 var CUT = /ควร|ดีไหม|ดีมั้ย|อยาก|จะ|ขนาด|เนื้อที่|พื้นที่|ราคา|ประมาณ|ซื้อ|ขาย|พัฒนา|ให้เช่า|ปล่อยเช่า|กว้าง|เหมาะ|ครับ|ค่ะ|แปลง|ติดถนน|แขวง|เขต|อำเภอ|ตำบล|จังหวัด|\d+\s*(?:ไร่|งาน|ตร|ม\.|เมตร)|["'“”?()]/;
+/* Province names people write without "จังหวัด". เลย ตาก น่าน แพร่ are left out: they are everyday words. */
+var PROV = /กรุงเทพ(?:มหานคร|ฯ)?|สมุทรปราการ|นนทบุรี|ปทุมธานี|สมุทรสาคร|สมุทรสงคราม|นครปฐม|ชลบุรี|พัทยา|ระยอง|จันทบุรี|ตราด|ฉะเชิงเทรา|ปราจีนบุรี|สระแก้ว|นครนายก|อยุธยา|สระบุรี|ลพบุรี|สิงห์บุรี|อ่างทอง|ชัยนาท|สุพรรณบุรี|กาญจนบุรี|ราชบุรี|เพชรบุรี|ประจวบคีรีขันธ์|หัวหิน|นครสวรรค์|อุทัยธานี|กำแพงเพชร|สุโขทัย|พิษณุโลก|พิจิตร|เพชรบูรณ์|อุตรดิตถ์|เชียงใหม่|เชียงราย|ลำพูน|ลำปาง|พะเยา|แม่ฮ่องสอน|นครราชสีมา|โคราช|บุรีรัมย์|สุรินทร์|ศรีสะเกษ|อุบลราชธานี|ยโสธร|อำนาจเจริญ|ชัยภูมิ|ขอนแก่น|มหาสารคาม|ร้อยเอ็ด|กาฬสินธุ์|อุดรธานี|หนองคาย|หนองบัวลำภู|บึงกาฬ|สกลนคร|นครพนม|มุกดาหาร|ชุมพร|ระนอง|สุราษฎร์ธานี|เกาะสมุย|นครศรีธรรมราช|กระบี่|พังงา|ภูเก็ต|ตรัง|พัทลุง|สงขลา|หาดใหญ่|สตูล|ปัตตานี|ยะลา|นราธิวาส/;
 function trimPlace(t) { var i = t.slice(2).search(CUT); return (i < 0 ? t : t.slice(0, i + 2)).replace(/[.,;:]+$/, '').trim(); }
 function readPlace(s) {
   var o = {}, m, p = '';
@@ -122,6 +124,7 @@ function readPlace(s) {
   if ((m = s.match(/(?:จังหวัด|จ\.)\s?([^\s,]{3,})/))) p += ' จ.' + trimPlace(m[1]);
   if (!p && (m = s.match(/(แถว|ย่าน|บริเวณ|ใกล้|แถบ)\s?((?:(?:BTS|MRT|ARL|สถานี)\s?)?[^\s,]{2,})/i)) && !/^(นี้|นั้น|ๆ|กับ|รถไฟฟ้า|ทางด่วน|(BTS|MRT|ARL|สถานี)$|บ้านผม|บ้านฉัน)/i.test(m[2])) p = (m[1] === 'ใกล้' ? 'ใกล้ ' : '') + trimPlace(m[2]);
   if (!p && (m = s.match(/\b(?:near|in|at|around)\s+([A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}(?:\s\d+(?=\s*(?:$|[.,;?]\s)))?)/))) p = m[1];
+  if ((m = s.replace(/บางนา-ตราด/g, '').match(PROV)) && p.indexOf(m[0]) < 0 && String(o.road_name || '').indexOf(m[0]) < 0) p += ' ' + m[0];
   if (!p && !o.road_name && (m = s.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.[a-z.]+\/maps)\S*/))) p = m[0];
   p = /^http/.test(p.trim()) ? p.trim() : ((o.road_name || '') + ' ' + p).replace(/\s+/g, ' ').trim();
   if (p) o.location = p.slice(0, 200);
@@ -152,6 +155,7 @@ function extract(t, cur) {
   a = a.replace(/(สร้าง|ทำ|พัฒนา(?:เป็น)?|\bbuild(?:ing)?(?:\sa)?)\s?(คอนโด|โรงแรม|โกดัง|คลังสินค้า|โรงงาน|อพาร์ตเมนต์|หอพัก|บ้านจัดสรร|ทาวน์โฮม|ทาวน์เฮาส์|ออฟฟิศ|condo|hotel|warehouse|factory|apartments?|townhouses?)/i, function (z, y, w) { o.product = w; return y + ' '; });
   var A = [['land', /ที่ดิน|\bland\b|\bplot\b/i], ['condo', /คอนโด|ห้องชุด|\bcondo/i], ['townhouse', /ทาวน์|town\s?(house|home)/i], ['shophouse', /อาคารพาณิชย์|ตึกแถว|shop\s?house/i], ['warehouse', /โกดัง|คลังสินค้า|warehouse/i], ['house', /บ้าน|\bhouse\b|\bvilla\b/i], ['hotel', /โรงแรม|รีสอร์ท|รีสอร์ต|\bhotel|\bresort/i], ['office', /ออฟฟิศ|สำนักงาน|\boffice/i], ['factory', /โรงงาน|\bfactory/i], ['apartment', /อพาร์ต|อพาร์ท|หอพัก|\bapartment/i], ['retail', /ห้าง|ค้าปลีก|\bretail|\bmall\b/i], ['mixed-use', /มิกซ์ยูส|mixed.use/i]];
   for (var i = 0; i < A.length; i++) if (A[i][1].test(a)) { o.asset = A[i][0]; break; }
+  if (!o.asset && /แปลง|ไร่|\brai\b/.test(a)) o.asset = 'land';
   var I = [['buy', /ควรซื้อ|จะซื้อ|อยากซื้อ|น่าซื้อ|ซื้อดีไหม|\bbuy/i], ['sell', /จะขาย|อยากขาย|ควรขาย|ขายได้|ขายดีไหม|\bsell/i], ['develop', /พัฒนา|ทำโครงการ|สร้าง(?!แล้ว)|develop|\bbuild\b/i], ['hold', /ปล่อยเช่า|ให้เช่า|ถือไว้|\blease\b|\bhold\b|rent it out/i]].filter(function (z) { return z[1].test(a); });
   if (I.length === 1) o.intent = I[0][0];   // two goals in one message ("ขายหรือให้เช่า") is the client's question, not a choice
   return o;
