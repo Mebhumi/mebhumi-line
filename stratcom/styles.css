@@ -299,8 +299,8 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .cmap .cm-c text{font:700 11px 'IBM Plex Sans Thai',system-ui,sans-serif;fill:#fff}
 .cmap .cm-site{fill:#C9A24B;stroke:#fff;stroke-width:3}
 .tabs.qtabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px}
-.tabs.qtabs.dim button.on{background:#E6E8EC;color:#111}
-.tabs.qtabs.dim button.on small{color:#3A4150}
+.dim .tabs.owners.qtabs button.on{background:#E6E8EC;color:#111}
+.dim .tabs.owners.qtabs button.on small{color:#3A4150}
 .net{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 4px;font-size:12px;white-space:nowrap}
 .net i{position:relative;width:10px;height:10px;border-radius:50%;background:#2ECC71;box-shadow:0 0 6px 2px rgba(46,204,113,.75)}
 .net.on i::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid rgba(46,204,113,.6);animation:netpulse 1.8s ease-out infinite}
@@ -570,3 +570,13 @@ h2.ih .ico{width:22px;height:22px}
 .ib-pre{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
 .ib-hist{margin-bottom:12px}
 .ib-hist summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
+
+/* Queue: In analysis / Closed switch above the work-type tabs (Top, 27 Dec) */
+.qstate{display:grid;grid-template-columns:1fr 1fr;margin:0 0 10px;border-bottom:1px solid var(--line)}
+.qstate button{min-height:48px;padding:0 6px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:transparent;color:var(--muted);font-size:15px;cursor:pointer}
+.qstate button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--gold)}
+.qstate span{display:inline-block;min-width:22px;margin-left:6px;padding:1px 6px;border-radius:11px;background:var(--soft);font-size:12px;font-weight:600;text-align:center}
+.qstate button[aria-selected=true] span{background:var(--navy);color:#fff}
+.dim .qstate button[aria-selected=true]{color:var(--muted);font-weight:400;border-bottom-color:transparent}
+.dim .qstate button[aria-selected=true] span{background:var(--soft);color:var(--muted)}
+.pk-h{padding:8px 4px;background:var(--soft);font-size:13px;font-weight:600}

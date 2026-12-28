@@ -260,7 +260,12 @@ function caseGroup(c) {
   return 'work';
 }
 function firstText(o, keys) { for (var i = 0; i < keys.length; i++) if (o && o[keys[i]]) return String(o[keys[i]]); return ''; }
-/* Queue tabs: paid work first, then Quick, then Scan */
+/* The queue shows one of two lists: cases still in analysis, or closed ones (Top, 27 Dec). An answered case that still
+   waits for a payment slip is not finished, so it stays with the open work. */
+var QSTATES = [['open', 'กำลังวิเคราะห์'], ['closed', 'ปิดแล้ว']];
+function caseWaitPay(c) { return caseGroup(c) === 'done' && /^(awaiting_slip|slip_uploaded)$/.test(c.payment || ''); }
+function caseState(c) { return /^(done|out)$/.test(caseGroup(c)) && !caseWaitPay(c) ? 'closed' : 'open'; }
+/* Queue tabs: Advisory work first, then Quick, then Scan. 'paid' stays the internal key; Top reads it as Advisory. */
 var QTABS = [['paid', 'Advisory'], ['quick', 'Quick'], ['scan', 'Scan']];
 function caseKind(c) { var t = (String(c.tier || '') + ' ' + String(c.tier_raw || '')).toLowerCase(); return /scan|free/.test(t) ? 'scan' : /quick/.test(t) ? 'quick' : 'paid'; }
 function showQueue() {
@@ -269,9 +274,14 @@ function showQueue() {
     S.cases = ((boot && boot.caseList) || []).map(caseRow);
     var drafts = (boot && boot.intakeDrafts) || [];
     S.qtab = S.qtab || 'paid';
-    var cnt = { paid: 0, quick: 0, scan: 0 }; S.cases.forEach(function (c) { cnt[caseKind(c)]++; });
-    var groups = function (kind) { var g = { triage: [], work: [], done: [], out: [] }; S.cases.forEach(function (c) { if (!kind || caseKind(c) === kind) g[caseGroup(c)].push(c); }); return g; };
-    var g = groups(S.qtab);
+    S.qstate = S.qstate || 'open';
+    var stCnt = { open: 0, closed: 0 }; S.cases.forEach(function (c) { stCnt[caseState(c)]++; });
+    // all = search: every type, open and closed
+    var groups = function (all) {
+      var g = { triage: [], work: [], pay: [], done: [], out: [] };
+      S.cases.forEach(function (c) { if (all || (caseKind(c) === S.qtab && caseState(c) === S.qstate)) g[caseWaitPay(c) ? 'pay' : caseGroup(c)].push(c); });
+      return g;
+    };
     var sec = function (name, items) {
       if (!items.length) return '';
       return '<h2>' + name + ' <span class="muted small">' + items.length + ' เคส</span></h2>' + items.map(function (c) {
@@ -281,25 +291,41 @@ function showQueue() {
           '<div class="row small"><span class="badge">' + esc(STATUS[c.status] || c.status) + '</span><span class="muted">' + esc(tierLabel(c)) + (c.payment && c.payment !== 'n/a' ? ' · ' + esc(PAY[c.payment] || c.payment) : '') + '</span>' + (q.tpl && q.tpl !== tierLabel(c) ? '<span class="tpl">' + esc(q.tpl) + '</span>' : '') + '</div></button>';
       }).join('');
     };
-    var list = function (g) { var h = sec('รอผ่าน Triage', g.triage) + sec('กำลังทำ', g.work) + sec('ปิดแล้ว', g.done) + sec('ตัดออก', g.out); return h || '<p class="muted" style="padding:12px 2px">ไม่มีงานในหมวดนี้</p>'; };
+    var list = function (g) { var h = sec('รอผ่าน Triage', g.triage) + sec('กำลังทำ', g.work) + sec('ตอบแล้ว รอชำระเงิน', g.pay) + sec('ปิดแล้ว', g.done) + sec('ตัดออก', g.out); return h || '<p class="muted" style="padding:12px 2px">' + (S.qstate === 'closed' ? 'ยังไม่มีเคสที่ปิดแล้วในหมวดนี้' : 'ไม่มีเคสที่กำลังวิเคราะห์ในหมวดนี้') + '</p>'; };
+    var bars = function () {
+      var cnt = { paid: 0, quick: 0, scan: 0 }; S.cases.forEach(function (c) { if (caseState(c) === S.qstate) cnt[caseKind(c)]++; });
+      return '<div class="qstate" role="tablist" aria-label="สถานะเคส">' + QSTATES.map(function (t) { return '<button role="tab" data-qs="' + t[0] + '" aria-selected="' + (S.qstate === t[0]) + '">' + t[1] + '<span>' + stCnt[t[0]] + '</span></button>'; }).join('') + '</div>' +
+        '<div class="tabs owners qtabs" role="tablist" aria-label="ประเภทงาน">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + (cnt[t[0]] === 1 ? ' case' : ' cases') + '</small></button>'; }).join('') + '</div>';
+    };
     var dr = drafts.length ? '<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">' + drafts.length + ' รายการ</span></h2>' + drafts.map(function (d) {
       return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
     }).join('') : '';
     $('#view').innerHTML = (stale ? '<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>' : '') + '<div id="ibx"></div>' +
       '<input id="q" type="search" placeholder="ค้นหารหัสเคสหรือคำถาม ทุกประเภท" aria-label="ค้นหาเคส" style="margin-bottom:8px">' +
-      '<div class="tabs owners qtabs" role="tablist">' + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + (cnt[t[0]] === 1 ? ' case' : ' cases') + '</small></button>'; }).join('') + '</div>' +
-      '<div id="ql">' + list(g) + '</div>' + dr;
+      '<div id="qbars">' + bars() + '</div>' +
+      '<div id="ql">' + list(groups()) + '</div><div id="drafts"' + (S.qstate === 'closed' ? ' hidden' : '') + '>' + dr + '</div>';
     Splash.done();
     inboxDraw(); if (!stale) inboxLoad();
     var wire = function () { $$('[data-open]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-open')); }; }); };
-    // search looks through every type; clearing it returns to the chosen tab
+    // search looks through every type, open and closed; clearing it returns to the chosen tabs
     $('#q').oninput = function () {
       var t = this.value.toLowerCase().trim();
-      $('.qtabs').classList.toggle('dim', !!t);
-      $('#ql').innerHTML = list(groups(t ? '' : S.qtab)); wire();
+      $('#qbars').classList.toggle('dim', !!t);
+      $('#ql').innerHTML = list(groups(!!t)); wire();
       if (t) $$('#ql .card').forEach(function (b) { var c = S.cases.filter(function (x) { return x.id === b.getAttribute('data-open'); })[0] || {}; b.hidden = (b.textContent + ' ' + (c.question || '')).toLowerCase().indexOf(t) < 0; });
     };
-    $$('[data-qt]').forEach(function (b) { b.onclick = function () { S.qtab = b.getAttribute('data-qt'); $('#q').value = ''; $$('[data-qt]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); }); $('.qtabs').classList.remove('dim'); $('#ql').innerHTML = list(groups(S.qtab)); wire(); }; });
+    var wireBars = function () {
+      var pick = function (attr, key) {
+        $$('[' + attr + ']').forEach(function (b) { b.onclick = function () {
+          S[key] = b.getAttribute(attr); $('#q').value = '';
+          $('#qbars').classList.remove('dim'); $('#qbars').innerHTML = bars(); wireBars();
+          $('#ql').innerHTML = list(groups()); $('#drafts').hidden = S.qstate === 'closed'; wire();
+          $('[' + attr + '="' + S[key] + '"]').focus({ preventScroll: true });
+        }; });
+      };
+      pick('data-qs', 'qstate'); pick('data-qt', 'qtab');
+    };
+    wireBars();
     wire();
   };
   API.call('stratcomBootstrap', null).then(function (b) { DB.set('boot', b); draw(b); }, function (e) {
@@ -451,9 +477,13 @@ function pickCase() {
     sheet('<h2>เลือกเคส</h2><input id="pk-q" type="search" placeholder="ค้นหารหัสเคส คำถาม หรือชื่อลูกค้า" aria-label="ค้นหาเคส"><div id="pk-l" class="pk-list"></div><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button>');
     var list = function (t) {
       t = (t || '').toLowerCase();
-      var rows = S.cases.filter(function (x) { return !t || (x.id + ' ' + (x.question || '') + ' ' + (x.tier || '')).toLowerCase().indexOf(t) >= 0; }).slice(0, 80);
-      $('#pk-l').innerHTML = rows.length ? rows.map(function (x) {
+      var rows = S.cases.filter(function (x) { return !t || (x.id + ' ' + (x.question || '') + ' ' + (x.tier || '')).toLowerCase().indexOf(t) >= 0; }).sort(function (x, y) { return (caseState(x) === 'closed') - (caseState(y) === 'closed'); }).slice(0, 80);
+      var row = function (x) {
         return '<button class="pk-row' + (S.c && x.id === S.c.case_id ? ' on' : '') + '" data-pk="' + esc(x.id) + '"><b>' + esc(x.id) + '</b><span>' + esc(parseQ(x.question).text.slice(0, 120)) + '</span><small>' + esc(STATUS[x.status] || x.status || '') + ' · ' + esc(tierLabel(x)) + ' · ' + esc(x.created || '') + '</small></button>';
+      };
+      $('#pk-l').innerHTML = rows.length ? QSTATES.map(function (q) {
+        var part = rows.filter(function (x) { return caseState(x) === q[0]; });
+        return part.length ? '<div class="pk-h">' + q[1] + ' ' + part.length + '</div>' + part.map(row).join('') : '';
       }).join('') : '<p class="muted small">ไม่พบเคส</p>';
       $$('[data-pk]').forEach(function (b) { b.onclick = function () { closeSheet(); location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-pk')); }; });
     };
