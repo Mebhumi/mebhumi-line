@@ -246,6 +246,7 @@ var Splash = {
 function route() {
   var p = location.hash.slice(1).split('/');
   if (p[0] === 'case' && p[1]) return openCase(decodeURIComponent(p[1]), p[2]);
+  if (p[0] === 'marq' && p[1] === 'campaigns') return showCamps(p[2], p[3]);
   if (p[0] === 'marq') return p[1] ? showMarqPerson(decodeURIComponent(p[1])) : showMarq();
   if (p[0] === 'outbox') return showOutbox();
   if (p[0] === 'settings') return showSettings();
@@ -2018,7 +2019,7 @@ function mqTags(p) {
   return t.join('');
 }
 function showMarq() {
-  view('Marq', 'ค้นหาลูกค้า ติดต่อ และนัดผ่าน SLOQ', '<form id="mq-f" class="mq-search" role="search" autocomplete="off"><input id="mq-q" type="search" enterkeyhint="search" placeholder="ชื่อ บริษัท เบอร์โทร หรืออีเมล" aria-label="ค้นหาลูกค้า" value="' + esc(MQ.q) + '"><button class="btn primary" id="mq-go">Search</button></form>' +
+  view('Marq', 'ค้นหาลูกค้า ติดต่อ และนัดผ่าน SLOQ', cpSwitch(0) + '<form id="mq-f" class="mq-search" role="search" autocomplete="off"><input id="mq-q" type="search" enterkeyhint="search" placeholder="ชื่อ บริษัท เบอร์โทร หรืออีเมล" aria-label="ค้นหาลูกค้า" value="' + esc(MQ.q) + '"><button class="btn primary" id="mq-go">Search</button></form>' +
     '<div class="mq-pri" role="group" aria-label="กรองตามลำดับความสำคัญ">' + [['', 'All'], ['A', 'A'], ['B', 'B'], ['C', 'C']].map(function (x) { return '<button class="chip' + (MQ.pri === x[0] ? ' on' : '') + '" data-pri="' + x[0] + '">' + (x[0] ? 'Priority ' : '') + x[1] + '</button>'; }).join('') + '</div><div id="mq-list"></div>');
   Splash.done();
   var go = function (more) {
@@ -2227,6 +2228,285 @@ function mqLogSheet(p, name, o) {
       toast('บันทึกกิจกรรมแล้ว'); if (location.hash === '#marq/' + encodeURIComponent(p.person_id)) showMarqPerson(p.person_id);
     }, function (e) { b.disabled = false; b.textContent = o.ok || 'Log activity'; fail(e); });
   };
+}
+
+/* ---------- Marq Campaigns: type a goal, get the A/B/C list for it, call, log, take payment, export ----------
+   Everything goes through one server function, stratcomMarqCampaign({op}). Client data stays in memory only;
+   contact results and payments go through doWork, so they wait in the Outbox when the phone is offline. */
+var CP = { tab: 'today', tier: 'A', per: 10, rng: 'day', rv: 'log', c: null, topics: [], pre: null, form: null };
+var CP_RES = [['reg', 'ลงทะเบียนแล้ว'], ['int', 'สนใจ ขอคิดก่อน'], ['info', 'ขอข้อมูลเพิ่ม'], ['na', 'ไม่รับสาย'], ['no', 'ไม่สะดวกรอบนี้'], ['bad', 'เบอร์ผิดหรือย้ายงาน'], ['dnc', 'ห้ามติดต่อ']];
+var CP_WHY = [['วันไม่ว่าง', 'วันไม่ว่าง'], ['ราคา', 'ราคา'], ['หัวข้อไม่ตรง', 'หัวข้อไม่ตรง'], ['เพิ่งฟังไป', 'เพิ่งฟังไป'], ['ส่งคนอื่นมาแทน', 'ส่งคนอื่นมาแทน']];
+var CP_CH = [['Call', 'โทร'], ['LINE', 'LINE'], ['Email', 'อีเมล'], ['Meeting', 'พบตัว']];
+var CP_PAY = [['awaiting_slip', 'รอสลิป'], ['slip_uploaded', 'ส่งสลิปแล้ว รอตรวจ'], ['paid', 'ชำระแล้ว'], ['refunded', 'คืนเงินแล้ว'], ['n/a', 'ไม่มีค่าใช้จ่าย']];
+function cpApi(op, a) { return API.call('stratcomMarqCampaign', Object.assign({ op: op }, a || {})); }
+function cpUid() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function cpGo(h) { location.hash = 'marq/campaigns' + (h ? '/' + h : ''); }
+function cpPlus(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function cpWork(s) { while ([0, 6].indexOf(new Date(s + 'T00:00:00Z').getUTCDay()) > -1) s = cpPlus(s, 1); return s; }
+function cpDate(s) { return s ? new Date(String(s).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''; }
+function cpN(n) { return Number(n || 0).toLocaleString('en-US'); }
+function cpSwitch(on) { return '<nav class="cp-sw" aria-label="Marq"><a href="#marq"' + (on ? '' : ' aria-current="page"') + '>Clients</a><a href="#marq/campaigns"' + (on ? ' aria-current="page"' : '') + '>Campaigns</a></nav>'; }
+/* A slow answer must not draw over a screen the person has already left. */
+function cpHere() { var h = location.hash; return function () { return location.hash === h; }; }
+function cpErr(e, again) {
+  var old = mqMissing(e);
+  $('#cp').innerHTML = old ? '<div class="banner warn"><b>ยังใช้ Campaigns ไม่ได้</b><br>ระบบหลังบ้านของ Stratcom ยังไม่ได้ติดตั้งส่วนนี้</div>' : '<p class="bad">' + esc((e && e.message) || 'โหลดไม่สำเร็จ') + '</p><button class="btn wide" id="cp-again">Try again</button>';
+  if (!old) $('#cp-again').onclick = again;
+}
+function cpRow(p) {
+  return '<button class="card mq-row" data-cp="' + esc(p.id) + '"><div class="mq-n"><b>' + esc(p.name) + '</b><span class="mq-go" aria-hidden="true">›</span></div>' +
+    ((p.position || p.company) ? '<div class="small muted">' + esc([p.position, p.company].filter(Boolean).join(' · ')) + '</div>' : '') +
+    (p.reason ? '<div class="cp-why">' + esc(p.reason) + (p.ct ? '' : ' · ไม่มีช่องทางติดต่อ') + '</div>' : '') +
+    (p.last ? '<div class="small muted">' + esc(p.last) + ' · ติดต่อแล้ว ' + p.tries + ' ครั้ง' + (p.nx ? ' · ติดตาม ' + esc(cpDate(p.nx)) : '') + '</div>' : '') + '</button>';
+}
+function cpWire(id) { $$('[data-cp]').forEach(function (b) { b.onclick = function () { cpGo(id + '/' + encodeURIComponent(b.getAttribute('data-cp'))); }; }); }
+
+function showCamps(id, person) {
+  if (id === 'new') return cpNew();
+  if (id && person) return cpPerson(id, person);
+  if (id) return cpOpen(id);
+  view('Marq', 'Campaigns', cpSwitch(1) + '<div id="cp"><p class="muted">กำลังโหลด…</p></div>'); Splash.done();
+  var here = cpHere();
+  cpApi('boot').then(function (r) {
+    if (!here()) return; CP.topics = r.topics;
+    $('#cp').innerHTML = '<button class="btn gold wide" id="cp-new" style="margin-bottom:14px">New campaign</button>' + (r.campaigns.length ? r.campaigns.map(function (c) {
+      return '<button class="card mq-row" data-c="' + esc(c.id) + '"><div class="mq-n"><b>' + esc(c.name) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(c.topicName) + (c.date ? ' · ' + esc(cpDate(c.date)) : '') + (c.status === 'Closed' ? ' · ปิดแล้ว' : '') + '</div><div class="small">A ' + cpN(c.a) + ' · B ' + cpN(c.b) + ' · C ' + cpN(c.c) + '</div></button>';
+    }).join('') : '<p class="muted">ยังไม่มีงาน กด New campaign แล้วพิมพ์เป้าหมาย ระบบจะเลือกให้ว่าควรติดต่อใครก่อน</p>');
+    $('#cp-new').onclick = function () { cpGo('new'); };
+    $$('[data-c]').forEach(function (b) { b.onclick = function () { CP.tab = 'today'; cpGo(b.getAttribute('data-c')); }; });
+  }, function (e) { if (here()) cpErr(e, function () { showCamps(); }); });
+}
+
+/* New campaign: goal, what Marq understood (can be corrected), the counts, then start.
+   A goal on a topic never held before goes to Gemini, which proposes the topic, the close topics and the groups; all of it can be edited. */
+function cpNew() {
+  CP.form = CP.form || { goal: '', uid: cpUid() }; var f = CP.form, here = cpHere(), r = CP.pre, busy = '';
+  view('Marq', 'New campaign', '<div id="cp"></div>', function () { cpGo(''); }); Splash.done();
+  var words = function (id) { return $('#' + id).value.split(',').map(function (x) { return x.trim(); }).filter(Boolean); };
+  var on = function (k) { return $$('[data-' + k + '].on').map(function (b) { return b.getAttribute('data-' + k); }); };
+  var read = function () {
+    if ($('#cp-goal')) f.goal = $('#cp-goal').value.trim(); if ($('#cp-name')) f.name = $('#cp-name').value.trim();
+    if ($('#cp-topic')) { f.topic = $('#cp-topic').value; f.date = $('#cp-date').value; f.seats = $('#cp-seats').value; f.fee = $('#cp-fee').value; }
+    if ($('#cp-dn')) f.def = { key: r.def.key, source: r.def.source, reason: r.def.reason, name: $('#cp-dn').value.trim(), near: on('nr'), segs: on('sg'), words: words('cp-dw'), biz: words('cp-db'), once: $('#cp-do').value === '1' };
+  };
+  var args = function () { return { goal: f.goal, topic: f.def ? undefined : f.topic, date: f.date, seats: f.seats, fee: f.fee, def: f.def || undefined }; };
+  var wait = function (t) { busy = t; draw(); }, stop = function (e) { busy = ''; if (!here()) return; if (mqMissing(e)) return cpErr(e); draw(); fail(e); };
+  var show = function (x) { if (!here()) return; busy = ''; CP.pre = r = x; f.def = x.def || null; f.topic = x.topic; f.date = x.date; f.seats = x.seats; draw(); };
+  var again = function () { read(); if (f.def && !f.def.name) return toast('ใส่ชื่อหัวข้อก่อน'); wait('กำลังคัดรายชื่อ…'); cpApi('preview', args()).then(show, stop); };
+  /* fresh date and seats are read from the goal by the server; the topic comes from Gemini. */
+  var ai = function (x) {
+    wait('Gemini กำลังวิเคราะห์หัวข้อ…');
+    cpApi('topic', { goal: f.goal }).then(function (t) { f.def = t.def; f.aiErr = t.error; return cpApi('preview', { goal: f.goal, date: x ? x.date : f.date, seats: x ? x.seats : f.seats, fee: f.fee, def: t.def }); }).then(show, stop);
+  };
+  var analyse = function () {
+    read(); if (!f.goal) return toast('พิมพ์เป้าหมายของงานก่อน');
+    f.uid = cpUid(); f.def = null; f.aiErr = ''; f.name = ''; wait('กำลังวิเคราะห์…');
+    cpApi('preview', { goal: f.goal, fee: f.fee }).then(function (x) { if (!here()) return; if (x.topic) return show(x); r = x; f.date = x.date; f.seats = x.seats; ai(x); }, stop);
+  };
+  var chips = function (k, list, sel) { return '<div class="cp-ch">' + list.map(function (x) { var y = sel.indexOf(x[0]) > -1; return '<button type="button" class="chip' + (y ? ' on' : '') + '" aria-pressed="' + y + '" data-' + k + '="' + esc(x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>'; };
+  var defHtml = function (d) {
+    var nm = function (l, ks) { return l.filter(function (x) { return ks.indexOf(x[0]) > -1; }).map(function (x) { return x[1]; }).join(', '); };
+    return '<div class="cp-pay"><h2 style="margin-top:0">' + (d.key ? 'หัวข้อที่คุณเพิ่มไว้' : 'หัวข้อใหม่') + '</h2>' +
+      (f.aiErr ? '<p class="bad small">' + esc(f.aiErr) + ' เลือกกลุ่มเองด้านล่างได้</p>' : d.source === 'ai' && d.reason ? '<div class="cp-say"><b>Gemini แนะนำ</b><br>' + esc(d.reason) + '</div>' : '') +
+      '<label class="f">ชื่อหัวข้อ<input id="cp-dn" maxlength="80" value="' + esc(d.name) + '"></label>' +
+      '<p class="small"><span class="muted">หัวข้อใกล้เคียงที่เคยจัด:</span> ' + esc(nm(r.topics, d.near) || 'ไม่มี') + '<br><span class="muted">กลุ่มลูกค้าที่ตรง:</span> ' + esc(nm(r.segments, d.segs) || 'ไม่มี') + (d.biz.length ? '<br><span class="muted">คำในชื่อบริษัทหรือตำแหน่ง:</span> ' + esc(d.biz.join(', ')) : '') + '</p>' +
+      '<details id="cp-dd"' + (f.open || f.aiErr ? ' open' : '') + '><summary>แก้เกณฑ์</summary><div class="cp-l">หัวข้อใกล้เคียงที่เคยจัด</div>' + chips('nr', r.topics.filter(function (x) { return x[0] !== d.key; }), d.near) + '<div class="cp-l">กลุ่มลูกค้าที่ตรง</div>' + chips('sg', r.segments, d.segs) +
+      '<label class="f">คำที่อยู่ในชื่องานเดิม คั่นด้วยจุลภาค<input id="cp-dw" value="' + esc(d.words.join(', ')) + '"></label><label class="f">คำในชื่อบริษัทหรือตำแหน่ง คั่นด้วยจุลภาค<input id="cp-db" value="' + esc(d.biz.join(', ')) + '"></label>' +
+      (d.dropped && d.dropped.length ? '<p class="small muted">ตัดคำที่สั้นหรือกว้างเกินไป: ' + esc(d.dropped.join(', ')) + '</p>' : '') + pickHtml('cp-do', [['0', 'มาซ้ำได้'], ['1', 'เรียนครั้งเดียว']], d.once ? '1' : '0', 'ลักษณะงาน') + '<button class="btn wide" id="cp-re">Update list</button></details></div>';
+  };
+  var draw = function () {
+    var T = r && r.tiers, d = r && r.def;
+    var top = $('#view').scrollTop;
+    $('#cp').innerHTML = '<label class="f">เป้าหมายของงาน<textarea id="cp-goal" rows="3" maxlength="300" placeholder="พิมพ์ได้ทุกหัวข้อ เช่น สัมมนาบ้านพักผู้สูงอายุ 20 มกราคม 2570 รับ 60 คน">' + esc(f.goal) + '</textarea></label><button class="btn primary wide" id="cp-an"' + (busy ? ' disabled' : '') + '>' + (busy ? esc(busy) : 'Analyse') + '</button>' +
+      (r && !busy && (T || d) ? '<h2>Marq เข้าใจว่า</h2>' + (d && !d.key ? '' : pickHtml('cp-topic', r.topics, r.topic, 'หัวข้อ')) + (d ? '' : '<button class="cp-undo" id="cp-ai">ไม่ใช่หัวข้อนี้ ให้ Gemini วิเคราะห์เป็นหัวข้อใหม่</button>') + (d ? defHtml(d) : '') +
+        (d && !d.key ? '<input type="hidden" id="cp-topic" value="">' + '<button class="cp-undo" id="cp-old">เลือกจากหัวข้อที่เคยจัดแทน</button>' : '') +
+        '<div class="grid2"><label class="f">วันงาน<input id="cp-date" type="date" value="' + esc(r.date) + '"></label><label class="f">ที่นั่ง<input id="cp-seats" type="number" inputmode="numeric" min="1" value="' + esc(r.seats) + '" placeholder="ไม่ระบุ"></label></div>' +
+        '<label class="f">ค่าเข้าร่วมต่อคน (บาท)<input id="cp-fee" type="number" inputmode="numeric" min="0" value="' + esc(r.fee) + '" placeholder="เว้นว่างถ้าไม่เก็บเงิน"></label>' + '<p class="small muted" id="cp-days"></p>' : '') +
+      (T && !busy ? '<h2>ควรติดต่อใคร</h2><div class="cp-kp">' + ['A', 'B', 'C'].map(function (k) { return '<div>Priority ' + k + '<b>' + cpN(T[k].n) + '</b>มีมือถือ ' + cpN(T[k].mob) + '</div>'; }).join('') + '</div>' +
+        (d ? '<p class="small muted">' + (r.events ? 'พบงานเดิมที่ตรงหัวข้อนี้ ' + r.events + ' งาน' : 'ไม่เคยจัดหัวข้อนี้ จึงคัดจากหัวข้อใกล้เคียงและกลุ่มลูกค้า') + '</p>' : '') +
+        (r.past ? '<p class="small muted">กันศิษย์เก่าที่เรียนแล้วออก ' + cpN(r.past) + ' คน</p>' : '') + (r.tight ? '<p class="small muted">คนเคยมาหัวข้อนี้มีมาก A จึงนับเฉพาะคนที่มา 2 งานขึ้นไป</p>' : '') +
+        '<p class="small muted" id="cp-need"></p>' +
+        ['A', 'B', 'C'].filter(function (k) { return T[k].n; }).slice(0, 1).map(function (k) { return '<h2>5 คนแรกของ ' + k + '</h2>' + T[k].top.map(function (p) { return cpRow(p).replace('<button', '<div').replace(/<\/button>$/, '</div>').replace(/<span class="mq-go".*?<\/span>/, ''); }).join(''); }).join('') +
+        (T.A.n + T.B.n + T.C.n ? '<label class="f">ชื่องาน<input id="cp-name" maxlength="80" value="' + esc(f.name || r.goal.slice(0, 80)) + '"></label><button class="btn gold wide" id="cp-start">Start campaign</button>' + (d ? '<p class="small muted">หัวข้อนี้จะถูกบันทึกไว้ใช้กับงานหน้า</p>' : '') : '<p class="bad">ยังไม่มีใครเข้าเกณฑ์ เพิ่มหัวข้อใกล้เคียงหรือกลุ่มลูกค้าใน "แก้เกณฑ์"</p>') : '');
+    wirePick($('#cp')); $('#view').scrollTop = top;
+    $('#cp-an').onclick = analyse;
+    if ($('#cp-topic')) $('#cp-topic').onchange = function () { f.def = null; read(); f.def = null; f.topic = this.value; wait('กำลังคัดรายชื่อ…'); cpApi('preview', args()).then(show, stop); };
+    /* These do not change who is on the list, so nothing is redrawn and the keyboard stays open. */
+    var hints = function () {
+      read(); r.date = f.date; r.seats = f.seats; r.fee = f.fee; if (f.def) r.def = Object.assign({}, r.def, { name: f.def.name });
+      var days = f.date ? Math.round((new Date(f.date) - new Date(r.today)) / 864e5) : null, two = T ? T.A.mob + T.B.mob : 0, e = $('#cp-days');
+      e.textContent = days === null ? '' : days < 0 ? 'วันงานผ่านไปแล้ว' : 'เหลือ ' + days + ' วัน'; e.classList.toggle('bad', days !== null && days < 0);
+      if ($('#cp-need')) $('#cp-need').textContent = f.seats && two ? 'ต้องมีคนตอบรับ ' + Math.ceil(f.seats / two * 100) + '% ของ A และ B ที่มีมือถือ จึงจะครบ ' + cpN(f.seats) + ' ที่นั่ง' : '';
+      if ($('#cp-start')) $('#cp-start').disabled = days !== null && days < 0;
+    };
+    ['cp-date', 'cp-seats', 'cp-fee', 'cp-dn'].forEach(function (i) { var e = $('#' + i); if (e) e.onchange = hints; }); if ($('#cp-days')) hints();
+    if ($('#cp-ai')) $('#cp-ai').onclick = function () { read(); ai(); };
+    if ($('#cp-old')) $('#cp-old').onclick = function () { read(); f.def = null; f.topic = r.topics[0][0]; wait('กำลังคัดรายชื่อ…'); cpApi('preview', args()).then(function (x) { show(x); var c = $('[data-pk=cp-topic] .pk-cur'); if (c) c.click(); }, stop); };
+    if ($('#cp-dd')) { $('#cp-dd').ontoggle = function () { f.open = this.open; }; $$('[data-nr],[data-sg]').forEach(function (b) { b.onclick = function () { var y = !b.classList.contains('on'); b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); }; }); $('#cp-re').onclick = function () { f.aiErr = ''; f.open = false; again(); }; }
+    if ($('#cp-start')) $('#cp-start').onclick = function () {
+      read(); var b = this; b.disabled = true; b.textContent = 'Saving…';
+      cpApi('create', Object.assign(args(), { name: f.name, uid: f.uid })).then(function (c) { CP.form = CP.pre = null; CP.tab = 'today'; toast('เริ่มงานแล้ว'); if (here()) cpGo(c.id); }, function (e) { b.disabled = false; b.textContent = 'Start campaign'; fail(e); });
+    };
+  };
+  draw();
+}
+
+function cpOpen(id) {
+  var here = cpHere();
+  view('Marq', 'Campaigns', '<div id="cp"><p class="muted">กำลังโหลด…</p></div>', function () { cpGo(''); }); Splash.done();
+  cpApi('open', { id: id }).then(function (c) {
+    if (!here()) return; CP.c = c; $('#title').textContent = c.name;
+    var left = c.date ? Math.round((new Date(c.date) - new Date(c.today)) / 864e5) : null;
+    $('#cp').innerHTML = '<div class="cp-meta">' + esc(c.topicName) + (c.date ? ' · ' + esc(cpDate(c.date)) + (left >= 0 ? ' เหลือ ' + left + ' วัน' : ' ผ่านไปแล้ว') : '') + ' · ลงทะเบียน ' + cpN(c.reg) + (c.seats ? '/' + cpN(c.seats) : '') + (c.status === 'Closed' ? ' · ปิดแล้ว' : '') + ' <button class="cp-undo" id="cp-edit">แก้ไข</button></div>' +
+      '<div class="tabs cp3" role="tablist">' + [['today', 'โทรวันนี้'], ['list', 'รายชื่อ'], ['sum', 'รายงาน']].map(function (x) { return '<button role="tab" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="cp-b"></div>';
+    $$('[data-t]').forEach(function (b) { b.onclick = function () { CP.tab = b.getAttribute('data-t'); body(); }; });
+    $('#cp-edit').onclick = function () { cpEdit(c); };
+    body();
+  }, function (e) { if (here()) cpErr(e, function () { cpOpen(id); }); });
+  function body() {
+    $$('[data-t]').forEach(function (b) { var on = b.getAttribute('data-t') === CP.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    ({ today: today, list: list, sum: sum })[CP.tab]();
+  }
+  /* Draws only if this tab is still the one on screen. */
+  function load(tab, op, a, fn) {
+    var tag = CP.tag = {}, el = $('#cp-b'); el.innerHTML = '<p class="muted small">กำลังโหลด…</p>';
+    cpApi(op, a).then(function (r) { if (here() && CP.tag === tag && CP.tab === tab) fn(r, el); }, function (e) { if (here() && CP.tag === tag) el.innerHTML = '<p class="bad">' + esc(e.message || 'โหลดไม่สำเร็จ') + '</p>'; });
+  }
+  function today() {
+    load('today', 'today', { id: id, per: CP.per }, function (r, el) {
+      el.innerHTML = pickHtml('cp-per', [5, 10, 15, 20, 30].map(function (n) { return [String(n), String(n)]; }), String(CP.per), 'จำนวนคนที่จะติดต่อต่อวัน') + '<p class="small muted">วันนี้ติดต่อแล้ว ' + r.done + ' คน</p>' +
+        '<h2>ถึงกำหนดติดตาม ' + r.due.length + ' คน</h2>' + (r.due.map(cpRow).join('') || '<p class="small muted">ยังไม่มี</p>') +
+        '<h2>รายใหม่ ' + r.nw.length + ' คน</h2>' + (r.nw.map(cpRow).join('') || '<p class="small muted">' + (r.left ? 'ครบจำนวนของวันนี้แล้ว' : 'ติดต่อ A และ B ที่มีมือถือครบแล้ว ดูกลุ่ม C ในหน้ารายชื่อ') + '</p>');
+      wirePick(el); cpWire(id); $('#cp-per').onchange = function () { CP.per = Number(this.value); today(); };
+    });
+  }
+  function list() {
+    var rows = [], q = '';
+    $('#cp-b').innerHTML = '<div class="tabs cp3" role="tablist">' + ['A', 'B', 'C'].map(function (k) { var t = CP.c.tiers[k]; return '<button role="tab" data-k="' + k + '" class="' + (CP.tier === k ? 'on' : '') + '" aria-selected="' + (CP.tier === k) + '">' + k + ' · ' + cpN(t.n) + '<small>ติดต่อแล้ว ' + cpN(t.done) + '</small></button>'; }).join('') + '</div>' +
+      '<form class="mq-search" id="cp-f" role="search"><input id="cp-q" type="search" enterkeyhint="search" placeholder="ค้นชื่อหรือบริษัทในกลุ่ม" aria-label="ค้นหาในงานนี้"><button class="btn primary">Search</button></form><div id="cp-l"></div>';
+    var get = function (more) {
+      var tag = CP.tag = {}, l = $('#cp-l'); if (!more) { rows = []; l.innerHTML = '<p class="muted small">กำลังโหลด…</p>'; }
+      cpApi('list', { id: id, tier: CP.tier, q: q, offset: rows.length }).then(function (r) {
+        if (!here() || CP.tag !== tag) return; rows = rows.concat(r.rows);
+        l.innerHTML = '<p class="small muted">' + cpN(r.total) + ' คน เรียงจากคนที่ควรติดต่อก่อน</p>' + (rows.map(cpRow).join('') || '<p class="muted small">ไม่พบรายชื่อ</p>') + (rows.length < r.total ? '<button class="btn wide" id="cp-more">Show more</button>' : '');
+        cpWire(id); if ($('#cp-more')) $('#cp-more').onclick = function () { this.disabled = true; get(true); };
+      }, function (e) { if (here() && CP.tag === tag) l.innerHTML = '<p class="bad small">' + esc(e.message) + '</p>'; });
+    };
+    $$('[data-k]').forEach(function (b) { b.onclick = function () { CP.tier = b.getAttribute('data-k'); list(); }; });
+    $('#cp-f').onsubmit = function (e) { e.preventDefault(); q = $('#cp-q').value.trim(); get(); }; get();
+  }
+  function sum() {
+    load('sum', 'report', { id: id, range: CP.rng }, function (r, el) {
+      var k = r.k, c = CP.c;
+      el.innerHTML = pickHtml('cp-rng', [['day', 'วันนี้'], ['all', 'ทั้งงาน']], CP.rng, 'ช่วงรายงาน') + '<div class="cp-kp">' + [[k.ppl, 'ติดต่อแล้ว'], [k.ok, 'ติดต่อได้'], [k.no, 'ติดต่อไม่ได้'], [k.reg, 'ลงทะเบียน'], [k.paid, 'ชำระแล้ว'], [k.wait, 'รอเงิน']].map(function (x) { return '<div><b>' + cpN(x[0]) + '</b>' + x[1] + '</div>'; }).join('') + '</div><p class="small muted">ยอดที่ยืนยันแล้ว ' + cpN(k.amt) + ' บาท</p>' +
+        '<button class="btn gold wide" id="cp-x"' + (k.calls || k.paid || k.wait ? '' : ' disabled') + '>Export Excel</button><div id="cp-xs" role="status"></div><div style="height:14px"></div>' + pickHtml('cp-rv', [['log', 'การติดต่อ'], ['pay', 'การชำระเงิน']], CP.rv, 'รายการ') + '<div id="cp-rl"></div>';
+      wirePick(el); $('#cp-rng').onchange = function () { CP.rng = this.value; sum(); }; $('#cp-rv').onchange = function () { CP.rv = this.value; sub(); };
+      $('#cp-x').onclick = function () {
+        var b = this; b.disabled = true; b.textContent = 'กำลังสร้างไฟล์…'; $('#cp-xs').innerHTML = '';
+        cpApi('export', { id: id, range: CP.rng }).then(function (f) {
+          b.disabled = false; b.textContent = 'Export Excel'; if (!$('#cp-xs')) return; var u = cpFile(f);
+          $('#cp-xs').innerHTML = '<p class="small ok" style="margin:8px 0">สร้างไฟล์แล้ว เก็บสำเนาไว้ใน Drive ของงานนี้</p><div class="grid2"><a class="btn" href="' + esc(u) + '" download="' + esc(f.name) + '">Download</a>' + (/^https:/.test(f.url) ? '<a class="btn" href="' + esc(f.url) + '" target="_blank" rel="noopener">Open in Drive</a>' : '') + '</div>';
+        }, function (e) { b.disabled = false; b.textContent = 'Export Excel'; fail(e); });
+      };
+      var sub = function () {
+        var l = $('#cp-rl');
+        if (CP.rv === 'log') {
+          l.innerHTML = r.logs.map(function (x) { return '<div class="card small"><b>' + esc(x.name) + '</b><div class="muted">' + esc(cpDate(x.day)) + ' ' + esc(x.time) + ' · ' + esc(x.ch) + ' · ' + esc(x.res) + (x.why ? ' · ' + esc(x.why) : '') + '</div>' + (x.note ? esc(x.note) : '') + '<button class="cp-undo" data-void="' + esc(x.act) + '">ยกเลิกรายการนี้</button></div>'; }).join('') + (r.total > r.logs.length ? '<p class="small muted">แสดง 100 รายการล่าสุดจาก ' + cpN(r.total) + ' ไฟล์ Excel มีครบทุกรายการ</p>' : '') || '<p class="muted small">ยังไม่มีผลการติดต่อในช่วงนี้</p>';
+          $$('[data-void]').forEach(function (b) { b.onclick = function () { cpVoid(b.getAttribute('data-void'), sum); }; }); return;
+        }
+        l.innerHTML = '<form class="mq-search" id="cp-pf" role="search"><input id="cp-pq" type="search" enterkeyhint="search" placeholder="ชื่อ รหัส เลขอ้างอิง หรือยอด ทุกงาน" aria-label="ค้นหาการชำระเงิน"><button class="btn primary">Search</button></form><div id="cp-pl"></div>';
+        var get = function (q) {
+          var p = $('#cp-pl'); p.innerHTML = '<p class="muted small">กำลังโหลด…</p>';
+          cpApi('payments', { id: id, q: q }).then(function (z) {
+            if (!p.isConnected) return;
+            p.innerHTML = z.rows.map(function (o) { return '<button class="card mq-row" data-pp="' + esc(o.campaign + '/' + o.person) + '"><div class="mq-n"><b>' + esc(o.name) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="cp-why">' + esc(o.label) + (o.amount ? ' · ' + cpN(o.amount) + ' บาท' : '') + '</div><div class="small muted">' + esc([o.campaign === id ? '' : o.campaignName, o.date && 'โอน ' + cpDate(o.date), o.ref && 'อ้างอิง ' + o.ref, o.slip].filter(Boolean).join(' · ')) + '</div></button>'; }).join('') || '<p class="muted small">' + (q ? 'ไม่พบรายการที่ตรงกัน' : 'ยังไม่มีรายการ เมื่อบันทึกว่าลงทะเบียนแล้ว รายการจะขึ้นที่นี่') + '</p>';
+            $$('[data-pp]').forEach(function (b) { b.onclick = function () { cpGo(b.getAttribute('data-pp')); }; });
+          }, function (e) { if (p.isConnected) p.innerHTML = '<p class="bad small">' + esc(e.message) + '</p>'; });
+        };
+        $('#cp-pf').onsubmit = function (e) { e.preventDefault(); get($('#cp-pq').value.trim()); }; get('');
+      };
+      sub();
+    });
+  }
+}
+function cpFile(f) { var b = atob(f.data), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); if (cpFile.u) URL.revokeObjectURL(cpFile.u); return cpFile.u = URL.createObjectURL(new Blob([a], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+function cpVoid(act, done) {
+  sheet('<h2>ยกเลิกรายการนี้?</h2><p class="small">ใช้เมื่อแตะผิด ระบบจะคืนสถานะลูกค้าและนับรายงานใหม่ รายการเดิมยังอยู่ในชีตโดยมีหมายเหตุว่ายกเลิก</p><button class="btn danger wide" id="cp-vo">Void</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Cancel</button>');
+  $('#cp-vo').onclick = function () { this.disabled = true; doWork('ยกเลิกบันทึก ' + act, 'stratcomMarqCampaign', { op: 'void', activity: act }).then(function (r) { closeSheet(); if (r.queued) return; toast((r.result && r.result.warn) || 'ยกเลิกแล้ว'); done(); }, function (e) { closeSheet(); fail(e); }); };
+}
+function cpEdit(c) {
+  sheet('<h2>แก้ไขงาน</h2><label class="f">ชื่องาน<input id="ce-n" maxlength="80" value="' + esc(c.name) + '"></label><div class="grid2"><label class="f">วันงาน<input id="ce-d" type="date" value="' + esc(c.date) + '"></label><label class="f">ที่นั่ง<input id="ce-s" type="number" inputmode="numeric" min="1" value="' + esc(c.seats) + '"></label></div><label class="f">ค่าเข้าร่วมต่อคน (บาท)<input id="ce-f" type="number" inputmode="numeric" min="0" value="' + esc(c.fee) + '"></label><p class="small muted">ค่าเข้าร่วมใหม่ใช้กับคนที่ลงทะเบียนหลังจากนี้</p>' + pickHtml('ce-st', [['Active', 'เปิดอยู่'], ['Closed', 'ปิดแล้ว']], c.status, 'สถานะ') + '<button class="btn primary wide" id="ce-ok">Save</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Cancel</button>');
+  wirePick($('#sheet'));
+  $('#ce-ok').onclick = function () { var b = this; b.disabled = true; cpApi('update', { id: c.id, patch: { name: $('#ce-n').value, date: $('#ce-d').value, seats: $('#ce-s').value, fee: $('#ce-f').value, status: $('#ce-st').value } }).then(function () { closeSheet(); toast('บันทึกแล้ว'); cpOpen(c.id); }, function (e) { b.disabled = false; fail(e); }); };
+}
+
+/* One client inside a campaign: call, tap the result, go to the next one. */
+function cpPerson(id, pid) {
+  var here = cpHere(); pid = decodeURIComponent(pid);
+  view('Marq', pid, '<div id="cp"><p class="muted">กำลังเปิดข้อมูลลูกค้า…</p></div>', function () { cpGo(id); }); Splash.done();
+  var getC = CP.c && CP.c.id === id ? Promise.resolve(CP.c) : cpApi('open', { id: id }).then(function (c) { return CP.c = c; });
+  Promise.all([getC, cpApi('person', { id: pid, campaign: id })]).then(function (z) { if (here()) draw(z[0], z[1]); }, function (e) { if (here()) cpErr(e, function () { cpPerson(id, pid); }); });
+  function draw(c, r) {
+    var p = r.person, t = r.target, stop = p.status === 'Do not contact', res = '', today = mqToday(), uid = cpUid();
+    var nums = [[p.mobile, 'มือถือ'], [p.office_tel, 'ที่ทำงาน']].map(function (x) { return String(x[0] || '').split(/[,;\/]+/).map(function (s) { return s.trim(); }).filter(function (s) { return mqDigits(s).length >= 6; }).map(function (s) { return '<a class="mq-c" href="tel:' + esc(s.replace(/[^\d+]/g, '')) + '"><span>' + x[1] + '</span><b>' + esc(s) + '</b><i>Call</i></a>'; }).join(''); }).join('') +
+      String(p.email || '').split(/[,;\s]+/).filter(function (s) { return /@/.test(s); }).map(function (s) { return '<a class="mq-c" href="mailto:' + esc(s) + '"><span>อีเมล</span><b>' + esc(s) + '</b><i>Email</i></a>'; }).join('');
+    $('#sub').textContent = c.name;
+    $('#cp').innerHTML = '<div class="mq-head"><h2 class="mq-name">' + esc(p.name) + '</h2>' + ((p.position || p.company) ? '<div class="muted">' + esc([p.position, p.company].filter(Boolean).join(' · ')) + '</div>' : '') +
+      (t ? '<div class="mq-tags"><span class="mq-p p' + esc(t.tier) + '">' + esc(t.tier) + ' ของงานนี้</span><span>ทั่วไป ' + esc(p.priority) + '</span>' + (t.reg ? '<span>ลงทะเบียนแล้ว</span>' : '') + '</div><div class="cp-why" style="margin-top:6px">' + esc(t.reason) + '</div>' : '') + '</div>' +
+      (stop ? '<div class="banner warn"><b>ลูกค้าขอไม่ให้ติดต่อ</b><br>ซ่อนเบอร์โทรและอีเมลไว้ ถ้าแตะผิด ยกเลิกบันทึกได้ในประวัติด้านล่าง</div>' : (nums ? '<div class="mq-contact">' + nums + '</div>' : '<p class="muted small">ไม่มีเบอร์โทรหรืออีเมลในฐานข้อมูล</p>') +
+        (t ? '<h2>เปิดบทสนทนา</h2><div class="cp-say">' + esc(r.opener) + '</div><h2>ผลการติดต่อ</h2>' + pickHtml('cp-ch', CP_CH, 'Call', 'ช่องทาง') + '<div class="cp-res" role="radiogroup" aria-label="ผลการติดต่อ">' + CP_RES.map(function (x) { return '<button class="sq" role="radio" aria-checked="false" data-r="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="cp-wy" hidden>' + pickHtml('cp-why', CP_WHY, 'วันไม่ว่าง', 'เหตุผล') + '</div>' +
+          '<label class="f" id="cp-nl">นัดติดตาม<input id="cp-nx" type="date"></label><p class="small muted" id="cp-h"></p><label class="f">บันทึกเพิ่ม (ไม่บังคับ)<textarea id="cp-nt" rows="2" maxlength="1000"></textarea></label><button class="btn gold wide" id="cp-sv">Save & next</button>'
+          : '<div class="banner">ลูกค้าคนนี้ยังไม่อยู่ในงานนี้</div><button class="btn gold wide" id="cp-add">Add to campaign</button>')) +
+      (r.payment ? payHtml(r.payment) : '') +
+      '<h2>ประวัติการติดต่อ</h2>' + (r.activities.map(function (a) { return '<div class="card small mq-act"><div class="muted">' + esc(cpDate(a.at)) + ' ' + esc(a.at.slice(11) === '00:00' ? '' : a.at.slice(11)) + ' · ' + esc(a.type) + (a.campaignName ? ' · ' + esc(a.campaignName) : '') + '</div>' + esc(a.summary) + (a.next_action_date ? '<div class="muted">ติดตาม ' + esc(cpDate(a.next_action_date)) + '</div>' : '') + (a.campaign === id ? '<button class="cp-undo" data-void="' + esc(a.id) + '">ยกเลิกรายการนี้</button>' : '') + '</div>'; }).join('') || '<p class="muted small">ยังไม่เคยติดต่อ</p>') +
+      '<h2>งานที่เคยลงทะเบียน</h2>' + (r.attendances.map(function (a) { return '<div class="small" style="margin-bottom:6px">' + esc(a.event) + (a.date ? '<div class="muted">' + esc(cpDate(a.date.length > 7 ? a.date : a.date + '-01')) + '</div>' : '') + '</div>'; }).join('') || '<p class="muted small">ไม่มี</p>') +
+      '<div class="cp-foot"><a class="btn wide" href="#marq/' + encodeURIComponent(p.person_id) + '">Open client profile</a></div>';
+    wirePick($('#cp')); if (r.payment) payWire(c, p, r.payment);
+    $$('[data-void]').forEach(function (b) { b.onclick = function () { cpVoid(b.getAttribute('data-void'), function () { cpPerson(id, pid); }); }; });
+    if ($('#cp-add')) $('#cp-add').onclick = function () { var b = this; b.disabled = true; cpApi('add', { id: id, person: pid }).then(function () { if (here()) cpPerson(id, pid); }, function (e) { b.disabled = false; fail(e); }); };
+    $$('[data-r]').forEach(function (b) { b.onclick = function () {
+      res = b.getAttribute('data-r'); $$('[data-r]').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+      $('#cp-wy').hidden = res !== 'no'; $('#cp-nl').hidden = /^(no|bad|dnc)$/.test(res);
+      var ev = c.date ? cpPlus(c.date, -3) : ''; if (ev && ev < today) ev = c.date >= today ? today : '';
+      var s = { reg: [ev, ev ? 'เตือนให้ยืนยันก่อนงาน 3 วัน' : ''], int: [cpWork(cpPlus(today, 2)), 'นัดติดตามอีก 2 วัน'], info: [cpWork(cpPlus(today, 1)), 'ติดตามพรุ่งนี้ว่าได้รับข้อมูลแล้ว'], na: r.na >= 2 ? ['', 'ไม่รับสายครบ 3 ครั้ง เปลี่ยนไปส่ง LINE หรืออีเมล'] : [cpWork(cpPlus(today, 1)), 'โทรใหม่วันทำการถัดไป'], no: ['', 'หยุดตามงานนี้ ยังอยู่ในฐานสำหรับงานหน้า'], bad: ['', 'เปลี่ยนสถานะเป็น To verify'], dnc: ['', 'ตัดออกจากทุกงานและซ่อนเบอร์'] }[res];
+      $('#cp-nx').value = s[0]; $('#cp-h').textContent = s[1];
+    }; });
+    if ($('#cp-sv')) $('#cp-sv').onclick = function () {
+      if (!res) return toast('แตะผลการติดต่อก่อน');
+      var b = this, d = new Date(); b.disabled = true; b.textContent = 'Saving…';
+      doWork(p.name + ' · ' + c.name, 'stratcomMarqCampaign', { op: 'log', campaign: id, person: pid, result: res, channel: $('#cp-ch').value, why: $('#cp-why').value, note: $('#cp-nt').value.trim(), next: $('#cp-nx').value, at: today + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), uid: uid }).then(function (o) {
+        if (!here()) return; if (o.queued) return cpGo(id);
+        var x = o.result || {}; CP.c = null; if (x.warn) toast(x.warn);
+        if (res === 'reg' && x.payment && x.payment.status === 'awaiting_slip') { toast('ลงทะเบียนแล้ว บันทึกการชำระเงินต่อได้เลย'); return cpPerson(id, pid); }
+        cpApi('today', { id: id, per: CP.per }).then(function (q) { if (!here()) return; var n = q.due.concat(q.nw).filter(function (y) { return y.id !== pid; })[0]; if (!x.warn) toast(n ? 'บันทึกแล้ว คนถัดไป' : 'บันทึกแล้ว ครบของวันนี้'); cpGo(id + (n ? '/' + encodeURIComponent(n.id) : '')); }, function () { cpGo(id); });
+      }, function (e) { b.disabled = false; b.textContent = 'Save & next'; fail(e); });
+    };
+  }
+  function payHtml(o) {
+    return '<div class="cp-pay"><h2 style="margin-top:0">การชำระเงิน</h2>' + pickHtml('cy-st', CP_PAY, o.status, 'สถานะ') + '<div class="grid2"><label class="f">ยอด (บาท)<input id="cy-a" type="number" inputmode="decimal" min="0" value="' + esc(o.amount) + '"></label><label class="f">วันที่โอน<input id="cy-d" type="date" value="' + esc(o.date) + '"></label></div><label class="f">เลขอ้างอิงในสลิป<input id="cy-r" maxlength="60" value="' + esc(o.ref) + '"></label><label class="f">หลักฐาน (รูปหรือ PDF)<input id="cy-f" type="file" accept="image/*,application/pdf"></label>' +
+      (o.slip ? '<p class="small">' + (/^(https|blob):/.test(o.url) ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(o.slip) + '</a>' : esc(o.slip)) + '</p>' : '') + (o.confirmed ? '<p class="small muted">ยืนยันเงินเข้า ' + esc(cpDate(o.confirmed)) + '</p>' : '<p class="small muted">เลือก "ชำระแล้ว" เมื่อเช็กว่าเงินเข้าบัญชีจริง</p>') + '<p class="bad small" id="cy-e" role="alert"></p><button class="btn primary wide" id="cy-s">Save payment</button></div>';
+  }
+  function payWire(c, p, o) {
+    var uid = cpUid(), set = function (v) { var b = $$('[data-pk=cy-st] [data-pv]').filter(function (x) { return x.getAttribute('data-pv') === v; })[0]; if (b) b.click(); };
+    $('#cy-f').onchange = function () { if (!this.files[0]) return; if (/^(awaiting_slip|n\/a)$/.test($('#cy-st').value)) set('slip_uploaded'); if (!$('#cy-d').value) $('#cy-d').value = mqToday(); };
+    $('#cy-s').onclick = function () {
+      var b = this, f = $('#cy-f').files[0], v = $('#cy-st').value, er = function (t) { $('#cy-e').textContent = t; b.disabled = false; b.textContent = 'Save payment'; };
+      if (v === 'slip_uploaded' && !f && !o.slip) return er('แนบสลิปก่อน'); if (v === 'paid' && (!(Number($('#cy-a').value) > 0) || !$('#cy-d').value)) return er('ใส่ยอดและวันที่โอนก่อน'); if (v === 'paid' && !f && !o.slip && !$('#cy-r').value.trim()) return er('แนบหลักฐานหรือใส่เลขอ้างอิงก่อน');
+      er(''); b.disabled = true; b.textContent = f ? 'Uploading…' : 'Saving…';
+      (f ? cpSlip(f) : Promise.resolve(null)).then(function (s) {
+        return doWork('ชำระเงิน ' + p.name, 'stratcomMarqCampaign', { op: 'pay', campaign: id, person: pid, status: v, amount: $('#cy-a').value, date: $('#cy-d').value, ref: $('#cy-r').value.trim(), slip: s, uid: uid });
+      }).then(function (r) { if (r.queued) return here() && cpGo(id); toast(v === 'paid' ? 'ยืนยันเงินเข้าแล้ว' : 'บันทึกการชำระเงินแล้ว'); if (here()) cpPerson(id, pid); }).catch(function (e) { if (here()) er((e && e.message) || 'บันทึกไม่สำเร็จ'); });
+    };
+  }
+}
+/* Slip as base64. Large photos are made smaller first; PDFs go as they are. */
+function cpSlip(f) {
+  var read = function (b) { return new Promise(function (res, rej) { var rd = new FileReader(); rd.onload = function () { res({ name: f.name, type: b.type, data: String(rd.result).split(',')[1] }); }; rd.onerror = function () { rej(new Error('อ่านไฟล์ไม่ได้')); }; rd.readAsDataURL(b); }); };
+  if (!/^image\//.test(f.type) || f.size < 1.5e6) return f.size > 8e6 ? Promise.reject(new Error('ไฟล์ใหญ่เกิน 8 MB')) : read(f);
+  return createImageBitmap(f).then(function (im) {
+    var k = Math.min(1, 2000 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+    return new Promise(function (res) { cv.toBlob(res, 'image/jpeg', 0.85); });
+  }).then(function (b) { return read(b || f); }, function () { return f.size > 8e6 ? Promise.reject(new Error('ไฟล์ใหญ่เกิน 8 MB')) : read(f); });
 }
 
 /* ---------- Calq inputs ---------- */

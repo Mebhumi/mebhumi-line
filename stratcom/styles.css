@@ -580,3 +580,26 @@ h2.ih .ico{width:22px;height:22px}
 .dim .qstate button[aria-selected=true]{color:var(--muted);font-weight:400;border-bottom-color:transparent}
 .dim .qstate button[aria-selected=true] span{background:var(--soft);color:var(--muted)}
 .pk-h{padding:8px 4px;background:var(--soft);font-size:13px;font-weight:600}
+/* Marq Campaigns */
+.cp-sw{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin:0 0 14px}
+.cp-sw a{min-height:44px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--muted);font-size:15px}
+.cp-sw a[aria-current=page]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 #C9A24B}
+#view .tabs.cp3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cp-meta{font-size:14px;color:var(--muted);margin:0 0 12px}
+.cp-why{font-size:13px;font-weight:600;color:light-dark(#80601A,#D9B45E)}
+.cp-kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 10px}
+.cp-kp div{background:var(--soft);padding:10px;font-size:13px}
+.cp-kp b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+.cp-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:0 0 10px}
+.cp-res .sq{min-height:50px}
+.cp-res .sq.on{background:#C9A24B;color:#111;font-weight:700}
+.cp-res .sq:last-child{grid-column:1 / -1}
+.cp-say{border-left:4px solid #C9A24B;background:var(--soft);padding:10px 12px;margin:0 0 12px;font-size:15px}
+.cp-pay{border:1px solid var(--line);border-left:4px solid #C9A24B;padding:12px;margin:14px 0}
+.cp-undo{border:0;background:none;min-height:44px;padding:0;text-decoration:underline;font-size:13px;color:var(--muted);cursor:pointer}
+.cp-foot{display:grid;gap:8px;margin-top:12px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.cp-ch{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.cp-ch .chip{text-align:left}
+.cp-l{font-size:13px;color:var(--muted);margin:0 0 6px}
+#cp-dd summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:600}
