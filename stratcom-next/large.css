@@ -1,0 +1,187 @@
+/* iPad and Mac layout. Everything sits under html.lg (set in index.html when the window is 740 px or wider), so the phone never changes.
+   Shape and spacing follow Marq by MeBhumi; colours follow Top's choices for Stratcom. */
+#sbar,#ltog,#cases,#mqnav,#baract,.n-brand,.n-foot{display:none}
+#lang{flex:none;min-width:44px;min-height:36px;padding:0 8px;border:1px solid rgba(255,255,255,.45);border-radius:4px;background:transparent;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+
+.lg{--nav:104px;--sb:0px;--r:12px}
+@media(min-width:1100px){.lg{--nav:188px}}
+/* Home Screen app on iPad: a solid navy strip under the status bar, as in Marq, so iPadOS lays no whitish blur over the page */
+.ios.lg{--sb:max(12px,env(safe-area-inset-top));background:#0A1F3C}
+.ios.lg #sbar{display:block;position:fixed;top:0;left:0;right:0;height:var(--sb);background-color:#0A1F3C;z-index:60;pointer-events:none}
+
+.lg body{display:grid;grid-template-columns:var(--nav) 0 minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding-top:var(--sb);overflow:hidden}
+.lg #nav{grid-column:1;grid-row:1/-1;z-index:3}
+.lg #cases{grid-column:2;grid-row:1/-1}
+.lg #bar{grid-column:3;grid-row:1}
+.lg #view{grid-column:3;grid-row:2}
+.lg #lang{display:none}
+
+/* ---- menu ---- */
+.lg #nav{display:flex;flex-direction:column;gap:5px;background:#0A1F3C;color:#fff;border:0;padding:22px 8px max(14px,env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:none}
+.lg .n-brand{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 0 12px;font-size:18px;line-height:1.1;font-weight:700;text-align:center}
+.lg .n-brand span{display:block;font-size:12px;font-weight:600;color:#C9A24B;margin-top:2px}
+.lg #nav a{flex:none;min-height:48px;padding:4px 8px;border-radius:var(--r);color:#fff;font-size:14px;font-weight:600;line-height:1.25;justify-content:flex-start;gap:4px}
+.lg #nav a.on{background:#C9A24B;color:#0A1F3C;box-shadow:none}
+.lg #nav a.on #ibcount:not(:empty){background:#0A1F3C;color:#fff}
+.lg #ibcount:not(:empty){margin-left:auto}
+.lg #mqnav:not([hidden]){display:flex;flex-direction:column;gap:2px;margin:0 0 6px}
+.lg #mqnav button{min-height:44px;padding:4px 8px;border:0;border-radius:var(--r);background:none;color:#D6DCE7;font-size:13px;font-weight:500;line-height:1.25;text-align:left;display:flex;align-items:center;gap:4px;cursor:pointer}
+.lg #mqnav button span{flex:1}.lg #mqnav button i{font-style:normal;font-size:12px}
+.lg #mqnav button[aria-current]{background:#C9A24B;color:#0A1F3C;font-weight:700}
+.lg[data-scr=marq] #nav:has(#mqnav [aria-current]) a.on{background:none;color:#E3C67F}
+.lg .n-foot{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:14px}
+.lg #n-lang{display:grid;grid-template-columns:1fr 1fr;border:1px solid #5B6B85;border-radius:var(--r);overflow:hidden}
+.lg #n-lang button{min-height:44px;border:0;background:none;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.lg #n-lang button[aria-pressed=true]{background:#F2DFB1;color:#0A1F3C}
+.lg #n-net .net{display:flex;min-height:44px;border:1px solid #5B6B85;border-radius:var(--r);padding:0 14px;font-size:14px;gap:12px}
+@media(min-width:1100px){
+.lg #nav{padding-left:12px;padding-right:12px}
+.lg .n-brand{flex-direction:row;gap:10px;padding:0 4px 16px;font-size:21px;text-align:left}.lg .n-brand span{font-size:14px}
+.lg #nav a{font-size:16px;padding:0 12px}
+.lg #mqnav{margin-left:12px!important;padding-left:8px;border-left:1px solid #31466B}
+.lg #mqnav button{font-size:15px;padding:0 10px}
+}
+
+/* ---- case list ---- */
+.lg[data-scr=queue] body,.lg[data-scr=case] body{grid-template-columns:var(--nav) 300px minmax(0,1fr)}
+.lg[data-scr=queue] #cases,.lg[data-scr=case] #cases{display:flex;flex-direction:column;min-height:0;background:var(--soft);border-right:1px solid var(--line);padding:24px 0 0}
+.lg #cases>*{margin-left:16px;margin-right:16px}
+.lg .cl-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;min-height:40px}
+.lg .cl-h h1{margin:0;font-size:25px;line-height:1.25}
+.lg .cl-h .icon{width:44px;height:44px;margin-right:-10px;color:var(--ink)}
+.lg .cl-h .ico{color:inherit}
+.lg .cl-h .busy .ico{animation:hpspin .9s linear infinite}
+.lg #ql{flex:1;overflow-y:auto;margin:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.lg #ql h2{margin:0;padding:12px 16px 6px;font-size:14px}
+.lg #ql>p{padding:14px 16px!important;margin:0}
+.lg #ql .qrow{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 16px 12px}
+.lg #ql .qrow[aria-current]{background:var(--bg);box-shadow:inset 4px 0 0 #C9A24B}
+.lg #ql .qrow-q{font-size:15px;line-height:1.4}
+.lg #ql .badge{border-radius:8px;padding:1px 8px}
+.lg #q{background:var(--bg)}
+.lg #cases .qstate{margin-bottom:8px}
+.lg #cases .tabs.owners{margin:0 16px 12px;gap:6px}
+.lg #cases .qstate button{min-height:44px;font-size:14px;white-space:nowrap}
+.lg #cases .tabs.owners button{min-height:46px}
+@media(min-width:1000px){.lg.nolist[data-scr=case] body{grid-template-columns:var(--nav) 0 minmax(0,1fr)}.lg.nolist[data-scr=case] #cases{display:none}}
+@media(min-width:1500px){.lg[data-scr=queue] body,.lg[data-scr=case]:not(.nolist) body{grid-template-columns:var(--nav) 340px minmax(0,1fr)}}
+/* narrow window (iPad upright): the case takes the width; the list slides over it */
+@media(max-width:999px){
+.lg[data-scr=case] body{grid-template-columns:var(--nav) 0 minmax(0,1fr)}
+.lg[data-scr=case] #cases{position:fixed;left:var(--nav);top:var(--sb);bottom:0;width:320px;z-index:5;display:none}
+.lg.peek[data-scr=case] #cases{display:flex;box-shadow:12px 0 40px rgba(10,31,60,.28)}
+}
+
+/* ---- page header ---- */
+.lg #bar{background:var(--bg);color:var(--ink);padding:24px 24px 14px;min-height:0;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
+.lg #title{font-size:25px;line-height:1.25;font-weight:700}
+.lg #sub{font-size:14px;color:var(--muted)}
+.lg #back{display:none}
+.lg[data-scr=case] #ltog{display:flex;margin-left:-10px;border-radius:var(--r)}
+.lg[data-scr=marq] #bar{display:none}
+.lg #baract:not(:empty){display:block;flex:none}
+.lg #baract .act-row{display:flex;gap:8px;margin:0}
+.lg #baract .sq{min-height:48px;padding:0 18px;font-size:15px;white-space:nowrap}
+.lg #baract .sq.main{min-width:128px}
+
+/* ---- page ---- */
+.lg #view{padding:20px 24px max(32px,env(safe-area-inset-bottom))}
+.lg #view>*{max-width:1180px}
+.lg[data-scr=settings] #view>*,.lg[data-scr=outbox] #view>*{max-width:640px}
+.lg #view h2{font-size:17px}
+/* Marq's rounded shape on Stratcom's own buttons, boxes and fields */
+.lg .btn,.lg .chip,.lg .sq,.lg input:not([type=checkbox]):not([type=radio]),.lg select,.lg textarea,.lg .banner,.lg .q-box,.lg .info-box,.lg .pk-list,.lg .dg,.lg .of-opt,.lg .of-amt-box,.lg .of-block,.lg .tabs button,.lg .menu-i,.lg .ac-pay,.lg .ac-done,.lg .ac-bubble,.lg .ib-card,.lg .jmsg,.lg .tmap,.lg .md-table,.lg .comp,.lg .s2h,.lg .rp-q{border-radius:var(--r)}
+.lg .card{border-radius:14px;padding:18px 20px}
+.lg .pk-list,.lg .info-box,.lg .q-box,.lg .ib-card,.lg .jmsg,.lg .ac-pay{overflow:hidden}
+.lg .rp-verdict,.lg .dg-v{border-radius:0 var(--r) var(--r) 0}
+.lg .tabs{gap:8px}
+.lg .tabs button{min-height:46px;font-size:15px}
+.lg .tabs button small{font-size:12px}
+.lg .tabs.sections{grid-template-columns:repeat(3,minmax(0,170px));margin-bottom:18px}
+.lg .tabs.sub{grid-template-columns:repeat(2,minmax(0,170px))}
+.lg .tabs.osub{margin-bottom:14px;flex-wrap:wrap;overflow:visible}
+.lg .tabs.osub button{flex:0 0 auto;font-size:14px;padding:6px 14px}
+.lg .sq-grid,.lg .sq-row,.lg .act-row,.lg .pk .pk-row,.lg .menu,.lg .cp-kp{gap:8px}
+.lg .sq{min-height:48px;font-size:15px}
+.lg .sq-grid.v3 .sq{font-size:14px}
+.lg .wide-sq{width:auto;min-width:220px;padding-left:24px;padding-right:24px}
+.lg .ow-t .wide-sq,.lg .ow-b .wide-sq,.lg .ex-b .wide-sq,.lg #sheet .wide-sq{width:100%;min-width:0}
+.lg .q-box{padding:12px 16px 10px}
+.lg .q-box .q-body{max-width:90ch}
+.lg .info-box>summary{padding:10px 16px;min-height:48px;font-size:15px}
+.lg .info-box>div{padding:4px 16px 12px}
+.lg #infobox[open]{display:block}
+.lg .md,.lg .rp-hl,.lg .rp-verdict{max-width:80ch}
+.lg .rp-hl{font-size:19px}
+.lg .rp a{word-break:normal}
+
+/* the case page adapts to the room it has, with or without the case list */
+.lg #tab{container-type:inline-size}
+.lg .ow{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "a" "b";gap:0 24px}
+.lg .ow-t{grid-area:t}.lg .ow-a{grid-area:a}.lg .ow-b{grid-area:b}
+.lg .ow-b .om-act{flex-wrap:nowrap}
+.lg .ow-b .card:first-child h2:first-child{margin-top:0}
+.lg .ex{display:grid;grid-template-columns:minmax(0,1fr);gap:0 28px}
+.lg .ex-a>:first-child,.lg .ex-b>:first-child{margin-top:0}
+.lg .fig-list{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 28px}
+.lg .comp-list{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.lg .tmap{max-width:880px}
+.lg .s2h{max-width:760px}
+.lg .facts{grid-template-columns:auto 1fr;max-width:640px}
+@container (min-width:640px){
+.lg .ex{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+}
+@container (min-width:820px){
+.lg .ow{grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"a t" "a b";grid-template-rows:auto 1fr}
+.lg .ow-b .om-act .btn{padding:0 10px}
+.lg .facts{grid-template-columns:auto 1fr auto 1fr;max-width:none}
+}
+.lg .grid2{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 14px}
+.lg .ow-b .grid2,.lg #sheet .grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lg .sticky-foot{bottom:max(-32px,calc(-1*max(32px,env(safe-area-inset-bottom))));padding:12px 0 14px;z-index:2}
+
+/* first page: what waits for Top */
+.lg .home-g,.lg #ibx{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.lg #ibx h2{grid-column:1/-1;margin:0}
+.lg #ibx .ib-card{margin:0}
+.lg .home-g .card,.lg .home-d .card{margin:0;border-radius:14px;padding:14px 16px}
+.lg .home-d .card{max-width:640px;margin-bottom:10px}
+.lg .home-e{padding:12vh 0;text-align:center;max-width:none!important}
+.lg .home-e b{font-size:19px}
+
+/* ---- pop-ups: centred windows instead of bottom sheets ---- */
+.lg #sheet{align-items:center;justify-content:center;padding:calc(var(--sb) + 24px) 24px 24px}
+.lg #sheet .in{width:min(600px,100%);max-height:100%;border-radius:18px;padding:24px 24px 20px;box-shadow:0 24px 80px rgba(10,31,60,.35);outline:none}
+.lg #sheet .sheet-foot{bottom:-20px;margin:12px -24px -20px;padding:12px 24px 16px}
+.lg #sheet .step-t{border-radius:0}
+.lg #toast{left:calc(var(--nav) + 16px);right:auto;bottom:max(20px,env(safe-area-inset-bottom));max-width:min(420px,70vw);text-align:left;z-index:40}
+.lg #toast span{padding:14px 18px;box-shadow:0 8px 28px rgba(10,31,60,.3)}
+
+/* ---- Marq: fills the window behind the menu, so it lays itself out for the real screen (see marqDress in app.js) ---- */
+.lg #marqapp{position:fixed;left:0;top:var(--sb);width:100%;height:calc(100% - var(--sb));z-index:1}
+@media(max-width:759px){.lg #marqapp{left:var(--nav);width:calc(100% - var(--nav))}}
+
+/* ---- sign-in and waiting for approval ---- */
+.lg[data-scr=sign] body{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--soft)}
+.lg[data-scr=sign] #nav,.lg[data-scr=sign] #ltog{display:none}
+.lg[data-scr=sign] #bar,.lg[data-scr=sign] #view{flex:none;width:min(480px,92vw);border:0;padding:28px 32px 8px}
+.lg[data-scr=sign] #bar{border-radius:18px 18px 0 0}.lg[data-scr=sign] #view{background:var(--bg);border-radius:0 0 18px 18px;padding-top:0}
+.lg[data-scr=sign] .pad{padding:8px 0 12px}
+
+/* ---- cover ---- */
+.lg #splash{padding:64px 7vw}
+.lg #splash .sp-in{max-width:none;height:100%;display:flex;flex-direction:column}
+.lg #splash .sp-logo{width:260px}.lg #splash .sp-tag{font-size:26px}
+.lg #splash .sp-kick{margin-top:auto;font-size:17px}.lg #splash .sp-title{font-size:clamp(48px,7vw,84px);line-height:1.08}
+.lg #splash .sp-sub{font-size:17px}.lg #splash .sp-bar{height:6px;border-radius:6px}
+
+/* ---- pointer ---- */
+@media(hover:hover){
+.lg .btn:not([disabled]):hover,.lg .chip:not(.on):hover,.lg .menu-i:hover,.lg button.card:hover,.lg .dg:hover,.lg .info-box>summary:hover,.lg .q-box:not(.short):hover{background:color-mix(in srgb,#C9A24B 10%,var(--bg))}
+.lg .btn.primary:not([disabled]):hover{background:#1A335C}.lg .btn.gold:not([disabled]):hover{background:#D7B25E}
+.lg .sq:not([disabled]):hover,.lg .tabs button:not(.on):hover{filter:brightness(1.12)}
+.lg #nav a:not(.on):hover,.lg #mqnav button:not([aria-current]):hover,.lg #n-lang button:not([aria-pressed=true]):hover{background:rgba(255,255,255,.1)}
+.lg #ql .qrow:not([aria-current]):hover{background:color-mix(in srgb,#C9A24B 10%,var(--soft))}
+.lg .icon:hover{background:color-mix(in srgb,#C9A24B 16%,transparent)}
+}
+@media(prefers-reduced-motion:reduce){.lg .cl-h .busy .ico{animation:none}}
