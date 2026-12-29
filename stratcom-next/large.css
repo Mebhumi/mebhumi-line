@@ -185,3 +185,5 @@
 .lg .icon:hover{background:color-mix(in srgb,#C9A24B 16%,transparent)}
 }
 @media(prefers-reduced-motion:reduce){.lg .cl-h .busy .ico{animation:none}}
+/* iPad mini upright: room for the case number beside three actions */
+@media(max-width:799px){.lg #bar{padding-left:16px;padding-right:16px;gap:8px}.lg #title{font-size:20px}.lg #sub{font-size:13px}.lg #baract .sq{padding:0 12px;font-size:14px}.lg #baract .sq.main{min-width:96px}}
