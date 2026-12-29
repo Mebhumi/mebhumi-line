@@ -588,7 +588,9 @@ h2.ih .ico{width:22px;height:22px}
 .cp-meta{font-size:14px;color:var(--muted);margin:0 0 12px}
 .cp-why{font-size:13px;font-weight:600;color:light-dark(#80601A,#D9B45E)}
 .cp-kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 0 10px}
-.cp-kp div{background:var(--soft);padding:10px;font-size:13px}
+.cp-kp div,.cp-kp button{background:var(--soft);padding:10px;font-size:13px}
+.cp-kp button{border:0;border-radius:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;min-width:0}
+.cp-kp button i{display:block;font-style:normal;font-weight:600;margin-top:6px;color:light-dark(#80601A,#D9B45E)}
 .cp-kp b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
 .cp-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:0 0 10px}
 .cp-res .sq{min-height:50px}
@@ -603,3 +605,9 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .cp-ch .chip{text-align:left}
 .cp-l{font-size:13px;color:var(--muted);margin:0 0 6px}
 #cp-dd summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:600}
+#view .tabs.mq-tr{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 10px}
+.mq-lens.on .pk-cur{border-left:4px solid #C9A24B}
+.mq-lens .pk-cur span,.mq-lens .pk-o span{overflow-wrap:anywhere;text-align:left}
+.mq-n .cp-bd{flex:none;font-size:13px;min-width:26px;text-align:center;padding:1px 6px;border:1px solid var(--line)}
+.mq-n .cp-bd+b{flex:1;min-width:0}
+.mq-lens .mq-all{margin:0}
