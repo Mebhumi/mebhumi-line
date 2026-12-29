@@ -56,11 +56,11 @@
 .lg #ql>p{padding:14px 16px!important;margin:0}
 .lg #ql .qrow{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 16px 12px}
 .lg #ql .qrow[aria-current]{background:var(--bg);box-shadow:inset 4px 0 0 #C9A24B}
-.lg #ql .qrow-q{font-size:15px;line-height:1.4}
+.lg #ql .qrow-q{font-size:15px;line-height:1.65;margin:2px 0}
 .lg #ql .badge{border-radius:8px;padding:1px 8px}
-.lg #q{background:var(--bg)}
+.lg #q{background:var(--bg);width:auto}
 .lg #cases .qstate{margin-bottom:8px}
-.lg #cases .tabs.owners{margin:0 16px 12px;gap:6px}
+.lg #cases .tabs.owners{margin:0 0 12px;gap:6px}
 .lg #cases .qstate button{min-height:44px;font-size:14px;white-space:nowrap}
 .lg #cases .tabs.owners button{min-height:46px}
 @media(min-width:1000px){.lg.nolist[data-scr=case] body{grid-template-columns:var(--nav) 0 minmax(0,1fr)}.lg.nolist[data-scr=case] #cases{display:none}}
@@ -145,7 +145,7 @@
 .lg #ibx h2{grid-column:1/-1;margin:0}
 .lg #ibx .ib-card{margin:0}
 .lg .home-g .card,.lg .home-d .card{margin:0;border-radius:14px;padding:14px 16px}
-.lg .home-d .card{max-width:640px;margin-bottom:10px}
+.lg .home-d{padding-top:14px}.lg .home-d .card{max-width:640px;margin-bottom:10px}
 .lg .home-e{padding:12vh 0;text-align:center;max-width:none!important}
 .lg .home-e b{font-size:19px}
 
@@ -177,7 +177,7 @@
 
 /* ---- pointer ---- */
 @media(hover:hover){
-.lg .btn:not([disabled]):hover,.lg .chip:not(.on):hover,.lg .menu-i:hover,.lg button.card:hover,.lg .dg:hover,.lg .info-box>summary:hover,.lg .q-box:not(.short):hover{background:color-mix(in srgb,#C9A24B 10%,var(--bg))}
+.lg .btn:not([disabled]):hover,.lg .chip:not(.on):hover,.lg .menu-i:hover,.lg button.card:hover,.lg .dg:hover,.lg .info-box>summary:hover{background:color-mix(in srgb,#C9A24B 10%,var(--bg))}
 .lg .btn.primary:not([disabled]):hover{background:#1A335C}.lg .btn.gold:not([disabled]):hover{background:#D7B25E}
 .lg .sq:not([disabled]):hover,.lg .tabs button:not(.on):hover{filter:brightness(1.12)}
 .lg #nav a:not(.on):hover,.lg #mqnav button:not([aria-current]):hover,.lg #n-lang button:not([aria-pressed=true]):hover{background:rgba(255,255,255,.1)}
