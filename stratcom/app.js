@@ -82,10 +82,11 @@ function loadGis() {
 function signIn() {
   return loadGis().then(function () {
     return new Promise(function (res) {
-      google.accounts.id.initialize({ client_id: CFG.clientId, auto_select: true, cancel_on_tap_outside: false, callback: function (r) { AUTH.token = r.credential; res(); } });
+      google.accounts.id.initialize({ client_id: CFG.clientId, auto_select: true, cancel_on_tap_outside: false, callback: function (r) { AUTH.token = r.credential; if (/^#marq/.test(location.hash)) marqFrame(true); res(); } });
       google.accounts.id.prompt();
       Splash.say('Sign in with your Google account');
       Splash.done();
+      marqFrame(false); /* the sign-in button must not sit behind the Marq screen */
       view('ลงชื่อเข้าใช้', 'ใช้บัญชี Google เจ้าของ Stratcom', '<div class="pad"><p>แตะปุ่มด้านล่างเพื่อลงชื่อเข้าใช้</p><div id="gbtn"></div></div>');
       google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th' });
     });
@@ -253,8 +254,8 @@ function marqFrame(on, id) {
 }
 function route() {
   var p = location.hash.slice(1).split('/');
-  if (p[0] === 'case' && p[1]) return openCase(decodeURIComponent(p[1]), p[2]);
   marqFrame(p[0] === 'marq', p[1]);
+  if (p[0] === 'case' && p[1]) return openCase(decodeURIComponent(p[1]), p[2]);
   if (p[0] === 'marq') return;
   if (p[0] === 'outbox') return showOutbox();
   if (p[0] === 'settings') return showSettings();
