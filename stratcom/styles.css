@@ -546,7 +546,7 @@ h2.ih .ico{width:22px;height:22px}
 .pk-o.on{font-weight:700;background:color-mix(in srgb,#C9A24B 14%,transparent)}
 .pk-o.on .ico{visibility:visible}
 .pk-cur:focus-visible,.pk-o:focus-visible{outline:2px solid #C9A24B;outline-offset:-2px}
-.pk .pk-row{display:flex;width:100%;gap:3px}
+.pk .pk-row{display:flex;width:100%;gap:3px;padding:0;border:0}
 .pk .pk-row .sq{flex:1 1 0;min-width:0}
 /* Customer messages: Top answers free or sets a price */
 #ibcount:not(:empty){display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;background:#C9A24B;color:#0A1F3C;font-size:12px;font-weight:700}
