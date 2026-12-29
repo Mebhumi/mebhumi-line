@@ -267,7 +267,7 @@ var Splash = {
 window.marqEnter = function (device, name) { if (DEMO) return Promise.resolve({ session: 'x' }); return API.call('stratcomMarqCampaign', { op: 'enter', device: device, name: name }); };
 function marqFrame(on, id) {
   var f = $('#marqapp');
-  if (on && !f) { f = document.createElement('iframe'); f.id = 'marqapp'; f.title = 'Marq'; f.src = 'marq.html?in=stratcom'; $('#view').after(f); f.addEventListener('load', function () { marqDress(); if (f.want) { f.contentWindow.MARQ_OPEN(f.want); f.want = ''; } }); }
+  if (on && !f) { f = document.createElement('iframe'); f.id = 'marqapp'; f.title = 'Marq'; f.src = 'marq.html?in=stratcom&v=1798562105'; $('#view').after(f); f.addEventListener('load', function () { marqDress(); if (f.want) { f.contentWindow.MARQ_OPEN(f.want); f.want = ''; } }); }
   if (f) f.hidden = !on; $('#view').hidden = on; marqMenu();
   if (on) { view('Marq', 'by MeBhumi', ''); Splash.done(); if (id && id !== 'campaigns') { id = decodeURIComponent(id); if (f.contentWindow && f.contentWindow.MARQ_OPEN) f.contentWindow.MARQ_OPEN(id); else f.want = id; } }
 }
