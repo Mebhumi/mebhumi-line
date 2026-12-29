@@ -91,3 +91,15 @@ table{border-collapse:collapse;width:100%}th{font-size:14px;font-weight:600;text
 :root{--top:env(safe-area-inset-top)}#sbar{display:none}
 .ios{--top:0px;--sbar:max(12px,env(safe-area-inset-top));background:var(--navy)}
 .ios #sbar{display:block;position:fixed;top:0;left:0;right:0;height:var(--sbar);background-color:var(--navy);z-index:2147483647;pointer-events:none}.ios #app{padding-top:var(--sbar)}
+
+/* comparison tables on a phone: measures down, campaigns or channels across */
+.flip{table-layout:fixed;margin-bottom:18px}.flip th,.flip td{padding:9px 6px;overflow-wrap:anywhere;vertical-align:middle}.flip thead th{vertical-align:bottom;line-height:1.35}.flip thead td{border-bottom:1px solid var(--navy)}.flip thead .link{text-align:right;min-height:44px;line-height:1.35;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.flip tbody th{text-align:left;font-weight:400;color:var(--mut);border-bottom:1px solid var(--line);padding-left:0}.flip .hl{background:var(--cream)}.flip td{font-size:17px}.flip.c3 td{font-size:16px}.flip.c1 thead td{width:46%}.flip.c2 thead td{width:36%}.flip.c3 thead td{width:31%}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:759px){.g3>.card{padding:12px 10px}.g3:has(.box){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:759px){.g3>.card .n{font-size:20px!important}.g3>.card .row{gap:6px}.g3>.card .tier{width:28px;height:28px}.demo{flex-wrap:nowrap}.demo span{min-width:0}.demo b{white-space:nowrap}.empty{padding:0 16px}
+.dh h1{display:none}.dh .g2{width:100%;order:-1}.dh .btn{flex:1}.pick .chips{width:100%;flex-wrap:nowrap}.pick .chips .chip{flex:1;padding:0 6px}.pick .step{width:100%}
+/* messages sit above the bottom buttons */
+body:has(.dock) #toast{bottom:calc(188px + env(safe-area-inset-bottom))}body:has(.tbar) #toast{bottom:calc(136px + env(safe-area-inset-bottom))}.in body:has(.dock) #toast{bottom:132px}.in body:has(.tbar) #toast{bottom:78px}
+.duo.open .dock{display:none}}
+.flip td{overflow-wrap:normal}
