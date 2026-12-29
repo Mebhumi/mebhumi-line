@@ -10,5 +10,5 @@ function check(d,n){var w=d.defaultView,v=w.innerWidth,o=[];d.querySelectorAll('
 async function one(s,i){var p=s.split('@'),w=document.createElement('div'),f=document.createElement('iframe');w.style.cssText='width:'+W*Z+'px;height:'+H*Z+'px;overflow:hidden;flex:none';f.style.cssText='border:0;background:#fff;transform-origin:0 0;transform:scale('+Z+');width:'+W+'px;height:'+H+'px';f.src=A+'?demo=1&x='+Date.now()+(q.get('t')?'&theme='+q.get('t'):'')+'#'+p[0];w.append(f);b.append(w);await zz(4200);
  for(var k=1;k<p.length;k++){var d=f.contentDocument,m;if(m=p[k].match(/^wait(\d+)$/)){await zz(+m[1]);continue}if(m=p[k].match(/^sc(\d+)$/)){d.querySelector('#view').scrollTop=+m[1];continue}if(p[k]==='mq'){try{d=d.querySelector('#marqapp').contentDocument}catch(e){}k++}var e=find(d,p[k]);if(!e){say(s+': not found '+p[k]);break}e.click();await zz(650)}
  check(f.contentDocument,s)}
-setTimeout(function(){Promise.all(L.map(one)).then(function(){say('done');document.title='ready'})},3500);
+setTimeout(function(){Promise.all(L.map(one)).then(function(){say('done');scrollTo(0,0);document.title='ready'})},3500);
 </script>
