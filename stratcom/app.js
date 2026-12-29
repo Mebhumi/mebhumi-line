@@ -243,11 +243,19 @@ var Splash = {
   say: function (t) { var e = $('#sp-sub'); if (e) e.textContent = t; }
 };
 
+/* The Marq tab IS the Marq app: one set of screens for iPad, Mac and phone. It stays loaded when the person visits another tab. */
+window.marqEnter = function (device, name) { return API.call('stratcomMarqCampaign', { op: 'enter', device: device, name: name }); };
+function marqFrame(on, id) {
+  var f = $('#marqapp');
+  if (on && !f) { f = document.createElement('iframe'); f.id = 'marqapp'; f.title = 'Marq'; f.src = '../marq/?in=stratcom'; $('#view').after(f); f.addEventListener('load', function () { if (f.want) { f.contentWindow.MARQ_OPEN(f.want); f.want = ''; } }); }
+  if (f) f.hidden = !on; $('#view').hidden = on;
+  if (on) { view('Marq', 'by MeBhumi', ''); Splash.done(); if (id && id !== 'campaigns') { id = decodeURIComponent(id); if (f.contentWindow && f.contentWindow.MARQ_OPEN) f.contentWindow.MARQ_OPEN(id); else f.want = id; } }
+}
 function route() {
   var p = location.hash.slice(1).split('/');
   if (p[0] === 'case' && p[1]) return openCase(decodeURIComponent(p[1]), p[2]);
-  if (p[0] === 'marq' && p[1] === 'campaigns') return showCamps(p[2], p[3]);
-  if (p[0] === 'marq') return p[1] ? showMarqPerson(decodeURIComponent(p[1])) : showMarq();
+  marqFrame(p[0] === 'marq', p[1]);
+  if (p[0] === 'marq') return;
   if (p[0] === 'outbox') return showOutbox();
   if (p[0] === 'settings') return showSettings();
   return showQueue();

@@ -70,6 +70,22 @@ table{border-collapse:collapse;width:100%}th{font-size:14px;font-weight:600;text
 .st .chip{padding:0 4px;font-size:14px}
 #toast{left:204px;transform:none;max-width:min(300px,92vw)}@media(max-width:1099px){#toast{left:112px;max-width:274px}}@media(max-width:759px){#toast{left:12px;right:12px;max-width:none;bottom:calc(68px + env(safe-area-inset-bottom))}}
 
+/* inside Stratcom's Marq tab: Stratcom already shows its bar, status dot and bottom menu, so Marq's menu becomes a strip at the top */
+.in #app{flex-direction:column}.in nav{order:0;width:auto;flex-direction:row;overflow-x:auto;padding:0 8px 8px;align-items:center;scrollbar-width:none}.in nav .brand,.in nav .sp,.in nav .me,.in nav .net{display:none}
+.in nav .it{white-space:nowrap;flex:none;min-height:44px;font-size:15px;padding:4px 14px}.in main{min-height:0}.in .list,.in .pane{padding-top:16px}.in #toast{left:12px;bottom:12px}.in #cover{padding:28px 24px}
+@media(max-width:759px){.g3:has(.box){grid-template-columns:1fr}.demo span{font-size:13px}}
+
+/* long lists and the phone layout: search on top, filters and actions under the thumb */
+.sc{position:relative}.vl{position:relative;overflow:hidden;contain:strict}.vl .pr{min-height:0;overflow:hidden;padding-top:0;padding-bottom:0}.vl .pr .m{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sta{flex:none;font-size:12px;color:var(--mut);max-width:76px;text-align:right;line-height:1.25}.sta.on{color:var(--ok);font-weight:600}.sta.bad{color:var(--bad);font-weight:600}
+.dock,.tbar{display:none}
+@media(max-width:759px){
+.list .hd{gap:6px;padding-bottom:8px}.list .hd h1{display:none}.vl .pr .m{display:block;white-space:nowrap;text-overflow:ellipsis}.vl .pr{gap:10px;padding-left:14px;padding-right:14px}.hd .btn.gold{min-height:44px;font-size:16px}.nq{justify-content:flex-end}
+.dock{display:flex;flex-direction:column;gap:8px;padding:8px 12px;border-top:1px solid var(--line);background:#fff;flex:none}.dock .row{gap:6px}.dock .chip{flex:1;padding:0 6px;white-space:nowrap}.dock .btn{padding:0 12px;white-space:nowrap}.dock .btn.x{flex:1.3}
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:relative}.strip::-webkit-scrollbar{display:none}.dock .strip .chip{flex:none;padding:0 14px}
+.tbar{position:sticky;bottom:0;z-index:5;display:flex;gap:6px;align-items:center;padding:8px 12px;background:#fff;border-top:1px solid var(--line)}.tbar .btn{flex:1;min-height:48px;padding:0 6px;font-size:16px;white-space:nowrap}.tbar .btn[data-a=shut]{flex:none;width:48px;font-size:26px}.tbar .btn.gold{flex:1.4}
+}
+
 /* Installed on iPad or iPhone: iPadOS 26 and later lays a whitish blur over whatever sits under the status bar. A solid navy strip across the whole
    top gives it one colour to use, and everything else starts below the strip. Keep it full width, fixed, opaque and over 10 px high. */
 :root{--top:env(safe-area-inset-top)}#sbar{display:none}

@@ -97,9 +97,26 @@ ACT.set = function (k, v) { F[k] = v; draw(); };
 function inp(key, lab, o) { o = o || {}; return '<label class="f' + (o.c ? ' ' + o.c : '') + '">' + esc(lab) + '<input data-f="' + esc(key) + '" type="' + (o.t || 'text') + '"' + (o.m ? ' inputmode="' + o.m + '"' : '') + ' placeholder="' + esc(o.p || '') + '" value="' + esc(F[key]) + '" autocomplete="off"></label>'; }
 function area(key, lab, p, rows) { return '<label class="f">' + esc(lab) + '<textarea data-f="' + key + '" rows="' + (rows || 3) + '" placeholder="' + esc(p || '') + '">' + esc(F[key]) + '</textarea></label>'; }
 function campSel(val, act, all) { return '<select class="i b" aria-label="แคมเปญ" data-c="' + act + '">' + (all ? '<option value="">' + all + '</option>' : '') + S.boot.campaigns.map(function (c) { return '<option value="' + c.id + '"' + (c.id === val ? ' selected' : '') + '>' + esc(c.name) + (c.status === 'Closed' ? ' (ปิดแล้ว)' : '') + '</option>'; }).join('') + (act === 'camp' && S.boot.demo && !S.demo ? '<option value="demo">ตัวอย่าง · ' + esc(S.boot.demo) + '</option>' : '') + '</select>'; }
+/* ---------- long lists: only the rows on screen exist, so 10,000 people scroll as fast as 10 ---------- */
+var KEEP = {}, VL = null;
+function small() { return innerWidth < 760; }
+function rowH() { return small() ? 64 : 78; }
+function vlist(row) { VL = { row: row, a: -1 }; return '<div class="vl" style="height:' + S.rows.length * rowH() + 'px"></div>'; }
+function paint() {
+  var e = $('.vl'); if (!e || !VL) return; var sc = e.parentNode, h = rowH(), top = sc.scrollTop - e.offsetTop, a = Math.max(0, Math.floor(top / h) - 8), z = Math.min(S.rows.length, a + Math.ceil((sc.clientHeight || innerHeight) / h) + 16); a -= a % 4;
+  if (VL.a !== a || VL.z !== z) { VL.a = a; VL.z = z; e.innerHTML = '<div style="transform:translateY(' + a * h + 'px)">' + S.rows.slice(a, z).map(VL.row).join('') + '</div>'; }
+  if (S.rows.length < S.total && z > S.rows.length - 30 && !S.busy && !S.more && sc.clientHeight) { S.more = true; if (S.scr === 'clients') search(true); else list(true); }
+}
+/* More rows arrived: the list grows without being rebuilt, so scrolling does not stop. */
+function grow() { S.more = false; var e = $('.vl'); if (!e) return; e.style.height = S.rows.length * rowH() + 'px'; VL.a = -1; paint(); var c = $('.cnt'); if (c) c.textContent = cntText(); }
+function cntText() { return n(S.total) + ' ราย'; }
+function toTop(k) { KEEP[k] = 0; var e = $('[data-s=' + k + ']'); if (e) e.scrollTop = 0; }
+addEventListener('scroll', function (e) { if (e.target.dataset && $('.vl') && e.target === $('.vl').parentNode) paint(); }, true);
+/* The phone's own back button or swipe goes from a person back to the list. */
+addEventListener('popstate', function () { if (S.boot && S.open && small() && !(window.history.state && window.history.state.o)) ACT.shut(); });
 function wait(t) { return '<div class="empty m" role="status">' + esc(t || 'กำลังโหลด…') + '</div>'; }
 function back() { return '<button class="link bk" data-a="shut">‹ กลับไปรายชื่อ</button>'; }
-ACT.shut = function () { S.open = false; draw(); };
+ACT.shut = function () { S.open = false; if (S.one) { S.one = false; if (S.scr === 'clients') return search(); if (S.scr === 'work') return list(); } draw(); };
 function tels(s) { return String(s || '').split(/[,;\/]/).map(function (x) { var d = x.replace(/[^\d+]/g, '').replace(/^\+66/, '0'); return /^66\d{8,9}$/.test(d) ? '0' + d.slice(2) : d; }).filter(function (x) { return x.length > 7; }); }
 function fmt(x) { return /^0\d{9}$/.test(x) ? x.slice(0, 3) + '-' + x.slice(3, 6) + '-' + x.slice(6) : x; }
 function telLinks(s) { return tels(s).map(function (x) { return '<a class="n" href="tel:' + x + '">' + esc(fmt(x)) + '</a>'; }).join(' , '); }
@@ -110,22 +127,26 @@ function sloq(p, title) { var em = String(p.email || '').split(/[,;\s]+/)[0], bo
 var NAV = [['work', 'แคมเปญ'], ['clients', 'รายชื่อลูกค้า'], ['speak', 'วิทยากร'], ['dash', 'แดชบอร์ด'], ['perf', 'สรุปผล'], ['slips', 'ตรวจสลิป'], ['acct', 'บัญชีและสิทธิ์']], HOME = { create: 'dash', msg: 'work', addp: 'clients', sync: 'clients' };
 function draw() {
   if (!S.boot) return;
-  var a = document.activeElement, id = a && a.dataset && (a.dataset.f || a.dataset.k), sel = null, keep = {}, cur = HOME[S.scr] || S.scr;
+  var a = document.activeElement, id = a && a.dataset && (a.dataset.f || a.dataset.k), sel = null, cur = HOME[S.scr] || S.scr;
   try { sel = id && [a.selectionStart, a.selectionEnd]; } catch (e) { }
-  document.querySelectorAll('[data-s]').forEach(function (e) { keep[e.dataset.s] = e.scrollTop; });
+  KEEP = { cl: KEEP.cl, work: KEEP.work }; document.querySelectorAll('[data-s]').forEach(function (e) { if (e.clientHeight) KEEP[e.dataset.s] = e.scrollTop; });
   var body = VIEW[S.scr](), cnt = { work: S.due, slips: S.boot.waiting, speak: S.spk ? gaps().length : 0 };
   $('#app').innerHTML = '<nav aria-label="เมนูหลัก"><div class="brand"><img src="icons/symbol.png" alt=""><div>Marq<span>by MeBhumi</span></div></div>' +
     NAV.map(function (x) { return '<button class="it" data-a="go|' + x[0] + '"' + (cur === x[0] ? ' aria-current="page"' : '') + '><span>' + x[1] + '</span>' + (cnt[x[0]] ? '<i>' + cnt[x[0]] + '</i>' : '') + '</button>'; }).join('') +
     '<div class="sp"></div><button class="net" data-a="outbox"></button><div class="me"><b>' + esc(S.boot.me.name) + '</b><br><span style="color:#C6CDDA">' + esc(S.boot.me.roleName) + '</span></div></nav>' + (S.demo ? '<div class="mw"><div class="demo"><b>ตัวอย่าง</b><span>ข้อมูลสมมติทั้งหมด แยกจากข้อมูลจริง ลองกดและบันทึกได้</span><button data-a="demoOff">กลับไปข้อมูลจริง</button></div>' : '') + '<main class="' + (S.open || body.indexOf('class="list"') < 0 ? 'open ' : '') + 'duo">' + body + '</main>' + (S.demo ? '</div>' : '');
+  var cu = $('nav [aria-current]'), nv = $('nav'); if (cu && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = cu.offsetLeft - nv.offsetLeft - (nv.clientWidth - cu.offsetWidth) / 2; /* phone: the current menu item stays in view */
   drawNet();
-  document.querySelectorAll('[data-s]').forEach(function (e) { if (keep[e.dataset.s]) e.scrollTop = keep[e.dataset.s]; });
+  document.querySelectorAll('.split').forEach(function (e) { e.dataset.s = 'split' + S.scr + S.pid + (S.sid || ''); });
+  document.querySelectorAll('[data-s]').forEach(function (e) { if (KEEP[e.dataset.s]) e.scrollTop = KEEP[e.dataset.s]; }); if (VL) VL.a = -1; paint();
+  document.querySelectorAll('.strip').forEach(function (e) { var c = e.querySelector('[aria-pressed=true]'); if (c) e.scrollLeft = c.offsetLeft - e.offsetLeft - (e.clientWidth - c.offsetWidth) / 2; });
+  if (small() && S.open && !(window.history.state && window.history.state.o)) window.history.pushState({ o: 1 }, '');
   if (id) { var e2 = [].filter.call(document.querySelectorAll('[data-f],[data-k]'), function (e) { return (e.dataset.f || e.dataset.k) === id; })[0]; if (e2) { e2.focus({ preventScroll: true }); try { if (sel) e2.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
 }
 function drawNet() {
   var b = $('.net'); if (!b) return; var k = S.out.length, bad = S.out.filter(function (x) { return x.err; }).length; b.className = 'net' + (S.off ? ' off' : '');
   b.innerHTML = '<span class="dot" aria-hidden="true"></span><span><b>' + (S.off ? 'Offline' : 'Live') + '</b><small>' + (bad ? 'มี ' + bad + ' รายการต้องตรวจ' : k ? 'รอส่ง ' + k + ' รายการ' : S.off ? 'บันทึกได้ จะส่งให้เอง' : 'ข้อมูลล่าสุด') + '</small></span>';
 }
-ACT.go = function (s) { S.scr = s; S.open = false; S.busy = ''; S.ed = false; toast(''); LOAD[s](); draw(); };
+ACT.go = function (s) { S.nt = false; S.lq = ''; S.scr = s; S.open = false; S.busy = ''; S.ed = false; toast(''); LOAD[s](); draw(); };
 ACT.outbox = function () { S.scr = 'out'; draw(); };
 VIEW.out = function () {
   return '<section class="pane" style="flex:1;max-width:760px"><h1>รายการรอส่ง</h1>' + (S.out.length ? S.out.map(function (x, i) { return '<div class="card row"><div class="x"><b>' + esc(x.name) + '</b><div class="m">' + esc(resName(x.arg.result)) + ' · ' + dt(x.arg.at) + '</div>' + (x.err ? '<div class="bad">' + esc(x.err) + '</div>' : '') + '</div>' + (x.err ? btn('ลองส่งอีกครั้ง', 'outTry|' + i) + btn('ลบทิ้ง', 'outDrop|' + i) : '') + '</div>'; }).join('') + '<div>' + btn('ส่งตอนนี้', 'outNow', 'pri') + '</div>' : '<p>ส่งครบแล้ว ไม่มีรายการค้างในเครื่องนี้</p>') + '<div class="row" style="flex-wrap:wrap">' + btn('โหลดข้อมูลใหม่จาก Marq_DB', 'fresh') + btn('ออกจากระบบ', 'signOut') + '</div></section>';
@@ -133,7 +154,7 @@ VIEW.out = function () {
 ACT.outNow = function () { flush().then(draw); };
 ACT.outTry = function (i) { delete S.out[i].err; flush().then(draw); };
 ACT.outDrop = function (i) { S.out.splice(i, 1); keepOut(); draw(); };
-ACT.fresh = function () { toast('กำลังอ่านข้อมูลใหม่ทั้งหมด'); call('refresh').then(function () { S.pc = {}; return boot(); }).then(function () { toast('ข้อมูลเป็นล่าสุดแล้ว'); }).catch(fail); };
+ACT.fresh = function () { toast('กำลังอ่านข้อมูลใหม่ทั้งหมด'); call('refresh').then(function () { S.pc = {}; S.ix = null; return boot(); }).then(function () { toast('ข้อมูลเป็นล่าสุดแล้ว'); }).catch(fail); };
 ACT.signOut = function () { if (S.out.length) return toast('ยังมีรายการรอส่ง ส่งให้ครบก่อนออกจากระบบ'); call('signOut').catch(function () { }).then(DB.wipe).then(function () { location.reload(); }); };
 var LOAD = { work: function () { list(); }, clients: function () { search(); }, speak: function () { spk(); }, dash: function () { dash(); }, perf: function () { perf(); }, slips: function () { slips(); }, acct: function () { acct(); } };
 /* ---------- sample campaign: the whole app switches to the sample's own data and back ---------- */
@@ -156,11 +177,11 @@ function setCid(id) { S.cid = id; DB.set('cid', id); }
 var ST = [['q', 'คิววันนี้'], ['', 'ทั้งหมด'], ['new', 'ยังไม่ติดต่อ'], ['due', 'ติดตาม'], ['int', 'สนใจ'], ['reg', 'ลงทะเบียน']], seq = 0;
 function list(more) {
   if (!S.cid) { S.busy = ''; return draw(); }
-  var t = ++seq, key = 'list:' + S.cid + S.tier + S.st, cid = S.cid; if (!more) { S.busy = 'list'; S.rows = []; } draw();
-  var q = S.st === 'q' ? call('today', { id: cid, per: 20 }).then(function (r) { S.due = r.due.length; r.due.forEach(function (x) { x.due = 1; }); var l = r.due.concat(r.nw).filter(function (x) { return !S.tier || x.tier === S.tier; }); return { rows: l, total: l.length }; })
-    : call('list', { id: cid, tier: S.tier, state: S.st, offset: more ? S.rows.length : 0, limit: 40 });
-  return q.then(function (r) { if (t !== seq) return; S.busy = ''; S.rows = more ? S.rows.concat(r.rows) : r.rows; S.total = r.total; if (!more) DB.set(key, { rows: r.rows, total: r.total }); first(); if (!more) ahead(); },
-    function (e) { if (t !== seq || !S.boot) return; return DB.get(key).then(function (c) { S.busy = ''; if (c && !more) { S.rows = c.rows; S.total = c.total; first(); } else fail(e); }); });
+  var t = ++seq, key = 'list:' + S.cid + S.tier + S.st, cid = S.cid; if (!more) { S.busy = 'list'; S.rows = []; S.more = false; toTop('work'); draw(); }
+  var q = S.st === 'q' ? call('today', { id: cid, per: S.nq || 20 }).then(function (r) { S.due = r.due.length; r.due.forEach(function (x) { x.due = 1; }); var l = r.due.concat(r.nw).filter(function (x) { return !S.tier || x.tier === S.tier; }); return { rows: l, total: l.length }; })
+    : call('list', { id: cid, tier: S.tier, state: S.st, offset: more ? S.rows.length : 0, limit: 100 });
+  return q.then(function (r) { if (t !== seq) return; S.busy = ''; S.rows = more ? S.rows.concat(r.rows) : r.rows; S.total = r.total; if (more) return grow(); DB.set(key, { rows: r.rows, total: r.total }); first(); if (!more) ahead(); },
+    function (e) { if (t !== seq || !S.boot) return; if (more) { setTimeout(function () { S.more = false; }, 4000); return fail(e); } return DB.get(key).then(function (c) { S.busy = ''; if (c) { S.rows = c.rows; S.total = c.total; first(); } else fail(e); }); });
 }
 /* The next few people are fetched ahead, so saving moves on at once and a short loss of network does not stop the work. */
 function ahead() {
@@ -176,26 +197,35 @@ function person(id, quiet) {
   var cid = S.scr === 'clients' ? '' : S.cid, k = cid + id; S.pid = id;
   if (!quiet) { S.per = S.pc[k] || null; S.tel = false; S.slip = false; F.res = ''; F.ch = 'Call'; F.next = ''; F.note = ''; F.why = ''; }
   draw();
-  return call('person', { id: id, campaign: cid }).then(function (r) { S.pc[k] = r; DB.set('p:' + k, r); if (S.pid !== id) return; S.per = r; draw(); ahead(); },
+  return call('person', { id: id, campaign: cid }).then(function (r) { S.pc[k] = r; DB.set('p:' + k, r); ixSet(r.person); if (S.pid !== id) return; S.per = r; draw(); ahead(); },
     function (e) { return DB.get('p:' + k).then(function (c) { if (S.pid !== id) return; S.per = c || S.per || { err: e.message }; draw(); }); });
 }
 ACT.person = function (id) { S.open = true; person(id); };
 ACT.tier = function (t) { S.tier = S.tier === t ? '' : t; list(); };
 ACT.st = function (t) { S.st = t; list(); };
-ACT.more = function () { list(true); };
+ACT.nq = function (v) { S.nq = +v; DB.set('nq', S.nq); list(); };
 ACT.camp = function (id) { if (id === 'demo') { draw(); return ACT.demoOn(); } setCid(id); S.pid = ''; S.per = null; S.open = false; list(); };
-function prow(r, sub) { var t = r.tier === undefined ? r.priority : r.tier; return '<button class="pr" data-a="person|' + r.id + '" aria-pressed="' + (S.pid === r.id) + '"><span class="tier ' + esc(t) + '">' + esc(t || '–') + '</span><span class="x"><span class="nm">' + medal(r.id) + '<span>' + esc(r.name) + '</span></span><span class="m">' + esc(sub) + '</span></span></button>'; }
+var STN = { 'New': 'ยังไม่ติดต่อ', '': 'ยังไม่ติดต่อ', 'Contacted': 'ติดต่อแล้ว', 'To verify': 'ข้อมูลต้องตรวจ', 'Verified': 'ข้อมูลตรวจแล้ว', 'Do not contact': 'ห้ามติดต่อ' };
+function prow(r, sub, st) { var t = r.tier === undefined ? r.priority : r.tier; return '<button class="pr" style="height:' + rowH() + 'px" data-a="person|' + r.id + '" aria-pressed="' + (S.pid === r.id) + '"><span class="tier ' + esc(t) + '">' + esc(t || '–') + '</span><span class="x"><span class="nm">' + medal(r.id) + '<span>' + esc(r.name) + '</span></span><span class="m">' + esc(sub) + '</span></span>' + (st === undefined ? '' : '<span class="sta' + (st === 'Do not contact' ? ' bad' : st && st !== 'New' ? ' on' : '') + '">' + esc(STN[st] || st) + '</span>') + '</button>'; }
 function noCamp() { return '<div class="empty"><h1>ยังไม่มีแคมเปญ</h1><p>เปิดแคมเปญแรกโดยพิมพ์เป้าหมายของงาน ระบบจะคัดรายชื่อ A B C จากลูกค้า ' + n(S.boot.people) + ' รายให้</p>' + btn('+ เปิดแคมเปญใหม่', 'newCamp', 'gold') + (S.boot.demo && !S.demo ? '<p class="m" style="padding-top:12px">หรือดูหน้าจอที่มีข้อมูลครบก่อน</p>' + btn('ดูตัวอย่าง: ' + S.boot.demo, 'demoOn') : '') + '</div>'; }
 VIEW.work = function () {
   if (!S.boot.campaigns.length) return noCamp();
-  return '<section class="list" aria-label="รายชื่อ"><div class="hd"><h1>แคมเปญ</h1>' + campSel(S.cid, 'camp') + '<div class="g3">' + ['A', 'B', 'C'].map(function (t) { return chip('กลุ่ม ' + t, S.tier === t, 'tier|' + t); }).join('') + '</div><div class="g3 st">' + ST.map(function (x) { return chip(x[1], S.st === x[0], 'st|' + x[0]); }).join('') + '</div>' + btn('ส่งข้อความเป็นกลุ่ม', 'msg') + '</div><div class="sc" data-s="work">' +
-    (S.busy === 'list' ? wait('กำลังเปิดรายชื่อ…') : S.rows.length ? S.rows.map(function (r) { return prow(r, (r.spk ? 'วิทยากรของงานนี้ · ' : '') + (r.reg ? 'ลงทะเบียนแล้ว' : r.last ? r.last + (r.nx ? ' · ติดตาม ' + dt(r.nx) : '') : r.reason || r.company)); }).join('') + (S.st !== 'q' && S.rows.length < S.total ? '<div class="cs">' + btn('ดูเพิ่ม (เหลือ ' + n(S.total - S.rows.length) + ')', 'more') + '</div>' : '')
-      : '<p class="cs m">' + (S.st === 'q' ? 'คิววันนี้หมดแล้ว เลือก “ยังไม่ติดต่อ” เพื่อทำต่อ' : 'ไม่มีรายชื่อในกลุ่มนี้') + '</p>') + '</div></section><div class="split mid">' + detail() + (S.per && !S.per.err && S.per.target ? logPane() : '') + '</div>';
+  var abc = ['A', 'B', 'C'].map(function (t) { return chip('กลุ่ม ' + t, S.tier === t, 'tier|' + t); }).join(''), sts = ST.map(function (x) { return chip(x[1], S.st === x[0], 'st|' + x[0]); }).join(''), msg = btn('ส่งข้อความเป็นกลุ่ม', 'msg'),
+    nq = S.st === 'q' ? '<label class="row m nq"><span class="x">รายใหม่ต่อวัน</span><select class="i" style="width:110px" data-c="nq">' + [5, 10, 15, 20, 30].map(function (k) { return '<option' + (k === (S.nq || 20) ? ' selected' : '') + ' value="' + k + '">' + k + ' คน</option>'; }).join('') + '</select></label>' : '', cnt = S.busy === 'list' ? '' : '<div class="m cnt">' + cntText() + '</div>';
+  return '<section class="list" aria-label="รายชื่อ"><div class="hd"><h1>แคมเปญ</h1>' + campSel(S.cid, 'camp') + (small() ? (nq ? '<div class="row">' + cnt + '<div class="x">' + nq + '</div></div>' : cnt) : '<div class="g3">' + abc + '</div><div class="g3 st">' + sts + '</div>' + nq + msg + cnt) + '</div><div class="sc" data-s="work">' +
+    (S.busy === 'list' ? wait('กำลังเปิดรายชื่อ…') : S.rows.length ? vlist(function (r) { return prow(r, (r.spk ? 'วิทยากรของงานนี้ · ' : '') + (r.reg ? 'ลงทะเบียนแล้ว' : r.last ? r.last + (r.nx ? ' · ติดตาม ' + dt(r.nx) : '') : r.reason || r.company)); })
+      : '<p class="cs m">' + (S.st === 'q' ? 'คิววันนี้หมดแล้ว เลือก “ยังไม่ติดต่อ” เพื่อทำต่อ' : 'ไม่มีรายชื่อในกลุ่มนี้') + '</p>') + '</div>' + (small() ? '<div class="dock"><div class="strip">' + sts + '</div><div class="row">' + abc + btn('ส่งข้อความ', 'msg', 'x') + '</div></div>' : '') + '</section><div class="split mid">' + detail() + (S.per && !S.per.err && S.per.target ? logPane() : '') + bar() + '</div>';
 };
+/* Phone: the actions stay at the bottom, under the thumb. */
+function bar() {
+  if (!small() || !S.per || S.per.err) return ''; var p = S.per.person, no = p.status === 'Do not contact', t = tels(p.mobile)[0], log = S.scr === 'work' && S.per.target && !no;
+  return '<div class="tbar"><button class="btn" data-a="shut" aria-label="กลับไปรายชื่อ">‹</button>' + (no ? '<span class="x bad b">ห้ามติดต่อ</span>' : btn('โทร', 'call', 'pri', t ? '' : ' disabled') + btn('LINE', 'line') + btn('นัด', 'sloq') + (log ? btn('บันทึกผล', 'toLog', 'gold') : S.scr === 'clients' ? btn('ทำต่อ', 'toLog') : '')) + '</div>';
+}
+ACT.toLog = function () { var e = $('.split .side'); if (e) e.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
 function acts(p) {
   if (p.status === 'Do not contact') return '<div class="box red"><b>ลูกค้าขอไม่ให้ติดต่อ</b><br>ระบบซ่อนช่องทางติดต่อและไม่รับบันทึกใหม่</div>';
   var t = tels(p.mobile)[0] || '', any = t || p.email || p.line_id;
-  return '<div class="col" style="gap:8px"><div class="g3">' + btn('โทร', 'call', 'pri', t ? '' : ' disabled') + btn('LINE', 'line') + btn('นัดผ่าน SLOQ', 'sloq') + '</div>' + (!any ? '<div class="m">ยังไม่มีช่องทางติดต่อในฐานข้อมูล</div>' : S.tel ? '<div class="b">' + telLinks(p.mobile) + (p.email ? '<div style="overflow-wrap:anywhere">' + esc(p.email) + '</div>' : '') + (p.line_id ? '<div>LINE: ' + esc(p.line_id) + '</div>' : '') + '</div>' : '<button class="link" data-a="reveal">' + (t ? '••• ••• ' + t.slice(-4) : 'มีอีเมลหรือ LINE') + ' · แตะเพื่อดูช่องทางติดต่อ</button>') + '</div>';
+  return '<div class="col" style="gap:8px">' + (small() ? '' : '<div class="g3">' + btn('โทร', 'call', 'pri', t ? '' : ' disabled') + btn('LINE', 'line') + btn('นัดผ่าน SLOQ', 'sloq') + '</div>') + (!any ? '<div class="m">ยังไม่มีช่องทางติดต่อในฐานข้อมูล</div>' : S.tel ? '<div class="b">' + telLinks(p.mobile) + (p.email ? '<div style="overflow-wrap:anywhere">' + esc(p.email) + '</div>' : '') + (p.line_id ? '<div>LINE: ' + esc(p.line_id) + '</div>' : '') + '</div>' : '<button class="link" data-a="reveal">' + (t ? '••• ••• ' + t.slice(-4) : 'มีอีเมลหรือ LINE') + ' · แตะเพื่อดูช่องทางติดต่อ</button>') + '</div>';
 }
 function detail() {
   var r = S.per; if (!S.pid) return '<section class="pane mid">' + back() + '<p class="m">เลือกรายชื่อเพื่อดูรายละเอียด</p></section>';
@@ -207,8 +237,29 @@ function detail() {
     (t ? '<div class="box cream">' + (t.tier ? '<b>กลุ่ม ' + esc(t.tier) + '</b> · ' : '') + esc(t.reason) + (r.opener ? '<p style="padding-top:6px">“' + esc(r.opener) + '”</p>' : '') + '</div>' : work ? '<div class="box">คนนี้ยังไม่อยู่ในแคมเปญนี้<div style="padding-top:8px">' + btn('เพิ่มเข้าแคมเปญนี้', 'addTo|' + S.cid, 'pri') + '</div></div>' : '') + (work && r.payment ? payBox(r.payment) : '') +
     (!work ? '<div><h2>แคมเปญของคนนี้</h2>' + (r.camps.map(function (c) { return '<div class="li row"><span class="x"><b>' + esc(c.name) + '</b><span class="m" style="display:block">กลุ่ม ' + esc(c.tier || '–') + ' · ' + esc(c.reg ? 'ลงทะเบียนแล้ว' : c.last || 'ยังไม่ติดต่อ') + '</span></span>' + (c.status !== 'Closed' ? btn('ติดต่อ', 'workOn|' + c.id) : '<span class="m">ปิดแล้ว</span>') + '</div>'; }).join('') || '<p class="m">ยังไม่อยู่ในแคมเปญใด</p>') + '</div>' : '') +
     '<div><h2>ประวัติการติดต่อ</h2>' + (r.activities.map(function (a) { return '<div class="li"><b>' + esc(a.summary) + '</b><div class="m">' + dt(a.at) + (a.campaignName && a.campaign !== here ? ' · ' + esc(a.campaignName) : '') + (a.next_action_date ? ' · ติดตาม ' + dt(a.next_action_date) : '') + '</div></div>'; }).join('') || '<p class="m">ยังไม่เคยบันทึก</p>') + '</div>' +
-    '<div><h2>งานที่เคยลงทะเบียน ' + r.attendances.length + ' งาน</h2>' + r.attendances.map(function (a) { return '<div class="li">' + esc(a.event) + (a.date ? ' <span class="m">' + dt(a.date) + '</span>' : '') + '</div>'; }).join('') + '</div>' + (p.notes ? '<div><h2>หมายเหตุ</h2><p>' + esc(p.notes) + '</p></div>' : '') + '</section>';
+    '<div><h2>งานที่เคยลงทะเบียน ' + r.attendances.length + ' งาน</h2>' + r.attendances.map(function (a) { return '<div class="li">' + esc(a.event) + (a.date ? ' <span class="m">' + dt(a.date) + '</span>' : '') + '</div>'; }).join('') + '</div>' + facts(p, r) + (p.notes ? '<div><h2>หมายเหตุ</h2><p>' + esc(p.notes) + '</p></div>' : '') + '</section>';
 }
+function facts(p, r) {
+  var l = [['เกรดและคะแนน', [p.priority, p.total_score].filter(function (x) { return x !== '' && x != null; }).join(' · ')], ['กลุ่มลูกค้า', S.boot.segs && S.boot.segs[p.segment] || p.segment], ['รุ่น RE162', p.re162_batches || p.last_re162_batch], ['สถานะ', STN[p.status || ''] || p.status], ['ยืนยันข้อมูลล่าสุด', dt(p.last_verified_at)], ['รหัส', p.person_id]].filter(function (x) { return x[1]; });
+  return '<div><h2>ข้อมูลลูกค้า</h2>' + l.map(function (x) { return '<div class="li row"><span class="m x">' + x[0] + '</span><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div>' +
+    ((r.colleagues || []).length ? '<div><h2>คนอื่นในบริษัทเดียวกัน</h2>' + r.colleagues.map(function (c) { return '<button class="pr" style="padding-left:0;padding-right:0;min-height:56px" data-a="cust|' + esc(c.id) + '|' + esc(c.name) + '"><span class="x"><span class="nm">' + medal(c.id) + '<span>' + esc(c.name) + '</span></span><span class="m">' + esc(c.position) + '</span></span></button>'; }).join('') + '</div>' : '');
+}
+/* Opens one customer's own page, from a colleague, a speaker or a Stratcom case. */
+function cust(id, nm) {
+  S.scr = 'clients'; S.cq = ''; S.cp = ''; S.cs = ''; S.open = true; S.busy = ''; S.nt = false; seq++; S.per = null; var i = -1;
+  if (S.ix) { S.rows = local(); S.total = S.rows.length; i = S.rows.findIndex(function (r) { return r.id === id; }); }
+  if (i < 0) { S.one = true; S.rows = [{ id: id, name: nm || id, priority: '' }]; S.total = 1; } else { S.one = false; KEEP.cl = Math.max(0, i - 2) * rowH(); var e = $('[data-s=cl]'); if (e) e.scrollTop = KEEP.cl; }
+  person(id).then(function () { if (S.pid === id && S.per && S.per.person && S.rows.length === 1) { S.rows[0].name = S.per.person.name; S.rows[0].priority = S.per.person.priority; draw(); } });
+}
+ACT.cust = function (id, nm) { cust(id, nm); };
+/* An activity outside any campaign. */
+function noteBox() {
+  if (S.per.person.status === 'Do not contact') return ''; if (!S.nt) return btn('บันทึกกิจกรรมทั่วไป', 'ntOn');
+  return '<h2>บันทึกกิจกรรมทั่วไป</h2><p class="m">ไม่ผูกกับแคมเปญ และไม่นับในยอดแคมเปญ</p><div class="g2">' + pick('nty', [['Call', 'โทร'], ['LINE', 'LINE'], ['Email', 'อีเมล'], ['Meeting', 'นัดคุย']]) + '</div>' + area('nts', 'สรุป', 'คุยเรื่องอะไร ได้ข้อสรุปอะไร') + inp('ntd', 'สิ่งที่ต้องทำต่อ') + inp('ntn', 'วันที่ต้องทำ', { t: 'date' }) + '<div class="row">' + btn(S.busy === 'nt' ? 'กำลังบันทึก…' : 'บันทึก', 'ntSave', 'pri', S.busy === 'nt' ? ' disabled' : '') + btn('ยกเลิก', 'ntOff') + '</div>';
+}
+ACT.ntOn = function () { S.nt = true; S.ntu = uid(); F.nty = 'Call'; F.nts = F.ntd = F.ntn = ''; draw(); };
+ACT.ntOff = function () { S.nt = false; draw(); };
+ACT.ntSave = function () { if (!F.nts.trim()) return toast('ใส่สรุปก่อน'); var id = S.pid; S.busy = 'nt'; draw(); call('note', { uid: S.ntu, person: id, type: F.nty, summary: F.nts, todo: F.ntd, next: F.ntn }).then(function () { S.busy = ''; S.nt = false; S.pc = {}; toast('บันทึกกิจกรรมแล้ว'); if (S.pid === id) person(id, true); }).catch(fail); };
 function resName(k) { return (S.boot.results.filter(function (x) { return x[0] === k; })[0] || ['', k])[1]; }
 function logPane() {
   var p = S.per.person; if (p.status === 'Do not contact') return ''; var d = today(), nx = [[plus(d, 1), 'พรุ่งนี้'], [plus(d, 3), '3 วัน'], [plus(d, 7), '7 วัน']], ask = F.res && !/^(no|bad|dnc)$/.test(F.res);
@@ -238,7 +289,7 @@ ACT.call = function () { var t = tels(S.per.person.mobile)[0]; F.ch = 'Call'; AC
 ACT.line = function () { F.ch = 'LINE'; draw(); lineShare(S.scr === 'work' ? S.per.opener || '' : ''); };
 ACT.sloq = function () { F.ch = 'Meeting'; draw(); sloq(S.per.person, 'MeBhumi Advisory × ' + (S.per.person.company || S.per.person.name)); toast(S.scr === 'work' ? 'สร้างนัดใน SLOQ แล้วกลับมาบันทึกผลที่นี่' : 'เปิด SLOQ พร้อมชื่อลูกค้าแล้ว'); };
 /* Open one person inside a campaign, whichever list we came from. */
-function workOn(cid, id, name) { setCid(cid); S.scr = 'work'; S.st = ''; S.tier = ''; S.open = true; S.busy = ''; seq++; S.rows = [{ id: id, name: name, reason: '', tier: '' }]; S.total = 1; S.per = null; return person(id); }
+function workOn(cid, id, name) { setCid(cid); S.scr = 'work'; S.st = ''; S.tier = ''; S.open = true; S.busy = ''; seq++; S.one = true; S.rows = [{ id: id, name: name, reason: '', tier: '' }]; S.total = 1; S.per = null; return person(id); }
 ACT.workOn = function (c) { workOn(c, S.pid, S.per.person.name); };
 ACT.addTo = function (c) { var id = S.pid, nm = S.per.person.name; call('add', { id: c, person: id }).then(function () { S.pc = {}; toast('เพิ่มเข้าแคมเปญแล้ว'); workOn(c, id, nm); }).catch(fail); };
 
@@ -270,9 +321,9 @@ S.sf = 'slip_uploaded'; S.slc = '';
 function slips() { S.sl = null; S.sid = ''; draw(); call('slips', { id: S.slc }).then(function (r) { S.sl = r.rows; if (!S.slc) S.boot.waiting = r.rows.filter(function (x) { return x.status === 'slip_uploaded'; }).length; draw(); }).catch(function (e) { S.sl = []; fail(e); }); }
 VIEW.slips = function () {
   if (!S.sl) return wait('กำลังเปิดรายการเงิน…');
-  var l = S.sl.filter(function (x) { return x.status === S.sf; }), c = by(l, S.sid) || l[0], cnt = function (k) { return S.sl.filter(function (x) { return x.status === k; }).length; };
+  var q = (S.lq || '').toLowerCase().replace(/,/g, '').trim(), l = S.sl.filter(function (x) { return q ? [x.name, x.person, x.ref, x.amount, x.campaignName].join(' ').toLowerCase().indexOf(q) > -1 : x.status === S.sf; }), c = by(l, S.sid) || l[0], cnt = function (k) { return S.sl.filter(function (x) { return x.status === k; }).length; };
   if (c && c.id !== S.sid) { S.sid = c.id; fillPay(c); }
-  return '<section class="list"><div class="hd"><h1>ตรวจสลิป</h1>' + campSel(S.slc, 'slc', 'ทุกแคมเปญ') + '<div class="g2">' + [['slip_uploaded', 'รอตรวจ'], ['awaiting_slip', 'รอสลิป'], ['paid', 'ชำระแล้ว'], ['refunded', 'คืนเงิน']].map(function (x) { return chip(x[1] + ' ' + cnt(x[0]), S.sf === x[0], 'sf|' + x[0]); }).join('') + '</div></div><div class="sc" data-s="sl">' + (l.map(function (x) { return '<button class="pr" data-a="slip|' + x.id + '" aria-pressed="' + (c === x) + '"><span class="x"><b>' + esc(x.name) + '</b><span class="m" style="display:block">' + esc(x.campaignName) + '</span><span class="m" style="display:block">' + money(x) + (x.date ? ' · โอน ' + dt(x.date) : '') + '</span></span></button>'; }).join('') || '<p class="cs m">ไม่มีรายการในช่องนี้</p>') + '</div></section>' +
+  return '<section class="list"><div class="hd"><h1>ตรวจสลิป</h1>' + campSel(S.slc, 'slc', 'ทุกแคมเปญ') + '<input class="i" type="search" data-k="lq" aria-label="ค้นหาการชำระเงิน" placeholder="ชื่อ เลขอ้างอิง หรือยอดเงิน" value="' + esc(S.lq) + '"><div class="g2">' + [['slip_uploaded', 'รอตรวจ'], ['awaiting_slip', 'รอสลิป'], ['paid', 'ชำระแล้ว'], ['refunded', 'คืนเงิน']].map(function (x) { return chip(x[1] + ' ' + cnt(x[0]), !q && S.sf === x[0], 'sf|' + x[0]); }).join('') + '</div></div><div class="sc" data-s="sl">' + (l.map(function (x) { return '<button class="pr" data-a="slip|' + x.id + '" aria-pressed="' + (c === x) + '"><span class="x"><b>' + esc(x.name) + '</b><span class="m" style="display:block">' + esc(x.campaignName) + '</span><span class="m" style="display:block">' + money(x) + (x.date ? ' · โอน ' + dt(x.date) : '') + '</span></span></button>'; }).join('') || '<p class="cs m">' + (q ? 'ไม่พบรายการที่ตรงกัน' : 'ไม่มีรายการในช่องนี้') + '</p>') + '</div></section>' +
     '<section class="pane mid"><div class="col" style="max-width:680px">' + back() + (c ? slipCard(c) : '<p class="m">ไม่มีรายการให้ตรวจ</p>') + '</div></section>';
 };
 function fillPay(c) { F.amt = c.amount || ''; F.pd = c.date || ''; F.ref = c.ref || ''; }
@@ -284,24 +335,48 @@ function slipCard(c) {
     '<div class="row" style="flex-wrap:wrap">' + (c.status === 'paid' ? btn('คืนเงินแล้ว', 'payTo|refunded') : c.status === 'refunded' ? '' : btn('ยืนยันว่าเงินเข้าแล้ว', 'payTo|paid', 'pri big') + (c.status === 'slip_uploaded' ? btn('ส่งกลับไปตามลูกค้า', 'payTo|awaiting_slip', 'big') : '')) + btn('ไปหน้าลูกค้า', 'payPerson', end ? '' : 'big') + '</div>' + (!end ? '<p class="m">ตรวจในบัญชีธนาคารว่าเงินเข้าจริงก่อนกดยืนยัน</p>' : c.confirmed ? '<p class="m">ยืนยันเมื่อ ' + dt(c.confirmed) + '</p>' : '');
 }
 ACT.slip = function (id) { S.sid = id; S.open = true; fillPay(by(S.sl, id)); draw(); };
-ACT.sf = function (k) { S.sf = k; S.sid = ''; draw(); };
+ACT.sf = function (k) { S.sf = k; S.lq = ''; S.sid = ''; draw(); };
 ACT.slc = function (v) { S.slc = v; slips(); };
 ACT.payTo = function (st) { call('pay', { id: S.sid, status: st, amount: num(F.amt), date: F.pd, ref: F.ref, uid: uid() }).then(function () { toast(st === 'paid' ? 'ยืนยันรับเงินแล้ว' : st === 'refunded' ? 'บันทึกคืนเงินแล้ว' : 'ส่งกลับแล้ว อยู่ในช่องรอสลิป'); S.pc = {}; S.open = false; slips(); }).catch(fail); };
 ACT.payPerson = function () { var c = by(S.sl, S.sid); workOn(c.campaign, c.person, c.name); };
 
 /* ---------- customers ---------- */
-function search(more) {
-  var t = ++seq; if (!more) { S.busy = 'list'; S.rows = []; } draw();
-  call('search', { q: S.cq || '', priority: S.cp || '', offset: more ? S.rows.length : 0 }).then(function (r) { if (t !== seq) return; S.busy = ''; S.rows = more ? S.rows.concat(r.rows) : r.rows; S.total = r.total; first(); }).catch(function (e) { if (t === seq) fail(e); });
+/* The whole list (names, companies, grades; no contact details) is read once and kept in memory only, so search and filters answer at once.
+   Until it arrives, and for a phone number or email, the server searches instead. */
+function loadIx() {
+  if (S.ixBusy || (S.ix && Date.now() - S.ix.t < 6e5)) return; S.ixBusy = true; var d = !!S.demo;
+  call('names').then(function (r) {
+    S.ixBusy = false; if (d !== !!S.demo) return; var had = S.ix, l = r.rows.map(function (x) { var o = { id: x[0], name: x[1], position: x[2], company: r.co[x[3]], priority: x[4], status: x[5], ct: x[6] }; o.h = (o.name + ' ' + o.company + ' ' + o.position + ' ' + o.id).toLowerCase(); return o; });
+    S.ix = { t: Date.now(), l: l, by: {} }; l.forEach(function (o) { S.ix.by[o.id] = o; }); if (S.scr === 'clients' && !S.one && !had) search(false, true);
+  }, function () { S.ixBusy = false; });
 }
-var typing; function later(f) { clearTimeout(typing); typing = setTimeout(f, 450); }
+function ixSet(p) { var o = S.ix && S.ix.by[p.person_id]; if (o) { o.status = p.status || ''; } }
+function remote() { var q = (S.cq || '').trim(); return /@/.test(q) || (/^[\d\s()+.-]+$/.test(q) && q.replace(/\D/g, '').length > 3); }
+function local() {
+  var w = (S.cq || '').toLowerCase().split(/\s+/).filter(Boolean), l = S.ix.l.filter(function (o) { return (!S.cp || o.priority === S.cp) && (!S.cs || (S.cs === 'tel' ? o.ct & 1 && o.status !== 'Do not contact' : (o.status || 'New') === S.cs)) && w.every(function (x) { return o.h.indexOf(x) > -1; }); });
+  if (S.cn === 'name') { if (!S.ix.nm) { S.ix.nm = 1; var c = new Intl.Collator('th'); S.ix.l.slice().sort(function (a, b) { return c.compare(a.name, b.name); }).forEach(function (o, i) { o.o = i; }); } l.sort(function (a, b) { return a.o - b.o; }); }
+  return l;
+}
+function search(more, same) {
+  loadIx(); var t = ++seq, r = S.ix && !remote() && !more; if (!more && !same) toTop('cl');
+  if (r) { S.busy = ''; S.more = false; S.one = false; S.rows = local(); S.total = S.rows.length; return first(); }
+  if (!more) { S.busy = 'list'; S.rows = []; S.more = false; S.one = false; draw(); }
+  call('search', { q: S.cq || '', priority: S.cp || '', offset: more ? S.rows.length : 0 }).then(function (r) { if (t !== seq) return; S.busy = ''; S.rows = more ? S.rows.concat(r.rows) : r.rows; S.total = r.total; if (more) grow(); else first(); }).catch(function (e) { if (t === seq) { S.more = false; fail(e); } });
+}
+var typing; function later(f, ms) { clearTimeout(typing); typing = setTimeout(f, ms || 450); }
 VIEW.clients = function () {
-  var ok = S.per && !S.per.err, free = ok ? openCamps().filter(function (c) { return !by(S.per.camps, c.id); }) : [];
-  return '<section class="list"><div class="hd"><h1>รายชื่อลูกค้า</h1>' + btn('+ เพิ่มลูกค้าใหม่', 'addp', 'gold') + '<input class="i" type="search" data-k="cq" aria-label="ค้นหาลูกค้า" placeholder="ชื่อ บริษัท ตำแหน่ง หรือเบอร์" value="' + esc(S.cq) + '"><div class="g3">' + ['A', 'B', 'C'].map(function (t) { return chip('เกรด ' + t, S.cp === t, 'cp|' + t); }).join('') + '</div></div><div class="sc" data-s="cl">' + (S.busy === 'list' ? wait() : '<div class="cs m" style="padding-bottom:0">' + n(S.total) + ' ราย</div>' + S.rows.map(function (r) { return prow(r, [r.position, r.company].filter(Boolean).join(' · ')); }).join('') + (S.rows.length < S.total ? '<div class="cs">' + btn('ดูเพิ่ม', 'moreC') + '</div>' : '')) + '</div></section><div class="split mid">' + detail() +
-    (ok ? '<section class="pane side"><h2>ทำอะไรต่อ</h2>' + (free.map(function (c) { return btn('เพิ่มเข้า ' + c.name, 'addTo|' + c.id); }).join('') || (openCamps().length ? '' : btn('เปิดแคมเปญแรก', 'newCamp', 'gold'))) + (S.per.speaker ? btn('ดูในหน้าวิทยากร', 'toSpk|' + S.per.speaker) : btn('ตั้งเป็นวิทยากร', 'mkSpk')) + btn('ส่งรายชื่อไป iPhone', 'sync') + '</section>' : '') + '</div>';
+  var ok = S.per && !S.per.err, free = ok ? openCamps().filter(function (c) { return !by(S.per.camps, c.id); }) : [], sm = small(),
+    add = '<button class="btn gold" data-a="addp" aria-label="+ เพิ่มลูกค้าใหม่">' + (sm ? '+ เพิ่ม' : '+ เพิ่มลูกค้าใหม่') + '</button>', box = '<input class="i" type="search" enterkeyhint="search" autocomplete="off" data-k="cq" aria-label="ค้นหาลูกค้า" placeholder="ชื่อ บริษัท ตำแหน่ง หรือเบอร์" value="' + esc(S.cq) + '">',
+    abc = ['A', 'B', 'C'].map(function (t) { return chip('เกรด ' + t, S.cp === t, 'cp|' + t); }).join(''), opt = function (l, v) { return l.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === (v || '') ? ' selected' : '') + '>' + x[1] + '</option>'; }).join(''); },
+    sel = S.ix && !remote() ? '<div class="g2"><select class="i" aria-label="สถานะ" data-c="cs">' + opt([['', 'ทุกสถานะ'], ['tel', 'มีเบอร์โทร'], ['New', STN.New], ['Contacted', STN.Contacted], ['To verify', STN['To verify']], ['Do not contact', STN['Do not contact']]], S.cs) + '</select><select class="i" aria-label="เรียงตาม" data-c="cn">' + opt([['', 'มางานบ่อย'], ['name', 'ชื่อ ก–ฮ']], S.cn) + '</select></div>' : '',
+    cnt = '<div class="m cnt">' + (S.busy === 'list' ? 'กำลังค้นหา…' : cntText()) + '</div>';
+  return '<section class="list"><div class="hd"><h1>รายชื่อลูกค้า</h1>' + (sm ? '<div class="row"><div class="x">' + box + '</div>' + add + '</div>' : add + box + '<div class="g3">' + abc + '</div>' + sel) + cnt + '</div><div class="sc" data-s="cl">' + (S.busy === 'list' ? wait() : S.rows.length ? vlist(function (r) { return prow(r, [r.position, r.company].filter(Boolean).join(' · '), r.status); }) : '<p class="cs m">ไม่พบรายชื่อที่ตรง ลองคำสั้นลง หรือเอาตัวกรองออก</p>') + '</div>' + (sm ? '<div class="dock">' + sel + '<div class="row">' + btn('ค้นหา', 'find', 'pri x') + abc + '</div></div>' : '') + '</section><div class="split mid">' + detail() +
+    (ok ? '<section class="pane side"><h2>ทำอะไรต่อ</h2>' + (free.map(function (c) { return btn('เพิ่มเข้า ' + c.name, 'addTo|' + c.id); }).join('') || (openCamps().length ? '' : btn('เปิดแคมเปญแรก', 'newCamp', 'gold'))) + (S.per.speaker ? btn('ดูในหน้าวิทยากร', 'toSpk|' + S.per.speaker) : btn('ตั้งเป็นวิทยากร', 'mkSpk')) + btn('ส่งรายชื่อไป iPhone', 'sync') + noteBox() + '</section>' : '') + bar() + '</div>';
 };
+ACT.find = function () { var e = $('[data-k=cq]'); e.focus(); e.select(); };
+ACT.cs = function (v) { S.cs = v; search(); };
+ACT.cn = function (v) { S.cn = v; search(); };
 ACT.cp = function (t) { S.cp = S.cp === t ? '' : t; search(); };
-ACT.moreC = function () { search(true); };
 ACT.mkSpk = function () { var id = S.pid, nm = S.per.person.name; S.scr = 'speak'; S.sv = 'list'; ACT.sAdd(); F.spid = id; F.sname = nm; spk(); };
 ACT.toSpk = function (id) { S.scr = 'speak'; S.sv = 'list'; S.sp = id; S.sAdd = false; S.open = true; spk(); };
 
@@ -339,7 +414,7 @@ ACT.npCheck = function () {
 };
 ACT.npSave = function (into) {
   var a = { source: F.src, uid: uid() }; NP.forEach(function (k) { a[k] = F[k]; }); if (into !== 'new') a.into = into; S.busy = 'np'; draw();
-  call('newPerson', a).then(function (r) { S.busy = ''; S.scr = 'clients'; S.cq = (F.first + ' ' + F.last).trim(); S.cp = ''; S.pid = r.id; S.open = true; search(); person(r.id); toast(r.created ? 'เพิ่มลูกค้าแล้ว' : 'เติมข้อมูล ' + (Array.isArray(r.updated) ? r.updated.length : r.updated || 0) + ' ช่องแล้ว ค่าที่ต่างจากเดิมเก็บไว้ในหมายเหตุ'); }).catch(fail);
+  call('newPerson', a).then(function (r) { S.busy = ''; S.scr = 'clients'; S.ix = null; S.cs = ''; S.cq = (F.first + ' ' + F.last).trim(); S.cp = ''; S.pid = r.id; S.open = true; search(); person(r.id); toast(r.created ? 'เพิ่มลูกค้าแล้ว' : 'เติมข้อมูล ' + (Array.isArray(r.updated) ? r.updated.length : r.updated || 0) + ' ช่องแล้ว ค่าที่ต่างจากเดิมเก็บไว้ในหมายเหตุ'); }).catch(fail);
 };
 
 /* ---------- names to the iPhone: a .vcf file, free ---------- */
@@ -408,16 +483,31 @@ function pre(o) {
     show(r, o || (r.topic ? { topic: r.topic } : {}));
   }).catch(fail);
 }
-function show(r, a) { S.busy = ''; S.pv = r; S.pa = a; F.date = F.date || r.date || ''; F.seats = F.seats || r.seats || ''; F.cname = F.cname || nameOf(F.goal); draw(); }
+function show(r, a) { S.busy = ''; S.pv = r; S.pa = a; S.pl = null; S.df = false; F.date = F.date || r.date || ''; F.seats = F.seats || r.seats || ''; F.cname = F.cname || nameOf(F.goal); draw(); }
 /* The campaign name is read by customers, so the date and the seat target in the goal are left out of it. */
 function nameOf(g) { return (g.replace(/(จำนวน|รับ|เป้า)?\s*[\d,]+\s*(คน|ที่นั่ง|ท่าน)/g, ' ').replace(/(วันที่\s*)?\d{1,2}\s*(ม\.?ค|ก\.?พ|มี\.?ค|เม\.?ย|พ\.?ค|มิ\.?ย|ก\.?ค|ส\.?ค|ก\.?ย|ต\.?ค|พ\.?ย|ธ\.?ค|มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา)[^\s\d]*\s*(พ\.ศ\.\s*)?(\d{4})?/g, ' ').replace(/\s+/g, ' ').trim() || g.trim()).slice(0, 80); }
 VIEW.create = function () {
   var r = S.pv, ai = S.ai && S.pa && S.pa.def;
   return '<section class="pane" style="flex:1" data-s="cr"><div class="col" style="max-width:940px"><div class="row"><h1 class="x">เปิดแคมเปญใหม่</h1>' + btn('กลับ', 'go|dash') + '</div>' + area('goal', 'เป้าหมายของงาน', 'เช่น สัมมนาราคาที่ดิน 20 มกราคม 2570 รับ 60 คน', 2) + '<div>' + btn(r ? 'วิเคราะห์ใหม่' : 'วิเคราะห์กลุ่มเป้าหมาย', 'pv', r ? '' : 'pri big', S.busy === 'pv' ? ' disabled' : '') + '</div>' + (S.busy === 'pv' ? wait('กำลังคัดรายชื่อจากลูกค้าทั้งหมด…') : !r ? '' :
-    '<label class="f">หัวข้อที่ใช้คัดรายชื่อ<select data-c="pvT">' + (S.ai ? '<option value="">' + esc(S.ai.name || 'หัวข้อใหม่') + ' (หัวข้อใหม่)</option>' : r.tiers ? '' : '<option value="">เลือกหัวข้อ</option>') + r.topics.map(function (t) { return '<option value="' + t[0] + '"' + (!ai && t[0] === r.topic ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') + '</select></label>' + (ai && S.ai.reason ? '<div class="box">' + esc(S.ai.reason) + '</div>' : '') +
-    (r.tiers ? '<div class="g3">' + ['A', 'B', 'C'].map(function (t) { var x = r.tiers[t]; return '<div class="card"><div class="row"><span class="tier ' + t + '">' + t + '</span><b class="n" style="font-size:26px">' + n(x.n) + '</b></div><div class="m">มีเบอร์ ' + n(x.mob) + ' คน</div><div class="m" style="padding-top:6px">' + { A: 'ควรโทรก่อน เคยมาหัวข้อเดียวกัน', B: 'เคยมาหัวข้อใกล้เคียงหรือมาหลายงาน', C: 'ตำแหน่งและธุรกิจตรง แต่ยังไม่เคยมา' }[t] + '</div></div>'; }).join('') + '</div>' + (r.past ? '<p class="m">ตัดคนที่เคยเรียนหลักสูตรนี้แล้วออก ' + n(r.past) + ' คน</p>' : '') : '<div class="box red">ยังไม่รู้หัวข้อของงาน เลือกหัวข้อที่ใกล้ที่สุด</div>') +
+    '<label class="f">หัวข้อที่ใช้คัดรายชื่อ<select data-c="pvT">' + (S.ai ? '<option value="">' + esc(S.ai.name || 'หัวข้อใหม่') + ' (หัวข้อใหม่)</option>' : r.tiers ? '' : '<option value="">เลือกหัวข้อ</option>') + r.topics.map(function (t) { return '<option value="' + t[0] + '"' + (!ai && t[0] === r.topic ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') + '</select></label>' + (ai && S.ai.reason ? '<div class="box">' + esc(S.ai.reason) + '</div>' : '') + (r.def ? defBox(r) : '') +
+    (r.tiers ? '<div class="g3">' + ['A', 'B', 'C'].map(function (t) { var x = r.tiers[t]; return '<button class="card" data-a="plOn|' + t + '" aria-pressed="' + (S.pl && S.pl.t === t ? 'true' : 'false') + '"><div class="row"><span class="tier ' + t + '">' + t + '</span><b class="n" style="font-size:26px">' + n(x.n) + '</b></div><div class="m">มีเบอร์ ' + n(x.mob) + ' คน</div><div class="m" style="padding-top:6px">' + { A: 'ควรโทรก่อน เคยมาหัวข้อเดียวกัน', B: 'เคยมาหัวข้อใกล้เคียงหรือมาหลายงาน', C: 'ตำแหน่งและธุรกิจตรง แต่ยังไม่เคยมา' }[t] + '</div><div class="b" style="padding-top:6px;text-decoration:underline">ดูรายชื่อ</div></button>'; }).join('') + '</div>' + preList() + (r.past ? '<p class="m">ตัดคนที่เคยเรียนหลักสูตรนี้แล้วออก ' + n(r.past) + ' คน</p>' : '') : '<div class="box red">ยังไม่รู้หัวข้อของงาน เลือกหัวข้อที่ใกล้ที่สุด</div>') +
     '<h2>รายละเอียดงาน ใส่ทีหลังได้</h2>' + campForm() + '<div>' + btn(S.busy === 'mk' ? 'กำลังเปิดแคมเปญ…' : 'เปิดแคมเปญและเริ่มติดต่อกลุ่ม A', 'mk', 'gold', r.tiers && S.busy !== 'mk' ? '' : ' disabled') + '</div>') + '</div></section>';
 };
+/* The people a new campaign would get, before it is opened. */
+function preList() { var l = S.pl; return !l ? '' : '<div class="card"><h2>รายชื่อกลุ่ม ' + l.t + '</h2>' + (l.rows ? l.rows.map(function (r) { return '<div class="li"><b>' + esc(r.name) + '</b><div class="m">' + esc([r.position, r.company].filter(Boolean).join(' · ')) + '</div><div class="m">' + esc(r.reason) + '</div></div>'; }).join('') + (l.rows.length < l.total ? btn('ดูเพิ่ม (เหลือ ' + n(l.total - l.rows.length) + ')', 'plMore') : '') : wait()) + '</div>'; }
+function plGet() { var l = S.pl; call('list', { pre: Object.assign({ goal: F.goal, date: F.date }, S.pa), tier: l.t, offset: (l.rows || []).length, limit: 20 }).then(function (r) { if (S.pl !== l) return; l.rows = (l.rows || []).concat(r.rows); l.total = r.total; draw(); }).catch(fail); }
+ACT.plOn = function (t) { if (S.pl && S.pl.t === t) { S.pl = null; return draw(); } S.pl = { t: t, rows: null, total: 0 }; draw(); plGet(); };
+ACT.plMore = plGet;
+/* Who a topic of Top's own should reach: near topics, customer groups, words. */
+function defBox(r) {
+  if (!S.df) return '<div>' + btn('แก้เกณฑ์คัดรายชื่อ', 'dfOn') + '</div>'; var d = S.df, ch = function (k, l) { return '<div class="chips">' + l.map(function (x) { return chip(x[1], d[k].indexOf(x[0]) > -1, 'dfT|' + k + '|' + x[0]); }).join('') + '</div>'; };
+  return '<div class="card col"><h2>เกณฑ์คัดรายชื่อ</h2>' + inp('dfn', 'ชื่อหัวข้อ') + '<b>หัวข้อใกล้เคียงที่เคยจัด</b>' + ch('near', r.topics.filter(function (x) { return x[0] !== d.key; })) + '<b>กลุ่มลูกค้าที่ตรง</b>' + ch('segs', r.segments) + inp('dfw', 'คำที่อยู่ในชื่องานเดิม คั่นด้วยจุลภาค') + inp('dfb', 'คำในชื่อบริษัทหรือตำแหน่ง คั่นด้วยจุลภาค') + '<div class="g2">' + chip('มาซ้ำได้', !d.once, 'dfO|0') + chip('เรียนครั้งเดียว', !!d.once, 'dfO|1') + '</div><div class="row">' + btn('คัดรายชื่อใหม่', 'dfGo', 'pri') + btn('ไม่แก้', 'dfOff') + '</div></div>';
+}
+ACT.dfOn = function () { var d = S.pv.def; S.df = { key: d.key, near: d.near.slice(), segs: d.segs.slice(), once: d.once, reason: d.reason, source: d.source }; F.dfn = d.name; F.dfw = d.words.join(', '); F.dfb = d.biz.join(', '); draw(); };
+ACT.dfOff = function () { S.df = false; draw(); };
+ACT.dfT = function (k, v) { var l = S.df[k], i = l.indexOf(v); if (i < 0) l.push(v); else l.splice(i, 1); draw(); };
+ACT.dfO = function (v) { S.df.once = +v; draw(); };
+ACT.dfGo = function () { if (!F.dfn.trim()) return toast('ใส่ชื่อหัวข้อก่อน'); var d = Object.assign({}, S.df, { name: F.dfn, words: F.dfw, biz: F.dfb }); if (S.ai) S.ai = Object.assign({}, S.ai, d); pre({ def: d }).then(function () { if (S.pv && S.pv.def && S.pv.def.dropped.length) toast('ตัดคำที่กว้างเกินไป: ' + S.pv.def.dropped.join(', ')); }); };
 function campForm() { return '<div class="g2">' + inp('cname', 'ชื่อแคมเปญ') + inp('date', 'วันงาน', { t: 'date' }) + inp('time', 'เวลา', { p: '09:00–16:00' }) + inp('place', 'สถานที่') + inp('cfee', 'ค่าเข้าร่วม (บาท) เว้นว่างถ้าฟรี', { m: 'numeric' }) + inp('seats', 'จำนวนที่นั่ง', { m: 'numeric' }) + inp('url', 'ลิงก์ลงทะเบียน', { t: 'url', p: 'https://' }) + '</div>'; }
 function campVals() { return { name: F.cname, date: F.date, time: F.time, place: F.place, fee: num(F.cfee), seats: num(F.seats), url: F.url }; }
 ACT.pv = function () { if (!F.goal.trim()) return toast('พิมพ์เป้าหมายของงานก่อน'); F.cname = F.date = F.seats = ''; S.ai = null; pre(); };
@@ -585,7 +675,7 @@ ACT.sOff = function () { S.sAdd = false; draw(); };
 ACT.sSave = function () { if (!F.sname.trim()) return toast('ใส่ชื่อก่อน'); call('spkSave', { pid: F.spid, name: F.sname, company: F.scomp, position: F.spos, mobile: F.smob, email: F.smail, line: F.sline, topics: F.stop, uid: uid() }).then(function (r) { S.sAdd = false; S.sp = r.id; S.pc = {}; }).then(did('บันทึกวิทยากรแล้ว')).catch(fail); };
 ACT.sTopics = function (id) { call('spkSave', { id: id, topics: F['topics:' + id] }).then(did('บันทึกแล้ว')).catch(fail); };
 ACT.sTo = function (t) { S.sp = spkNow().s.id; S.sv = 'invite'; S.tk = t; S.tc = ''; S.open = true; draw(); };
-ACT.sCust = function (id) { var nm = spkNow().s.name; S.scr = 'clients'; S.cq = ''; S.open = true; S.busy = ''; seq++; S.rows = [{ id: id, name: nm, priority: '' }]; S.total = 1; S.per = null; person(id); };
+ACT.sCust = function (id) { cust(id, spkNow().s.name); };
 function contact(f) {
   var s = spkNow().s; if (!s.pid) { S.sc = s; draw(); return f(s); }
   call('person', { id: s.pid }).then(function (r) { var p = r.person; S.sc = { id: s.id, name: p.name, mobile: p.mobile, email: p.email, line: p.line_id, position: p.position, company: p.company }; draw(); call('reveal', { id: s.pid }).catch(function () { }); f(S.sc); }).catch(fail);
@@ -619,7 +709,13 @@ ACT.dSet = function (id, st) { call('deviceSet', { id: id, status: st }).then(fu
 ACT.pair = function () { call('pair').then(function (r) { S.code = r.code.slice(0, 4) + '-' + r.code.slice(4); draw(); clearTimeout(ACT.pair.t); ACT.pair.t = setTimeout(function () { S.code = ''; if (S.scr === 'acct') draw(); }, 3e5); }).catch(fail); };
 
 /* ---------- sign-in ---------- */
+/* Inside Stratcom's Marq tab: Stratcom's own sign-in is used, so there is no second one. */
+var HOST = null; try { HOST = /[?&]in=stratcom/.test(location.search) && parent !== window && parent.marqEnter ? parent : null; } catch (e) { }
 function login(msg) {
+  if (HOST && !login.asked) { login.asked = true; return HOST.marqEnter(AUTH.device, label()).then(function (r) { AUTH.session = r.session; return DB.set('session', r.session).then(boot); }).then(function () { login.asked = false; }, function (e) { signPage((e && e.message) || msg); }); }
+  signPage(msg);
+}
+function signPage(msg) {
   uncover(); S.boot = null; var home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('#app').innerHTML = '<div class="login"><div class="l"><img src="icons/logo-full.png" alt="MeBhumi Advisory" width="180"><div><div class="cv-name">Marq <span>by MeBhumi</span></div><p class="tagline" style="padding-top:14px;font-size:20px">Decisions worth <b>the risk.</b></p></div></div><div class="r"><h1>ลงชื่อเข้าใช้ด้วย Google</h1><p class="m">เข้าได้เฉพาะบัญชีที่ Top เพิ่มไว้</p>' + (msg ? '<div class="box red" role="alert">' + esc(msg) + '</div>' : '') + '<div id="gbtn" style="min-height:44px"></div><div class="col" style="padding-top:18px"><h2>' + (home ? 'หรือเข้าใช้ด้วยรหัสจากอีกเครื่อง' : 'มีรหัสย้ายเครื่อง') + '</h2><p class="m">ขอรหัสจากเครื่องที่เข้าใช้แล้ว ในหน้าบัญชีและสิทธิ์</p><div class="row"><input class="i" id="code" aria-label="รหัสย้ายเครื่อง" placeholder="ABCD-2345" autocapitalize="characters" autocomplete="one-time-code" style="max-width:220px;letter-spacing:2px"><button class="btn pri" data-a="codeIn">เข้าใช้</button></div></div></div></div>';
   new Promise(function (res, rej) { if (window.google && google.accounts) return res(); var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }).then(function () {
@@ -635,7 +731,8 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 document.addEventListener('change', function (e) { var c = e.target.dataset.c; if (c) ACT[c](e.target.value, e.target); else if (e.target.dataset.f === 'next') draw(); });
 document.addEventListener('input', function (e) {
   var d = e.target.dataset; if (d.f) { F[d.f] = e.target.value; if (d.f === 'amt' && $('#cmp')) $('#cmp').outerHTML = cmp(by(S.sl, S.sid)); }
-  if (d.k === 'cq') { S.cq = e.target.value; later(function () { if (S.scr === 'clients') search(); }); }
+  if (d.k === 'cq') { S.cq = e.target.value; later(function () { if (S.scr === 'clients') search(); }, S.ix && !remote() ? 160 : 450); }
+  if (d.k === 'lq') { S.lq = e.target.value; S.sid = ''; later(draw); }
   if (d.k === 'sq') { S.sq = e.target.value; later(draw); }
 });
 /* Keyboard: 1–9 result, arrows next person, Cmd or Ctrl + Return save. */
@@ -654,7 +751,7 @@ document.addEventListener('visibilitychange', function () { if (document.visibil
 
 /* ---------- start ---------- */
 function uncover() { $('#cover').classList.add('go'); setTimeout(function () { $('#cover').hidden = true; }, 300); }
-function use(b) { S.boot = b; if (!camp(S.cid)) S.cid = (openCamps()[0] || b.campaigns[0] || { id: '' }).id; S.day = today(); uncover(); draw(); reload(); }
+function use(b) { S.boot = b; if (!camp(S.cid)) S.cid = (openCamps()[0] || b.campaigns[0] || { id: '' }).id; S.day = today(); uncover(); draw(); reload(); if (S.want) { var w = S.want; S.want = ''; cust(w); } }
 function boot() {
   return call('boot').then(function (b) { DB.set('boot', b); use(b); call('spk').then(function (r) { takeSpk(r); if (S.scr !== 'speak') draw(); }).catch(function () { }); flush(); },
     function (e) { if (e.code !== 'network') { if (!$('.login')) login(e.message); return; } return DB.get('boot').then(function (b) { if (b) { use(b); toast('ออฟไลน์อยู่ แสดงข้อมูลล่าสุดในเครื่อง'); } else login('เปิดครั้งแรกต้องมีอินเทอร์เน็ต'); }); });
@@ -665,10 +762,11 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('controllerchange', function () { if (had) toast('มีแอปรุ่นใหม่', 'เปิดรุ่นใหม่', 'renew'); });
 }
 ACT.renew = function () { location.reload(); };
-DB.get('demo').then(function (d) { S.demo = !!d; return Promise.all([DB.get('device'), DB.get('session'), DB.get('out'), DB.get('cid')]); }).then(function (v) {
-  AUTH.device = v[0] || 'mq_' + uid() + uid(); if (!v[0]) DB.set('device', AUTH.device); AUTH.session = v[1] || ''; S.cid = v[3] || ''; S.off = !navigator.onLine;
+DB.get('demo').then(function (d) { S.demo = !!d; return Promise.all([DB.get('device'), DB.get('session'), DB.get('out'), DB.get('cid'), DB.get('nq')]); }).then(function (v) {
+  AUTH.device = v[0] || 'mq_' + uid() + uid(); if (!v[0]) DB.set('device', AUTH.device); AUTH.session = v[1] || ''; S.cid = v[3] || ''; S.off = !navigator.onLine; S.nq = v[4] || 20;
   S.out = (v[2] || []).map(function (x) { delete x.sending; return x; });
   if (!AUTH.session) return login(); $('#cv-say').textContent = 'กำลังเตรียมรายชื่อวันนี้'; return boot();
 });
+window.MARQ_OPEN = function (id) { if (S.boot) cust(id); else S.want = id; };
 window.MARQ_TEST = { parse: parse, vcf: vcf };
 })();
