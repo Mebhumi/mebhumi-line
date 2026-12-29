@@ -14,6 +14,8 @@ function T(s) {
   if (T_SEEN[s] === undefined) { var D = window.STRATCOM_EN || {}; T_SEEN[s] = s.replace(/[^<>"]*[\u0e00-\u0e7f][^<>"]*/g, function (m) { return D[m] === undefined ? m : D[m]; }); }
   return T_SEEN[s];
 }
+/* A count with its word: '3 เคส', '1 case', '3 cases' */
+function nOf(n, word) { return n + ' ' + word + (LANG === 'en' && Number(n) !== 1 ? 's' : ''); }
 var DEMO = !CFG.apiUrl || /[?&]demo=1\b/.test(location.search);
 if (DEMO && /[?&]theme=(dark|light)\b/.test(location.search)) document.documentElement.style.colorScheme = RegExp.$1; // demo only: force a theme to check screens
   // ?theme=dark or ?theme=light shows the app in that colour scheme whatever the phone is set to (for checking screens)
@@ -317,7 +319,7 @@ function loadQueue() {
     };
     var sec = function (name, items) {
       if (!items.length) return '';
-      return '<h2>' + name + ' <span class="muted small">' + items.length + T(' เคส</span></h2>') + items.map(function (c) {
+      return '<h2>' + name + ' <span class="muted small">' + nOf(items.length, T('เคส')) + '</span></h2>' + items.map(function (c) {
         var q = parseQ(c.question);
         return '<button class="card qrow" data-open="' + esc(c.id) + '"' + (LG && caseOpen(c.id) ? ' aria-current="true"' : '') + '><div class="row between small muted"><span>' + esc(c.id) + '</span><span>' + esc(c.created) + '</span></div>' +
           '<div class="qrow-q">' + esc(q.text || T('(ไม่มีคำถาม)')) + '</div>' +
@@ -330,7 +332,7 @@ function loadQueue() {
       return T('<div class="qstate" role="tablist" aria-label="สถานะเคส">') + QSTATES.map(function (t) { return '<button role="tab" data-qs="' + t[0] + '" aria-selected="' + (S.qstate === t[0]) + '">' + t[1] + '<span>' + stCnt[t[0]] + '</span></button>'; }).join('') + '</div>' +
         T('<div class="tabs owners qtabs" role="tablist" aria-label="ประเภทงาน">') + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + (cnt[t[0]] === 1 ? ' case' : ' cases') + '</small></button>'; }).join('') + '</div>';
     };
-    var dr = drafts.length ? T('<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">') + drafts.length + T(' รายการ</span></h2>') + drafts.map(function (d) {
+    var dr = drafts.length ? T('<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">') + nOf(drafts.length, T('รายการ')) + '</span></h2>' + drafts.map(function (d) {
       return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
     }).join('') : '';
     var list0 = LG ? $('#ql') : null, top0 = list0 ? list0.scrollTop : 0, q0 = LG && $('#q') ? $('#q').value : '';
@@ -506,7 +508,7 @@ function drawCase() {
   if ($('#go-quick')) $('#go-quick').onclick = function () { go(S.tab === 'quick' ? 'owners' : 'quick'); };
   var importRes = function (b) {
     if (b) { b.disabled = true; b.textContent = 'Pulling…'; }
-    API.call('adminImportHandoffs', c.case_id).then(function (r) { toast(T('ดึงผลแล้ว ') + ((r && r.imported) || 0) + T(' รายการ')); openCase(c.case_id, S.tab); }, function (e) { if (b) { b.disabled = false; b.textContent = 'Pull Owner results'; } fail(e); });
+    API.call('adminImportHandoffs', c.case_id).then(function (r) { toast(T('ดึงผลแล้ว ') + nOf((r && r.imported) || 0, T('รายการ'))); openCase(c.case_id, S.tab); }, function (e) { if (b) { b.disabled = false; b.textContent = 'Pull Owner results'; } fail(e); });
   };
   var resume = function () { act(T('ทำต่อ ') + c.case_id, 'stratcomChainResume', { id: c.case_id }, T('ทำต่อแล้ว')); };
   if ($('#ch-resume1')) $('#ch-resume1').onclick = resume;
@@ -574,7 +576,7 @@ function ownerChainHtml(k) {
   var has = hasResult(sectionOf(k)), tone = has && stTone(st) !== 'bad' ? 'ok' : stTone(st);
   if (has && /running|requested|working/.test(st)) { label = 'Re-running'; tone = 'run'; }
   else if (has && !/confirmed/.test(st)) label = 'Returned';
-  var more = (why ? '<div class="small">' + esc(typeof why === 'string' ? why : JSON.stringify(why)) + '</div>' : '') +
+  var more = (why ? '<div class="small">' + esc(typeof why === 'string' ? T(why) : JSON.stringify(why)) + '</div>' : '') +
     (dep && dep.length ? T('<div class="small muted">รอ ') + esc([].concat(dep).map(ownerName).join(', ')) + T(' ก่อน</div>') : '') +
     (last ? T('<div class="small muted" style="margin-top:6px">ส่งล่าสุด ') + esc(last.created_at) + ' · ' + esc(last.status) + (last.returned_at ? T(' · กลับ ') + esc(last.returned_at) : '') + (last.error ? '<br><span class="bad">' + esc(last.error) + '</span>' : '') + '</div>' + (last.ask ? T('<div class="rp-blk"><div class="rp-t">ข้อความล่าสุด</div>') + md(last.ask) + '</div>' : '') : '') +
     (inChain || st ? '<div class="sq-row" style="grid-template-columns:1fr 1fr"><button class="sq" data-confirm="' + k + '"' + (on ? '' : ' disabled') + '>Confirm result</button><button class="sq" data-wake="' + k + '"' + (on ? '' : ' disabled') + '>Wake again</button></div>' : '');
@@ -756,7 +758,7 @@ function handoffPlan(btn, only) {
     var ch = p.chain || {}, pick = ownerKeys(p.owners || ch.owners), ready = ownerKeys(p.ready), wake = ownerKeys(p.wake);
     var reasons = p.reasons || ch.reasons || {}, skipped = p.skipped || ch.skipped || {};
     var all = ownerKeys(p.all); OWNERS.forEach(function (o) { if (all.indexOf(o[0]) < 0) all.push(o[0]); });
-    var why = function (k) { var r = reasons[k] || reasons[ownerName(k)] || skipped[k] || ''; return typeof r === 'string' ? r : JSON.stringify(r); };
+    var why = function (k) { var r = reasons[k] || reasons[ownerName(k)] || skipped[k] || ''; return typeof r === 'string' ? T(r) : JSON.stringify(r); };
     var dep = p.deps || ch.deps || {};
     var busy = function (k) { return /running|requested|working/.test(String(stateText((ch.state || chainOf().state || {})[k]) || chainState(k))); };
     var isOn = function (k) { return only ? k === only : pick.indexOf(k) >= 0 && !hasResult(sectionOf(k)) && !busy(k); };
@@ -2050,7 +2052,7 @@ function tabMarq() {
       b.disabled = false; b.textContent = 'Search Marq'; r = r || {};
       var ppl = r.rows || r.people || r.persons || r.contacts || r.results || r.items || [], acts = r.activities || r.recent || [];
       if (ppl[0]) person = ppl[0].person_id || ppl[0].id || '';
-      $('#mq-out').innerHTML = T('<p class="small muted">พบ ') + esc(r.total !== undefined ? r.total : ppl.length) + T(' รายการ</p>') + ppl.map(function (p) { var pid = p.person_id || p.id || ''; return '<button class="card mq-row" data-person="' + esc(pid) + '"' + (pid ? '' : ' disabled') + '><div class="mq-n"><b>' + esc(p.name || p.display_name || p.email) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(pid) + ' · ' + esc(p.company || p.org || p.stage || '') + '</div><div class="small mq-hint">Tap for phone, email and Book in SLOQ</div></button>'; }).join('') +
+      $('#mq-out').innerHTML = T('<p class="small muted">พบ ') + esc(nOf(r.total !== undefined ? r.total : ppl.length, T('รายการ'))) + '</p>' + ppl.map(function (p) { var pid = p.person_id || p.id || ''; return '<button class="card mq-row" data-person="' + esc(pid) + '"' + (pid ? '' : ' disabled') + '><div class="mq-n"><b>' + esc(p.name || p.display_name || p.email) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(pid) + ' · ' + esc(p.company || p.org || p.stage || '') + '</div><div class="small mq-hint">Tap for phone, email and Book in SLOQ</div></button>'; }).join('') +
         (acts.length ? T('<h2>กิจกรรมล่าสุด</h2>') + acts.slice(0, 10).map(function (x) { return '<div class="card small"><div class="muted">' + esc(x.date || x.at || '') + ' · ' + esc(x.type || '') + '</div>' + esc(x.summary || '') + '</div>'; }).join('') : '');
       $$('#mq-out [data-person]').forEach(function (x) { x.onclick = function () { location.hash = 'marq/' + encodeURIComponent(x.getAttribute('data-person')); }; });
     }, function (e) { b.disabled = false; b.textContent = 'Search Marq'; fail(e); });
@@ -2699,7 +2701,7 @@ function tabFiles() {
 function showOutbox() {
   Outbox.list().then(function (l) {
     Splash.done();
-    view('Outbox', l.length ? l.length + T(' รายการ') : T('ส่งครบแล้ว'),
+    view('Outbox', l.length ? nOf(l.length, T('รายการ')) : T('ส่งครบแล้ว'),
       T('<p class="muted">งานที่บันทึกตอนออฟไลน์จะรออยู่ที่นี่ แอปจะส่งให้เองเมื่อต่ออินเทอร์เน็ตได้</p>') +
       (l.length ? l.map(function (x) { return '<div class="card"><div style="font-weight:600">' + esc(x.label) + T('</div><div class="small muted">บันทึกตอน ') + esc(x.at) + (x.error ? ' · <span class="bad">' + esc(x.error) + '</span>' : '') + '</div>' +
         (x.conflict ? T('<div class="banner warn" style="margin-top:8px">ระหว่างนั้นมีการแก้เคสนี้จาก Hub หรือเครื่องอื่น <button class="btn" data-force="') + x.qid + '">Send my version</button> <button class="btn danger" data-drop="' + x.qid + '">Discard</button></div>' : '<button class="btn danger" style="margin-top:8px" data-drop="' + x.qid + '">Remove</button>') + '</div>'; }).join('') + '<button class="btn primary wide" id="flush">Send now</button>'
@@ -2756,7 +2758,7 @@ function drawHome() {
     var q = parseQ(c.question);
     return '<button class="card qrow" data-home="' + esc(c.id) + '"><div class="row between small muted"><span>' + esc(c.id) + '</span><span>' + esc(tierLabel(c)) + '</span></div><div class="qrow-q">' + esc(q.text || T('(ไม่มีคำถาม)')) + '</div><div class="small muted">' + esc(c.created) + '</div></button>';
   };
-  var sec = function (name, l) { return l.length ? '<h2>' + name + ' <span class="muted small">' + l.length + T(' เคส</span></h2>') + '<div class="home-g">' + l.map(card).join('') + '</div>' : ''; };
+  var sec = function (name, l) { return l.length ? '<h2>' + name + ' <span class="muted small">' + nOf(l.length, T('เคส')) + '</span></h2>' + '<div class="home-g">' + l.map(card).join('') + '</div>' : ''; };
   var tri = S.cases.filter(function (c) { return caseGroup(c) === 'triage'; }), pay = S.cases.filter(caseWaitPay);
   $('#view').innerHTML = '<div id="ibx"></div>' + sec(T('รอผ่าน Triage'), tri) + sec(T('ตอบแล้ว รอชำระเงิน'), pay) + (S.home ? '<div class="home-d">' + S.home + '</div>' : '') +
     '<div class="home-e" id="home-e"' + (tri.length || pay.length || S.home ? ' hidden' : '') + '><b>' + T('ไม่มีเรื่องรอคุณตอนนี้') + '</b><p class="muted">' + T('เลือกเคสจากรายการเพื่อทำงานต่อ') + '</p></div>';

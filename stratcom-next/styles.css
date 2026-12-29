@@ -399,6 +399,7 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .dg-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
 .dg-q{font-size:13px;color:var(--muted);margin-bottom:4px}
 .dg-q::before{content:'คำถามที่ตอบ';display:inline;margin-right:6px}
+[lang=en] .dg-q::before{content:'Question answered'}
 .dg-hl{font-size:15px;line-height:1.5}
 .dg-f{display:grid;gap:4px;margin-top:8px}
 .dg-f div{display:flex;justify-content:space-between;gap:10px;font-size:13px;border-top:1px solid var(--line);padding-top:4px}

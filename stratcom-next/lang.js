@@ -70,7 +70,7 @@ window.STRATCOM_EN = {
   "ปิดแล้ว": "Closed",
   "โหมดตัวอย่าง ข้อมูลสมมติ": "Sample mode, made-up data",
   "กำลังโหลด…": "Loading…",
-  " เคส": " cases",
+  "เคส": "case",
   "(ไม่มีคำถาม)": "(no question)",
   "รอผ่าน Triage": "Waiting for triage",
   "กำลังทำ": "In progress",
@@ -81,7 +81,7 @@ window.STRATCOM_EN = {
   "สถานะเคส": "Case status",
   "ประเภทงาน": "Type of work",
   "แชทลูกค้าที่ยังไม่เป็นเคส ": "Customer chats not yet a case ",
-  " รายการ": " items",
+  "รายการ": "item",
   "ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด": "Offline. Showing the last saved case list",
   "ค้นหาเคส ทุกประเภท": "Search all cases",
   "ค้นหารหัสเคสหรือคำถาม ทุกประเภท": "Search case ID or question, all types",
@@ -655,4 +655,9 @@ window.STRATCOM_EN = {
   "ไม่มีอะไรค้างบันทึก": "Nothing to save",
   "ลงชื่อเข้าใช้แล้ว เหลือให้คุณอนุมัติเครื่องนี้ครั้งเดียว": "You are signed in. This device needs your approval once",
   "ส่งรหัสนี้ให้ Claude ในแชต Stratcom แล้วบอกว่าอนุมัติ จากนั้นกดปุ่มด้านล่าง": "Send this ID to Claude in the Stratcom chat and say you approve it. Then press the button below",
+  "ทุกเคสตรวจเอกสารสิทธิ์ก่อน": "Every case starts with the title documents",
+  "มีที่ดินพร้อมขนาด คำนวณพื้นที่สร้างได้": "Land with its size given, so the buildable area can be worked out",
+  "ถามเรื่องตลาดและคู่แข่ง": "The question is about the market and competitors",
+  "ถามราคาที่ดิน": "The question is about land price",
+  "ถามราคาที่ดินสูงสุดที่ควรจ่าย": "The question is the highest land price to pay"
 };
