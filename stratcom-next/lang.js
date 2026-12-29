@@ -83,6 +83,7 @@ window.STRATCOM_EN = {
   "แชทลูกค้าที่ยังไม่เป็นเคส ": "Customer chats not yet a case ",
   " รายการ": " items",
   "ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด": "Offline. Showing the last saved case list",
+  "ค้นหาเคส ทุกประเภท": "Search all cases",
   "ค้นหารหัสเคสหรือคำถาม ทุกประเภท": "Search case ID or question, all types",
   "ค้นหาเคส": "Search cases",
   "โหลดไม่ได้": "Could not load",

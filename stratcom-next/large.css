@@ -128,7 +128,7 @@
 .lg .tmap{max-width:880px}
 .lg .s2h{max-width:760px}
 .lg .facts{grid-template-columns:auto 1fr;max-width:640px}
-@container (min-width:640px){
+@container (min-width:760px){
 .lg .ex{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
 }
 @container (min-width:820px){
@@ -152,7 +152,7 @@
 /* ---- pop-ups: centred windows instead of bottom sheets ---- */
 .lg #sheet{align-items:center;justify-content:center;padding:calc(var(--sb) + 24px) 24px 24px}
 .lg #sheet .in{width:min(600px,100%);max-height:100%;border-radius:18px;padding:24px 24px 20px;box-shadow:0 24px 80px rgba(10,31,60,.35);outline:none}
-.lg #sheet .sheet-foot{bottom:-20px;margin:12px -24px -20px;padding:12px 24px 16px}
+.lg #sheet .sheet-foot{max-width:none;bottom:-20px;margin:12px -24px -20px;padding:12px 24px 16px}
 .lg #sheet .step-t{border-radius:0}
 .lg #toast{left:calc(var(--nav) + 16px);right:auto;bottom:max(20px,env(safe-area-inset-bottom));max-width:min(420px,70vw);text-align:left;z-index:40}
 .lg #toast span{padding:14px 18px;box-shadow:0 8px 28px rgba(10,31,60,.3)}
