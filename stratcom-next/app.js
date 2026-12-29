@@ -107,7 +107,7 @@ function signIn() {
       marqFrame(false); /* the sign-in button must not sit behind the Marq screen */
       setScr('sign');
       view(T('ลงชื่อเข้าใช้'), T('ใช้บัญชี Google เจ้าของ Stratcom'), T('<div class="pad"><p>แตะปุ่มด้านล่างเพื่อลงชื่อเข้าใช้</p><div id="gbtn"></div></div>'));
-      google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th' });
+      google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: LANG });
     });
   });
 }
@@ -2883,9 +2883,10 @@ function start() {
   setTimeout(Splash.done, 8000);   // never keep the cover up if something hangs
   deviceId().then(function (d) {
     AUTH.device = d;
-    if (DEMO) return;
-    return Promise.all([DB.get('session'), DB.get('email')]).then(function (v) {
-      AUTH.session = v[0] || ''; AUTH.email = v[1] || '';
+    if (DEMO && !/sign=/.test(location.search)) return;
+    if (/sign=1/.test(location.search)) { window.google = { accounts: { id: { initialize: function () {}, prompt: function () {}, renderButton: function (e) { e.innerHTML = '<div style="background:#1a73e8;color:#fff;border-radius:20px;padding:10px 24px;display:inline-block">Google button here</div>'; } } } }; return signIn(); }
+    return (/sign=2/.test(location.search) ? Promise.reject(0).catch(function () { return ['', '']; }) : Promise.resolve(['','']) && Promise.all([DB.get('session'), DB.get('email')])).then(function (v) {
+      if (/sign=2/.test(location.search)) return { approved: false, email: 'owner@example.com' }; AUTH.session = v[0] || ''; AUTH.email = v[1] || '';
       if (AUTH.session) { Splash.say('Opening your queue…'); return hello(); }   // remembered: no Google sign-in
       return signIn().then(hello);
     }).then(function (h) {

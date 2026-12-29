@@ -1,7 +1,7 @@
 /* iPad and Mac layout. Everything sits under html.lg (set in index.html when the window is 740 px or wider), so the phone never changes.
    Shape and spacing follow Marq by MeBhumi; colours follow Top's choices for Stratcom. */
 #sbar,#ltog,#cases,#mqnav,#baract,.n-brand,.n-foot{display:none}
-#lang{flex:none;min-width:44px;min-height:36px;padding:0 8px;border:1px solid rgba(255,255,255,.45);border-radius:4px;background:transparent;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+#lang{flex:none;min-width:40px;min-height:36px;padding:0 8px;border:1px solid rgba(255,255,255,.45);border-radius:4px;background:transparent;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
 
 .lg{--nav:104px;--sb:0px;--r:12px}
 @media(min-width:1100px){.lg{--nav:188px}}
