@@ -48,7 +48,7 @@
 .lg #cases>*{margin-left:16px;margin-right:16px}
 .lg .cl-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;min-height:40px}
 .lg .cl-h h1{margin:0;font-size:25px;line-height:1.25}
-.lg .cl-h .icon{width:44px;height:44px;margin-right:-10px;color:var(--ink)}
+.lg .cl-h .icon{width:44px;height:44px;margin-right:-6px;color:var(--ink)}
 .lg .cl-h .ico{color:inherit}
 .lg .cl-h .busy .ico{animation:hpspin .9s linear infinite}
 .lg #ql{flex:1;overflow-y:auto;margin:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
