@@ -33,6 +33,7 @@ nav .it{min-height:48px;padding:0 12px;border:0;border-radius:12px;background:no
 @keyframes np{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.7);opacity:0}}
 .me{padding:8px 12px 0;font-size:14px}
 main{flex:1;min-width:0;display:flex}
+.mw{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}.mw main{min-height:0}.demo{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--gold);color:var(--navy);padding:max(6px,env(safe-area-inset-top)) 16px 6px;font-size:15px}.demo span{flex:1;min-width:140px}.demo button{min-height:44px;padding:0 14px;border:1px solid var(--navy);border-radius:12px;background:#fff;color:var(--navy);font-weight:600}.tag{display:inline-block;background:var(--gold);color:var(--navy);border-radius:8px;padding:1px 8px;font-size:13px;font-weight:600}
 .pane{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
 .pane>*{flex:none}
 .list{width:318px;flex:none;border-right:1px solid var(--line);background:var(--soft);display:flex;flex-direction:column;padding-top:max(24px,env(safe-area-inset-top));min-height:0}

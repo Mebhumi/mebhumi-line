@@ -31,20 +31,23 @@ var DB = (function () {
       });
     });
   }
-  return { get: function (k) { return run('get', k); }, set: function (k, v) { return run('put', k, v); }, wipe: function () { return run('clear').then(function () { return run('put', 'device', AUTH.device); }); } };
+  /* What is kept of the sample campaign has its own names, so it never mixes with real lists. */
+  function nm(k) { return S.demo && !/^(device|session|demo)$/.test(k) ? 'x:' + k : k; }
+  return { get: function (k) { return run('get', nm(k)); }, set: function (k, v) { return run('put', nm(k), v); }, wipe: function () { return run('clear').then(function () { return run('put', 'device', AUTH.device); }); } };
 })();
 
 /* ---------- server ---------- */
 var AUTH = { device: '', session: '' };
 function label() { var u = navigator.userAgent; return /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : 'อุปกรณ์'; }
 function post(b) {
-  b.device = AUTH.device; if (AUTH.session && !b.token && !b.code) b.session = AUTH.session;
+  b.device = AUTH.device; if (S.demo) b.demo = 1; if (AUTH.session && !b.token && !b.code) b.session = AUTH.session;
   /* text/plain: a simple request, no preflight, which Apps Script cannot answer */
   return fetch(CFG.apiUrl + '?api=marq', { method: 'POST', body: JSON.stringify(b), redirect: 'follow' }).then(function (r) { return r.json(); }).then(function (r) { net(true); if (!r.ok) throw r.error; return r.result; }, function () { net(false); throw { code: 'network', message: 'ติดต่อระบบไม่ได้ ลองใหม่เมื่อมีเน็ต' }; });
 }
 function call(op, arg) {
   if (!navigator.onLine) { net(false); return Promise.reject({ code: 'network', message: 'ออฟไลน์อยู่ ใช้ส่วนนี้ได้เมื่อมีเน็ต' }); }
   return post({ op: op, arg: arg || {} }).catch(function (e) {
+    if (e.code === 'nodemo') { S.out = []; demoGo(false); }
     if (e.code === 'denied') { AUTH.session = ''; S.boot = null; S.out = []; DB.wipe(); login(e.message); }
     if (e.code === 'unauthorized') { AUTH.session = ''; DB.set('session', ''); login('หมดเวลาการเข้าใช้ ลงชื่อเข้าใช้อีกครั้ง'); }
     if (e.code === 'waiting') login('รอ Top อนุมัติเครื่องนี้ แล้วเปิดแอปใหม่');
@@ -93,7 +96,7 @@ function pick(key, l) { return l.map(function (x) { var v = Array.isArray(x) ? x
 ACT.set = function (k, v) { F[k] = v; draw(); };
 function inp(key, lab, o) { o = o || {}; return '<label class="f' + (o.c ? ' ' + o.c : '') + '">' + esc(lab) + '<input data-f="' + esc(key) + '" type="' + (o.t || 'text') + '"' + (o.m ? ' inputmode="' + o.m + '"' : '') + ' placeholder="' + esc(o.p || '') + '" value="' + esc(F[key]) + '" autocomplete="off"></label>'; }
 function area(key, lab, p, rows) { return '<label class="f">' + esc(lab) + '<textarea data-f="' + key + '" rows="' + (rows || 3) + '" placeholder="' + esc(p || '') + '">' + esc(F[key]) + '</textarea></label>'; }
-function campSel(val, act, all) { return '<select class="i b" aria-label="แคมเปญ" data-c="' + act + '">' + (all ? '<option value="">' + all + '</option>' : '') + S.boot.campaigns.map(function (c) { return '<option value="' + c.id + '"' + (c.id === val ? ' selected' : '') + '>' + esc(c.name) + (c.status === 'Closed' ? ' (ปิดแล้ว)' : '') + '</option>'; }).join('') + '</select>'; }
+function campSel(val, act, all) { return '<select class="i b" aria-label="แคมเปญ" data-c="' + act + '">' + (all ? '<option value="">' + all + '</option>' : '') + S.boot.campaigns.map(function (c) { return '<option value="' + c.id + '"' + (c.id === val ? ' selected' : '') + '>' + esc(c.name) + (c.status === 'Closed' ? ' (ปิดแล้ว)' : '') + '</option>'; }).join('') + (act === 'camp' && S.boot.demo && !S.demo ? '<option value="demo">ตัวอย่าง · ' + esc(S.boot.demo) + '</option>' : '') + '</select>'; }
 function wait(t) { return '<div class="empty m" role="status">' + esc(t || 'กำลังโหลด…') + '</div>'; }
 function back() { return '<button class="link bk" data-a="shut">‹ กลับไปรายชื่อ</button>'; }
 ACT.shut = function () { S.open = false; draw(); };
@@ -113,7 +116,7 @@ function draw() {
   var body = VIEW[S.scr](), cnt = { work: S.due, slips: S.boot.waiting, speak: S.spk ? gaps().length : 0 };
   $('#app').innerHTML = '<nav aria-label="เมนูหลัก"><div class="brand"><img src="icons/symbol.png" alt=""><div>Marq<span>by MeBhumi</span></div></div>' +
     NAV.map(function (x) { return '<button class="it" data-a="go|' + x[0] + '"' + (cur === x[0] ? ' aria-current="page"' : '') + '><span>' + x[1] + '</span>' + (cnt[x[0]] ? '<i>' + cnt[x[0]] + '</i>' : '') + '</button>'; }).join('') +
-    '<div class="sp"></div><button class="net" data-a="outbox"></button><div class="me"><b>' + esc(S.boot.me.name) + '</b><br><span style="color:#C6CDDA">' + esc(S.boot.me.roleName) + '</span></div></nav><main class="' + (S.open || body.indexOf('class="list"') < 0 ? 'open ' : '') + 'duo">' + body + '</main>';
+    '<div class="sp"></div><button class="net" data-a="outbox"></button><div class="me"><b>' + esc(S.boot.me.name) + '</b><br><span style="color:#C6CDDA">' + esc(S.boot.me.roleName) + '</span></div></nav>' + (S.demo ? '<div class="mw"><div class="demo"><b>ตัวอย่าง</b><span>ข้อมูลสมมติทั้งหมด แยกจากข้อมูลจริง ลองกดและบันทึกได้</span><button data-a="demoOff">กลับไปข้อมูลจริง</button></div>' : '') + '<main class="' + (S.open || body.indexOf('class="list"') < 0 ? 'open ' : '') + 'duo">' + body + '</main>' + (S.demo ? '</div>' : '');
   drawNet();
   document.querySelectorAll('[data-s]').forEach(function (e) { if (keep[e.dataset.s]) e.scrollTop = keep[e.dataset.s]; });
   if (id) { var e2 = [].filter.call(document.querySelectorAll('[data-f],[data-k]'), function (e) { return (e.dataset.f || e.dataset.k) === id; })[0]; if (e2) { e2.focus({ preventScroll: true }); try { if (sel) e2.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
@@ -133,6 +136,18 @@ ACT.outDrop = function (i) { S.out.splice(i, 1); keepOut(); draw(); };
 ACT.fresh = function () { toast('กำลังอ่านข้อมูลใหม่ทั้งหมด'); call('refresh').then(function () { S.pc = {}; return boot(); }).then(function () { toast('ข้อมูลเป็นล่าสุดแล้ว'); }).catch(fail); };
 ACT.signOut = function () { if (S.out.length) return toast('ยังมีรายการรอส่ง ส่งให้ครบก่อนออกจากระบบ'); call('signOut').catch(function () { }).then(DB.wipe).then(function () { location.reload(); }); };
 var LOAD = { work: function () { list(); }, clients: function () { search(); }, speak: function () { spk(); }, dash: function () { dash(); }, perf: function () { perf(); }, slips: function () { slips(); }, acct: function () { acct(); } };
+/* ---------- sample campaign: the whole app switches to the sample's own data and back ---------- */
+function demoGo(on) { return DB.set('demo', on ? 1 : 0).then(function () { location.reload(); }); }
+ACT.demoOn = function () { if (S.out.length) return toast('ยังมีรายการรอส่ง ส่งให้ครบก่อนเปิดตัวอย่าง'); demoGo(true); };
+ACT.demoOff = function () { if (S.out.length) return toast('กำลังส่งรายการที่เพิ่งบันทึก รอสักครู่'); demoGo(false); };
+ACT.demoMake = function () { if (S.busy === 'demo') return; S.busy = 'demo'; draw(); toast('กำลังสร้างแคมเปญตัวอย่าง ใช้เวลาประมาณ 1 นาที'); call('demoMake').then(function () { return demoGo(true); }).catch(fail); };
+ACT.demoAsk = function () { S.dAsk = !S.dAsk; draw(); };
+ACT.demoDrop = function () { S.busy = 'demo'; draw(); call('demoDrop').then(function () { S.out = []; return demoGo(false); }).catch(fail); };
+function demoCard() {
+  var b = S.boot, w = S.busy === 'demo'; if (!b.demoMay) return b.demo && !S.demo ? '<div>' + btn('ดูแคมเปญตัวอย่าง', 'demoOn') + '</div>' : '';
+  return '<div class="card col"><h2 style="padding:0">แคมเปญตัวอย่าง</h2><p class="m">' + (b.demo ? esc(b.demo) + ' · ข้อมูลสมมติ อยู่คนละไฟล์กับ Marq_DB ลบทั้งชุดได้ในครั้งเดียว' : 'สร้างข้อมูลสมมติครบทุกหน้า แยกจากข้อมูลจริง') + '</p><div class="row" style="flex-wrap:wrap">' +
+    (w ? btn('รอสักครู่…', 'hush', '', ' disabled') : !b.demo ? btn('สร้างแคมเปญตัวอย่าง', 'demoMake', 'pri') : S.dAsk ? btn('ยืนยันลบตัวอย่างทั้งชุด', 'demoDrop', 'pri') + btn('ไม่ลบ', 'demoAsk') : (S.demo ? '' : btn('เปิดดูตัวอย่าง', 'demoOn', 'pri')) + btn('ลบตัวอย่าง', 'demoAsk')) + '</div></div>';
+}
 function reload() { if (LOAD[S.scr]) LOAD[S.scr](); }
 function upCamp(c) { S.boot.campaigns = S.boot.campaigns.map(function (x) { return x.id === c.id ? c : x; }); }
 function setCid(id) { S.cid = id; DB.set('cid', id); }
@@ -168,9 +183,9 @@ ACT.person = function (id) { S.open = true; person(id); };
 ACT.tier = function (t) { S.tier = S.tier === t ? '' : t; list(); };
 ACT.st = function (t) { S.st = t; list(); };
 ACT.more = function () { list(true); };
-ACT.camp = function (id) { setCid(id); S.pid = ''; S.per = null; S.open = false; list(); };
+ACT.camp = function (id) { if (id === 'demo') { draw(); return ACT.demoOn(); } setCid(id); S.pid = ''; S.per = null; S.open = false; list(); };
 function prow(r, sub) { var t = r.tier === undefined ? r.priority : r.tier; return '<button class="pr" data-a="person|' + r.id + '" aria-pressed="' + (S.pid === r.id) + '"><span class="tier ' + esc(t) + '">' + esc(t || '–') + '</span><span class="x"><span class="nm">' + medal(r.id) + '<span>' + esc(r.name) + '</span></span><span class="m">' + esc(sub) + '</span></span></button>'; }
-function noCamp() { return '<div class="empty"><h1>ยังไม่มีแคมเปญ</h1><p>เปิดแคมเปญแรกโดยพิมพ์เป้าหมายของงาน ระบบจะคัดรายชื่อ A B C จากลูกค้า ' + n(S.boot.people) + ' รายให้</p>' + btn('+ เปิดแคมเปญใหม่', 'newCamp', 'gold') + '</div>'; }
+function noCamp() { return '<div class="empty"><h1>ยังไม่มีแคมเปญ</h1><p>เปิดแคมเปญแรกโดยพิมพ์เป้าหมายของงาน ระบบจะคัดรายชื่อ A B C จากลูกค้า ' + n(S.boot.people) + ' รายให้</p>' + btn('+ เปิดแคมเปญใหม่', 'newCamp', 'gold') + (S.boot.demo && !S.demo ? '<p class="m" style="padding-top:12px">หรือดูหน้าจอที่มีข้อมูลครบก่อน</p>' + btn('ดูตัวอย่าง: ' + S.boot.demo, 'demoOn') : '') + '</div>'; }
 VIEW.work = function () {
   if (!S.boot.campaigns.length) return noCamp();
   return '<section class="list" aria-label="รายชื่อ"><div class="hd"><h1>แคมเปญ</h1>' + campSel(S.cid, 'camp') + '<div class="g3">' + ['A', 'B', 'C'].map(function (t) { return chip('กลุ่ม ' + t, S.tier === t, 'tier|' + t); }).join('') + '</div><div class="g3 st">' + ST.map(function (x) { return chip(x[1], S.st === x[0], 'st|' + x[0]); }).join('') + '</div>' + btn('ส่งข้อความเป็นกลุ่ม', 'msg') + '</div><div class="sc" data-s="work">' +
@@ -433,7 +448,7 @@ VIEW.dash = function () {
   var d = S.ds, tabs = '<div class="g2">' + chip('รายแคมเปญ', S.dv === 'camp', 'dv|camp') + chip('ตามช่วงเวลา', S.dv === 'time', 'dv|time') + '</div>', nw = btn('+ เปิดแคมเปญใหม่', 'newCamp', 'gold');
   if (S.dv === 'time') return '<section class="pane" style="flex:1;min-width:0" data-s="dt"><div class="row" style="flex-wrap:wrap"><h1 class="x">แดชบอร์ด</h1>' + tabs + nw + '</div>' + period() + '</section>';
   if (!S.boot.campaigns.length) return noCamp();
-  return '<section class="list"><div class="hd"><h1>แดชบอร์ด</h1>' + nw + tabs + '</div><div class="sc" data-s="dl"><div class="cs">' + S.boot.campaigns.map(function (c) { return '<button class="cc" data-a="dc|' + c.id + '" aria-pressed="' + (c.id === S.cid) + '"><b>' + esc(c.name) + '</b><span class="m" style="display:block">' + (c.status === 'Closed' ? 'ปิดแล้ว' : c.date ? dt(c.date) : 'ยังไม่กำหนดวัน') + ' · ' + n(+c.a + +c.b + +c.c) + ' คน</span></button>'; }).join('') + '</div></div></section><section class="pane mid" data-s="dd">' + back() + (!d ? wait() : d.err ? '<div class="box red">' + esc(d.err) + '</div>' : d.tiers ? (S.ed ? edit(d) : campDash(d)) : wait()) + '</section>';
+  return '<section class="list"><div class="hd"><h1>แดชบอร์ด</h1>' + nw + tabs + '</div><div class="sc" data-s="dl"><div class="cs">' + S.boot.campaigns.map(function (c) { return '<button class="cc" data-a="dc|' + c.id + '" aria-pressed="' + (c.id === S.cid) + '"><b>' + esc(c.name) + '</b><span class="m" style="display:block">' + (c.status === 'Closed' ? 'ปิดแล้ว' : c.date ? dt(c.date) : 'ยังไม่กำหนดวัน') + ' · ' + n(+c.a + +c.b + +c.c) + ' คน</span></button>'; }).join('') + (S.boot.demo && !S.demo ? '<button class="cc" data-a="demoOn"><b>' + esc(S.boot.demo) + '</b> <span class="tag">ตัวอย่าง</span><span class="m" style="display:block">ข้อมูลสมมติ ไม่รวมในตัวเลขจริง</span></button>' : '') + '</div></div></section><section class="pane mid" data-s="dd">' + back() + (!d ? wait() : d.err ? '<div class="box red">' + esc(d.err) + '</div>' : d.tiers ? (S.ed ? edit(d) : campDash(d)) : wait()) + '</section>';
 };
 function campDash(c) {
   var all = c.tiers.A.n + c.tiers.B.n + c.tiers.C.n, k = c.k;
@@ -595,7 +610,7 @@ VIEW.acct = function () {
   var roles = Object.keys(a.roles).filter(function (k) { return k !== 'owner'; }).map(function (k) { return [k, a.roles[k]]; });
   return '<div class="split mid"><section class="pane mid" data-s="ac"><h1>บัญชีและสิทธิ์</h1>' + (a.team || !a.admin ? '' : '<div class="box cream">ตอนนี้เข้าใช้ได้เฉพาะ Top และบัญชีสิทธิ์เต็ม บทบาทอื่นเพิ่มเตรียมไว้ก่อนได้ แต่ระบบจะยังไม่ให้เข้าจนกว่าจะเปิดช่วงถัดไป</div>') +
     a.users.map(function (u) { return '<div class="card col"><div class="row" style="flex-wrap:wrap"><span class="x"><b>' + esc(u.name) + '</b> · ' + esc(a.roles[u.role]) + '<span class="m" style="display:block;overflow-wrap:anywhere">' + esc(u.email) + '</span></span>' + (!a.admin || u.role === 'owner' ? '' : u.status === 'active' ? btn('ระงับ', 'uSet|' + u.id + '|suspended') : '<span class="bad">ระงับอยู่</span>' + btn('เปิดใช้', 'uSet|' + u.id + '|active')) + '</div>' + u.devices.map(function (d) { return '<div class="row"><span class="x">' + esc(d.label) + (d.here ? ' (เครื่องนี้)' : '') + '<span class="m" style="display:block">ใช้ล่าสุด ' + dt(d.seen) + (d.status === 'waiting' ? ' · รออนุมัติ' : '') + '</span></span>' + (d.status === 'waiting' ? btn('อนุมัติ', 'dSet|' + d.id + '|approved', 'pri') : '') + (d.here ? '' : btn('ถอนเครื่อง', 'dSet|' + d.id + '|removed')) + '</div>'; }).join('') + '</div>'; }).join('') +
-    (!a.admin ? '' : '<div><h2>บันทึกการใช้งาน</h2>' + a.log.map(function (l) { return '<div class="li"><b>' + esc(l.action) + '</b> ' + esc(l.detail) + '<div class="m">' + dt(l.at) + ' · ' + esc(l.user) + '</div></div>'; }).join('') + '</div>') + '</section>' +
+    demoCard() + (!a.admin ? '' : '<div><h2>บันทึกการใช้งาน</h2>' + a.log.map(function (l) { return '<div class="li"><b>' + esc(l.action) + '</b> ' + esc(l.detail) + '<div class="m">' + dt(l.at) + ' · ' + esc(l.user) + '</div></div>'; }).join('') + '</div>') + '</section>' +
     '<section class="pane side"><h2>เปิดใช้บนเครื่องอื่น</h2><p class="m">ขอรหัส แล้วใส่ในหน้าเข้าใช้ของอีกเครื่อง หรือของไอคอนบนหน้าจอโฮม</p>' + (S.code ? '<div class="box cream" style="font-size:26px;font-weight:700;letter-spacing:3px;text-align:center">' + S.code + '</div><p class="m">ใช้ได้ครั้งเดียว ภายใน 5 นาที อย่าส่งให้คนอื่น</p>' : '') + btn(S.code ? 'ขอรหัสใหม่' : 'ขอรหัส', 'pair') + (!a.admin ? '' : '<h2 style="padding-top:14px">เพิ่ม Gmail</h2>' + inp('uname', 'ชื่อ') + inp('umail', 'Gmail', { m: 'email' }) + '<b>บทบาท</b><div class="g2">' + pick('urole', roles) + '</div>' + btn('เพิ่มบัญชี', 'uAdd', 'pri big')) + '<div style="padding-top:14px">' + btn('ออกจากระบบเครื่องนี้', 'signOut', 'w') + '</div></section></div>';
 };
 ACT.uAdd = function () { if (!F.urole) return toast('เลือกบทบาทก่อน'); call('userAdd', { name: F.uname, email: F.umail, role: F.urole }).then(function () { F.uname = F.umail = F.urole = ''; toast('เพิ่มบัญชีแล้ว'); acct(); }).catch(fail); };
@@ -650,7 +665,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('controllerchange', function () { if (had) toast('มีแอปรุ่นใหม่', 'เปิดรุ่นใหม่', 'renew'); });
 }
 ACT.renew = function () { location.reload(); };
-Promise.all([DB.get('device'), DB.get('session'), DB.get('out'), DB.get('cid')]).then(function (v) {
+DB.get('demo').then(function (d) { S.demo = !!d; return Promise.all([DB.get('device'), DB.get('session'), DB.get('out'), DB.get('cid')]); }).then(function (v) {
   AUTH.device = v[0] || 'mq_' + uid() + uid(); if (!v[0]) DB.set('device', AUTH.device); AUTH.session = v[1] || ''; S.cid = v[3] || ''; S.off = !navigator.onLine;
   S.out = (v[2] || []).map(function (x) { delete x.sending; return x; });
   if (!AUTH.session) return login(); $('#cv-say').textContent = 'กำลังเตรียมรายชื่อวันนี้'; return boot();
