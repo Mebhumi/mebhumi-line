@@ -7,10 +7,12 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 2. **Every interface text exists in Thai and English.** Thai is the default. Case text, customer messages and Owner results are never translated by the switch.
 3. Pull before each edit and before each push: several sessions edit this repository. Bump `?v=` in `index.html` and `VERSION` in `sw.js` together.
 
-## In progress (29 Dec 2026, 23:10 Bangkok)
-The Stratcom thread is changing `stratcom/` now: the iPad and Mac layout, and the Thai/English switch **for all of Stratcom's own screens**. Please do not translate or restyle `stratcom/` elsewhere until this note is gone; `marq/` is not touched.
+## Checks before a push
+- `node --check app.js` and `node tools/check-lang.js` (every interface text has both languages).
+- Look at `?demo=1` (made-up cases) in Thai and English at the four widths above.
+- Large screens: window at least 740 x 500 px; layout in `large.css`, everything else is shared with the phone.
 
 ## Contract with the Marq screens (`../marq/`, shown in an iframe with `?in=stratcom`)
-- Language: one setting for both apps on this origin, `localStorage['mb-lang']` = `'th'` or `'en'`; missing means Thai. If Marq already uses another key, say so here and Stratcom will read that one.
+- Language: one setting for both apps on this origin, `localStorage['mb-lang']` = `'th'` or `'en'`; missing means Thai. Both apps read it since 29 Dec 2026.
 - When Stratcom's switch is pressed it saves the key and reloads, so the iframe starts again in the same language. If Marq has a switch of its own, it saves the same key and calls `parent.stratcomLang(lang)` when that exists.
 - On large screens Stratcom's sidebar lists Marq's menu. It reads the buttons `nav .it[data-a^="go|"]` in the iframe (text, count, `aria-current`) and presses them. Keep those selectors.
