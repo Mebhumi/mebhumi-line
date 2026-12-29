@@ -58,7 +58,7 @@
 .lg #ql .qrow[aria-current]{background:var(--bg);box-shadow:inset 4px 0 0 #C9A24B}
 .lg #ql .qrow-q{font-size:15px;line-height:1.65;margin:2px 0}
 .lg #ql .badge{border-radius:8px;padding:1px 8px}
-.lg #q{background:var(--bg);width:auto}
+.lg #q{background:var(--bg);width:calc(100% - 32px);flex:none}
 .lg #cases .qstate{margin-bottom:8px}
 .lg #cases .tabs.owners{margin:0 0 12px;gap:6px}
 .lg #cases .qstate button{min-height:44px;font-size:14px;white-space:nowrap}
