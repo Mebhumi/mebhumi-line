@@ -15,19 +15,20 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Serif:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261229f">
-<script>if (/[?&]in=stratcom/.test(location.search)) document.documentElement.className = 'in'; else if (navigator.standalone === true) document.documentElement.className = 'ios';</script>
+<link rel="stylesheet" href="styles.css?v=20261229h">
+<script>var L = 'th'; try { if (localStorage.getItem('mb-lang') === 'en') L = 'en'; } catch (e) { } document.documentElement.lang = L;
+if (/[?&]in=stratcom/.test(location.search)) document.documentElement.className = 'in'; else if (navigator.standalone === true) document.documentElement.className = 'ios';</script>
 </head>
 <body>
 <div id="sbar" aria-hidden="true"></div>
 <div id="cover" role="status">
   <img src="icons/logo-full.png" alt="MeBhumi Advisory" width="260">
   <div class="cv-main"><div class="cv-name">Marq <span>by MeBhumi</span></div><p class="tagline">Decisions worth <b>the risk.</b></p></div>
-  <div><div class="cv-bar"><i></i></div><p id="cv-say">กำลังเปิด</p></div>
+  <div><div class="cv-bar"><i></i></div><p id="cv-say">กำลังเปิด</p><script>if (L === 'en') document.getElementById('cv-say').textContent = 'Opening';</script></div>
 </div>
 <div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="config.js?v=20261229f"></script>
-<script src="app.js?v=20261229f"></script>
+<script src="config.js?v=20261229h"></script>
+<script>document.write('<script src="app' + (L === 'en' ? '.en' : '') + '.js?v=20261229h"><\/script>');</script>
 </body>
 </html>

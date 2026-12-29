@@ -103,3 +103,16 @@ table{border-collapse:collapse;width:100%}th{font-size:14px;font-weight:600;text
 body:has(.dock) #toast{bottom:calc(188px + env(safe-area-inset-bottom))}body:has(.tbar) #toast{bottom:calc(136px + env(safe-area-inset-bottom))}.in body:has(.dock) #toast{bottom:132px}.in body:has(.tbar) #toast{bottom:78px}
 .duo.open .dock{display:none}}
 .flip td{overflow-wrap:normal}
+
+/* whose customers are shown, and handing customers to an owner */
+.demo.own{background:var(--blue)}.demo+.demo,.in .demo{padding-top:6px}.demo.own span{flex:1}.us{flex:0 1 220px}.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.list.big{flex:1;width:auto;border:0}.list.big .hd,.list.big .sc,.list.big .dock{padding-left:max(16px,calc(50% - 440px));padding-right:max(16px,calc(50% - 440px))}.dock.on{display:flex;flex-direction:column;gap:8px;padding-top:10px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff;flex:none}.dock.on .row{gap:6px}.dock.on .btn.x{flex:1;padding:0 6px}label.pr{cursor:pointer}
+@media(max-width:759px){.us{flex:1 1 100%}.k4{gap:6px}.k4>div{padding:10px 8px}.k4 b{font-size:19px}.list.big .hd h1{font-size:20px}.list.big .hd,.list.big .sc,.list.big .dock{padding-left:12px;padding-right:12px}.list.big .pr{padding-left:4px;padding-right:4px}body:has(.dock.on) #toast{bottom:calc(214px + env(safe-area-inset-bottom))}.in body:has(.dock.on) #toast{bottom:160px}}
+@media(max-width:759px){.duo.open .list.big{display:flex}.duo.open .list.big .dock.on{display:flex}}
+
+@media(min-width:760px){body:has(.dock.on) #toast{bottom:calc(150px + env(safe-area-inset-bottom))}}
+/* English words are longer */
+.dock.on .btn.x{flex:1 1 auto}
+@media(min-width:760px) and (max-width:1099px){html[lang=en] nav{width:122px}}
+@media(max-width:759px){html[lang=en] .dock.on .btn.x{font-size:14px;padding:0 4px}}
+.nq select{min-width:124px}
