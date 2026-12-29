@@ -15,7 +15,7 @@ function T(s) {
   return T_SEEN[s];
 }
 /* A count with its word: '3 เคส', '1 case', '3 cases' */
-function nOf(n, word) { return n + ' ' + word + (LANG === 'en' && Number(n) !== 1 ? 's' : ''); }
+function nOf(n, word) { return n + ' ' + (LANG === 'en' ? word.toLowerCase() + (Number(n) !== 1 ? 's' : '') : word); }
 var DEMO = !CFG.apiUrl || /[?&]demo=1\b/.test(location.search);
 if (DEMO && /[?&]theme=(dark|light)\b/.test(location.search)) document.documentElement.style.colorScheme = RegExp.$1; // demo only: force a theme to check screens
   // ?theme=dark or ?theme=light shows the app in that colour scheme whatever the phone is set to (for checking screens)
@@ -335,7 +335,7 @@ function loadQueue() {
     var dr = drafts.length ? T('<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">') + nOf(drafts.length, T('รายการ')) + '</span></h2>' + drafts.map(function (d) {
       return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
     }).join('') : '';
-    var list0 = LG ? $('#ql') : null, top0 = list0 ? list0.scrollTop : 0, q0 = LG && $('#q') ? $('#q').value : '';
+    var list0 = LG ? $('#ql') : null, top0 = list0 ? list0.scrollTop : 0, q0 = LG && $('#q') ? $('#q').value : '', f0 = LG ? listFocus() : null;
     (LG ? $('#cases') : $('#view')).innerHTML = (LG ? '<div class="cl-h"><h1>Queue</h1><button class="icon" id="q-new" aria-label="Refresh" title="Refresh">' + ico('again') + '</button></div>' : '') + (stale ? T('<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>') : '') + (LG ? '' : '<div id="ibx"></div>') +
       '<input id="q" type="search" placeholder="' + (LG ? T('ค้นหาเคส ทุกประเภท') : T('ค้นหารหัสเคสหรือคำถาม ทุกประเภท')) + T('" aria-label="ค้นหาเคส" style="margin-bottom:8px">') +
       '<div id="qbars">' + bars() + '</div>' +
@@ -350,6 +350,11 @@ function loadQueue() {
       $('#qbars').classList.toggle('dim', !!t);
       $('#ql').innerHTML = list(groups(!!t)); wire();
       if (t) $$('#ql .card').forEach(function (b) { var c = S.cases.filter(function (x) { return x.id === b.getAttribute('data-open'); })[0] || {}; b.hidden = (b.textContent + ' ' + (c.question || '')).toLowerCase().indexOf(t) < 0; });
+      if (t) {   // a group with nothing found goes away, and its count says how many were found
+        var h = null, n = 0, all = 0, end = function () { if (h) { h.hidden = !n; $('span', h).textContent = nOf(n, T('เคส')); } };
+        [].forEach.call($('#ql').children, function (x) { if (x.tagName === 'H2') { end(); h = x; n = 0; } else if (!x.hidden && x.hasAttribute('data-open')) { n++; all++; } }); end();
+        if (!all) $('#ql').innerHTML = T('<p class="muted" style="padding:12px 2px">ไม่พบเคสที่ตรงกับคำค้น</p>');
+      }
     };
     var wireBars = function () {
       var pick = function (attr, key) {
@@ -366,16 +371,16 @@ function loadQueue() {
     wire();
     if (LG) {
       if (q0) { $('#q').value = q0; $('#q').oninput(); }
-      $('#ql').scrollTop = top0;
+      $('#ql').scrollTop = top0; if (f0) f0();
       /* the case on screen, or one that just changed, shows right away without asking the server for the whole list */
       S.repaint = function (move) {
         if (!LG || !$('#ql') || !$('#qbars')) return;
-        var me = S.c && caseOpen(S.c.case_id) && S.cases.filter(function (x) { return x.id === S.c.case_id; })[0], y = $('#ql').scrollTop;
+        var me = S.c && caseOpen(S.c.case_id) && S.cases.filter(function (x) { return x.id === S.c.case_id; })[0], y = $('#ql').scrollTop, f = listFocus();
         if (move && me && !$('#q').value) { S.qtab = caseKind(me); S.qstate = caseState(me); }
         stCnt.open = stCnt.closed = 0; S.cases.forEach(function (c) { stCnt[caseState(c)]++; });
         $('#qbars').innerHTML = bars(); wireBars();
         if ($('#q').value) $('#q').oninput(); else { $('#ql').innerHTML = list(groups()); wire(); }
-        $('#ql').scrollTop = y;
+        $('#ql').scrollTop = y; if (f) f();
         var on = $('#ql [aria-current]'); if (move && on) on.scrollIntoView({ block: 'nearest' });
       };
       if (caseOpen()) S.repaint(true);
@@ -2819,6 +2824,12 @@ function onKey(e) {
     var rows = $$('#ql [data-open]').filter(function (b) { return !b.hidden; }), at = rows.indexOf(t.closest('[data-open]')), to = rows[at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)];
     e.preventDefault(); if (to) { to.focus(); clearTimeout(onKey.t); onKey.t = setTimeout(function () { to.click(); }, 260); }
   }
+}
+/* Drawing the list again keeps the keyboard where it was: in the search box, or on the same case. */
+function listFocus() {
+  var a = document.activeElement; if (!a || !$('#cases').contains(a)) return null;
+  var id = a.getAttribute('data-open'), q = a.id === 'q', at = q ? a.selectionStart : 0;
+  return !id && !q ? null : function () { var e = q ? $('#q') : $$('#ql [data-open]').filter(function (b) { return b.getAttribute('data-open') === id; })[0]; if (e) { e.focus({ preventScroll: true }); if (q) try { e.setSelectionRange(at, at); } catch (x) {} } };
 }
 /* The case list: always there on a wide window until Top hides it; on a narrow one it slides over the case. */
 function showList(on) {

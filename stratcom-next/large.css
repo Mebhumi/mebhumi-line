@@ -47,7 +47,7 @@
 .lg[data-scr=queue] #cases,.lg[data-scr=case] #cases{display:flex;flex-direction:column;min-height:0;background:var(--soft);border-right:1px solid var(--line);padding:24px 0 0}
 .lg #cases>*{margin-left:16px;margin-right:16px}
 .lg .cl-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;min-height:40px}
-.lg .cl-h h1{margin:0;font-size:25px;line-height:1.25}
+.lg .cl-h h1{margin:0;font-size:25px;line-height:1.45}
 .lg .cl-h .icon{width:44px;height:44px;margin-right:-6px;color:var(--ink)}
 .lg .cl-h .ico{color:inherit}
 .lg .cl-h .busy .ico{animation:hpspin .9s linear infinite}
@@ -73,8 +73,8 @@
 }
 
 /* ---- page header ---- */
-.lg #bar{background:var(--bg);color:var(--ink);padding:24px 24px 14px;min-height:0;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
-.lg #title{font-size:25px;line-height:1.25;font-weight:700}
+.lg #bar{background:var(--bg);color:var(--ink);padding:20px 24px 12px;min-height:0;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
+.lg #title{font-size:25px;line-height:1.45;font-weight:700}
 .lg #sub{font-size:14px;color:var(--muted)}
 .lg #back{display:none}
 .lg[data-scr=case] #ltog{display:flex;margin-left:-10px;border-radius:var(--r)}
