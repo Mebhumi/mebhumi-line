@@ -55,6 +55,7 @@
 .lg #ql h2{margin:0;padding:12px 16px 6px;font-size:14px}
 .lg #ql>p{padding:14px 16px!important;margin:0}
 .lg #ql .qrow{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 16px 12px}
+.lg #ql .qrow:focus-visible{outline-offset:-3px}
 .lg #ql .qrow[aria-current]{background:var(--bg);box-shadow:inset 4px 0 0 #C9A24B}
 .lg #ql .qrow-q{font-size:15px;line-height:1.65;margin:2px 0}
 .lg #ql .badge{border-radius:8px;padding:1px 8px}
@@ -145,7 +146,7 @@
 .lg #ibx h2{grid-column:1/-1;margin:0}
 .lg #ibx .ib-card{margin:0}
 .lg .home-g .card,.lg .home-d .card{margin:0;border-radius:14px;padding:14px 16px}
-.lg .home-d{padding-top:14px}.lg .home-d .card{max-width:640px;margin-bottom:10px}
+.lg .home-d{padding-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;align-items:start}.lg .home-d>:not(.card){grid-column:1/-1;margin:0}
 .lg .home-e{padding:12vh 0;text-align:center;max-width:none!important}
 .lg .home-e b{font-size:19px}
 
