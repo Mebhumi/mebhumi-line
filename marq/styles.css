@@ -9,6 +9,7 @@ h1,h2,p{margin:0}h1{font-size:25px;line-height:1.25;font-weight:700}h2{font-size
 /* cover */
 #cover{position:fixed;inset:0;z-index:50;background:var(--navy);color:#fff;padding:max(64px,env(safe-area-inset-top)) 7vw max(48px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-between;transition:opacity .25s}
 #cover.go{opacity:0;pointer-events:none}#cover img{max-width:46vw;height:auto}.cv-main p{font-size:clamp(18px,2.2vw,26px);padding-top:14px}
+.tagline{font-family:"IBM Plex Serif",Georgia,serif;font-weight:600}.tagline b{font-weight:600;color:#c9a24b}
 .cv-name{font-size:clamp(64px,10vw,120px);line-height:1;font-weight:700}.cv-name span{font-size:.43em;font-weight:600;color:var(--gold)}
 .cv-bar{height:6px;border-radius:6px;background:#31466B;overflow:hidden}.cv-bar i{display:block;height:100%;width:40%;border-radius:6px;background:var(--gold);animation:run 1.3s ease-in-out infinite}#cv-say{padding-top:14px;color:#C6CDDA}
 @keyframes run{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
