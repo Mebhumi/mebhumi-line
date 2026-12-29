@@ -335,7 +335,7 @@ function loadQueue() {
     }).join('') : '';
     var list0 = LG ? $('#ql') : null, top0 = list0 ? list0.scrollTop : 0, q0 = LG && $('#q') ? $('#q').value : '';
     (LG ? $('#cases') : $('#view')).innerHTML = (LG ? '<div class="cl-h"><h1>Queue</h1><button class="icon" id="q-new" aria-label="Refresh" title="Refresh">' + ico('again') + '</button></div>' : '') + (stale ? T('<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>') : '') + (LG ? '' : '<div id="ibx"></div>') +
-      T('<input id="q" type="search" placeholder="' + (LG ? 'ค้นหาเคส ทุกประเภท' : 'ค้นหารหัสเคสหรือคำถาม ทุกประเภท') + '" aria-label="ค้นหาเคส" style="margin-bottom:8px">') +
+      '<input id="q" type="search" placeholder="' + (LG ? T('ค้นหาเคส ทุกประเภท') : T('ค้นหารหัสเคสหรือคำถาม ทุกประเภท')) + T('" aria-label="ค้นหาเคส" style="margin-bottom:8px">') +
       '<div id="qbars">' + bars() + '</div>' +
       '<div id="ql">' + list(groups()) + '</div>' + (LG ? '' : '<div id="drafts"' + (S.qstate === 'closed' ? ' hidden' : '') + '>' + dr + '</div>');
     Splash.done();
