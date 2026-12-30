@@ -656,7 +656,7 @@ window.STRATCOM_EN = {
   "คัดลอกรหัสเครื่องด้านล่าง": "Copy the device ID below",
   "วางในแชต Stratcom กับ Claude แล้วพิมพ์ว่า ": "Paste it in the Stratcom chat with Claude and type ",
   "อนุมัติเครื่องนี้": "approve this device",
-  "เมื่อ Claude ตอบว่าอนุมัติแล้ว กลับมาที่หน้านี้ แอปจะเปิดให้เอง": "When Claude says it is approved, come back to this page and the app opens by itself",
+  "เมื่อ Claude ตอบว่าอนุมัติแล้ว กลับมาที่หน้านี้แล้วกด ": "When Claude says it is approved, come back to this page and press ",
   "สถานะ: ยังไม่ได้รับอนุมัติ": "Status: not approved yet",
   "ยังไม่ได้รับอนุมัติ ตรวจล่าสุด ": "Not approved yet. Last checked at ",
   "ตรวจสถานะไม่ได้: ": "Could not check: ",

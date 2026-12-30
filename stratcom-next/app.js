@@ -153,7 +153,7 @@ function waitApproval() {
     var draw = function () {
       Splash.done(); marqFrame(false); setScr('sign');
       view(T('รออนุมัติเครื่องนี้'), AUTH.email, '<div class="pad wait">' + T('<p>ลงชื่อเข้าใช้สำเร็จแล้ว แต่เครื่องนี้ยังไม่ได้รับอนุมัติ ทำครั้งเดียวต่อเครื่อง</p>') +
-        T('<ol><li>คัดลอกรหัสเครื่องด้านล่าง</li><li>วางในแชต Stratcom กับ Claude แล้วพิมพ์ว่า <b>อนุมัติเครื่องนี้</b></li><li>เมื่อ Claude ตอบว่าอนุมัติแล้ว กลับมาที่หน้านี้ แอปจะเปิดให้เอง</li></ol>') +
+        T('<ol><li>คัดลอกรหัสเครื่องด้านล่าง</li><li>วางในแชต Stratcom กับ Claude แล้วพิมพ์ว่า <b>อนุมัติเครื่องนี้</b></li><li>เมื่อ Claude ตอบว่าอนุมัติแล้ว กลับมาที่หน้านี้แล้วกด <b>Check approval status</b></li></ol>') +
         '<p class="card wait-id">' + esc(AUTH.device) + '</p><button class="btn primary wide" id="wait-copy">Copy device ID</button><button class="btn wide" id="wait-check">Check approval status</button>' +
         '<p id="wait-say" role="status"></p>' +
         (DEV_KEPT ? '' : T('<p class="bad small">เบราว์เซอร์นี้ไม่เก็บข้อมูลของแอป รหัสจะเปลี่ยนทุกครั้งที่เปิด ให้เปิดในหน้าต่างปกติ ไม่ใช่หน้าต่างส่วนตัว แล้วใช้รหัสใหม่</p>')) +
@@ -168,14 +168,14 @@ function waitApproval() {
       var b = $('#wait-check'); if (b) { b.disabled = true; b.textContent = 'Checking…'; }
       hello().then(function (h) {
         busy = false;
-        if (h.approved) { WAITING = false; document.removeEventListener('visibilitychange', back); return done(h); }
+        if (h.approved) { WAITING = false; document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); return done(h); }
         said = T('ยังไม่ได้รับอนุมัติ ตรวจล่าสุด ') + nowText(); draw();
       }, function (e) {
         busy = false; draw(); say(T('ตรวจสถานะไม่ได้: ') + ((e && e.message) || T('เกิดข้อผิดพลาด')), true);
       });
     };
     var back = function () { if (document.visibilityState === 'visible' && Date.now() - at > 15000 && tokenLive()) check(); };
-    document.addEventListener('visibilitychange', back);
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
     draw();
   });
 }
@@ -318,7 +318,7 @@ var Splash = {
 window.marqEnter = function (device, name) { if (DEMO) return Promise.resolve({ session: 'x' }); return API.call('stratcomMarqCampaign', { op: 'enter', device: device, name: name }); };
 function marqFrame(on, id) {
   var f = $('#marqapp');
-  if (on && !f) { f = document.createElement('iframe'); f.id = 'marqapp'; f.title = 'Marq'; f.src = 'marq.html?in=stratcom&v=1798593935'; $('#view').after(f); f.addEventListener('load', function () { marqDress(); if (f.want) { f.contentWindow.MARQ_OPEN(f.want); f.want = ''; } }); }
+  if (on && !f) { f = document.createElement('iframe'); f.id = 'marqapp'; f.title = 'Marq'; f.src = 'marq.html?in=stratcom&v=1798594063'; $('#view').after(f); f.addEventListener('load', function () { marqDress(); if (f.want) { f.contentWindow.MARQ_OPEN(f.want); f.want = ''; } }); }
   if (f) f.hidden = !on; $('#view').hidden = on; marqMenu();
   if (on) { view('Marq', 'by MeBhumi', ''); Splash.done(); if (id && id !== 'campaigns') { id = decodeURIComponent(id); if (f.contentWindow && f.contentWindow.MARQ_OPEN) f.contentWindow.MARQ_OPEN(id); else f.want = id; } }
 }
