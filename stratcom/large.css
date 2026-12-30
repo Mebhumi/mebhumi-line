@@ -194,6 +194,7 @@
 .lg #pend[hidden]{display:none}
 .lg .up-gap,.lg .up-l,.lg .up-smp,.lg .up-sk i{border-radius:var(--r)}
 .lg .up-l{overflow:hidden}
+.lg .up-gh{border-radius:var(--r)}.lg .up-gh:not(:last-child){border-radius:var(--r) var(--r) 0 0}.lg .up-gh+.up-l{border-radius:0 0 var(--r) var(--r)}
 .lg[data-scr=upskill] #view{padding-bottom:0}
 .lg[data-scr=upskill] #toast{bottom:calc(var(--upb,0px) + 14px)}
 .lg .up-foot{gap:8px}
