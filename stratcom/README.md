@@ -18,7 +18,7 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - On large screens Stratcom's sidebar lists Marq's menu. It reads the buttons `nav .it[data-a^="go|"]` in the iframe (text, count, `aria-current`) and presses them. Keep those selectors.
 
 ## Upskill page (replaces Outbox)
-- The page prepares an order and copies it. It sends nothing, and no text or state on it may say that anything was sent, queued or done.
+- The page writes an order and copies it. It sends nothing. A line at the top of the list and the steps in the pop-up say that no work has started until the order is pasted and sent in the chat; keep both until the page can really send, and never say that anything was sent, queued or done.
 - This repository is public. The skill list, reasons, sources and dates come from the server only, by `stratcomUpskillSkills()`, behind the sign-in and the approved device. Never write them into this folder; `?demo=1` uses made-up names.
 - The call answers `{skills: [{id, group, name, why, note, feed[], gaps[], gap_n, after[], asof, you, rank, need: 'file'|'', need_text, order_note, read_on}], chat}`; a key with `_en` holds the English text. `rank` puts a skill in "Upskill first". An unknown `group` lands in "Other", so no skill is ever hidden. The groups are named in `UP_GROUPS`.
 - The last list is kept on the device for reading offline. When the newest cannot be read the page says so and offers Try again.

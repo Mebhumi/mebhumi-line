@@ -192,14 +192,14 @@
 /* ---- Upskill: list and skill side by side from 1000 px, one after the other below ---- */
 .lg #pend{display:block;width:100%;min-height:44px;margin-bottom:8px;border-radius:var(--r);font-size:14px}
 .lg #pend[hidden]{display:none}
-.lg .up-gap,.lg .up-l,.lg .up-smp,.lg .up-sk i{border-radius:var(--r)}
+.lg .up-gap,.lg .up-l,.lg .up-steps,.lg .up-smp,.lg .up-sk i{border-radius:var(--r)}
 .lg .up-l{overflow:hidden}
 .lg .up-gh{border-radius:var(--r)}.lg .up-gh:not(:last-child){border-radius:var(--r) var(--r) 0 0}.lg .up-gh+.up-l{border-radius:0 0 var(--r) var(--r)}
 .lg[data-scr=upskill] #view{padding-bottom:0}
 .lg[data-scr=upskill] #toast{bottom:calc(var(--upb,0px) + 14px)}
 .lg .up-foot{gap:8px}
 .lg #up-bar,.lg .up-foot{margin-left:-24px;margin-right:-24px;padding-left:24px;padding-right:24px}
-.lg .up-tabs.tabs.sub,.lg .up-mode.tabs.sub{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lg .up-tabs.tabs.sub{grid-template-columns:repeat(2,minmax(0,1fr))}
 .lg .up-feed,.lg .up-why,.lg .up-gap{max-width:76ch}
 .lg[data-scr=upskill] .kv{max-width:820px}
 @media(min-width:1000px){

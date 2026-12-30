@@ -2777,7 +2777,7 @@ function pendSheet() {
 /* ---------- Upskill ----------
    Tick skills, then copy one order to paste to Claude. Nothing is sent from here, and the page says so.
    The list comes from the server behind the sign-in (stratcomUpskillSkills) and is never written in this public file. See README. */
-var UP = { d: null, id: '', tab: 'all', q: '', sel: {}, shut: {}, h: {}, key: '', scroll: 0, mode: 'update', focus: '' };
+var UP = { d: null, id: '', tab: 'all', q: '', sel: {}, shut: {}, h: {}, key: '', scroll: 0, mode: 'update', focus: '', copied: null };
 var UP_GROUPS = [['home', T('ที่อยู่อาศัยและที่ดิน')], ['income', T('อสังหาฯ เชิงพาณิชย์')], ['own', T('คลังข้อมูลของคุณ')], ['law', T('กฎหมายและเกณฑ์')], ['value', T('ประเมินมูลค่าและการเงิน')], ['work', T('ขั้นตอนทำงาน')], ['style', T('ภาษาและรูปแบบ')], ['', T('หมวดอื่น')]];
 function upT(o, k) { return (LANG === 'en' && o[k + '_en']) || o[k] || ''; }
 function upL(o, k) { var l = (LANG === 'en' && o[k + '_en']) || o[k]; return Array.isArray(l) ? l : []; }
@@ -2823,7 +2823,14 @@ function upRowHtml(s, sel) {
 }
 function upTopHtml() {
   var stale = UP.err || (!DEMO && !navigator.onLine);
-  return stale ? '<div class="banner warn" role="status">' + T('อ่านรายการล่าสุดไม่ได้ กำลังแสดงรายการที่เก็บไว้ในเครื่อง ยังเลือกและคัดลอกคำสั่งได้') + (navigator.onLine ? ' <button class="btn" data-a="again">Try again</button>' : '') + '</div>' : '';
+  return (stale ? '<div class="banner warn" role="status">' + T('อ่านรายการล่าสุดไม่ได้ กำลังแสดงรายการที่เก็บไว้ในเครื่อง ยังเลือกและคัดลอกคำสั่งได้') + (navigator.onLine ? ' <button class="btn" data-a="again">Try again</button>' : '') + '</div>' : '') + upWayHtml();
+}
+/* This version cannot start work. Say so where he looks before and after pressing, not only inside the pop-up. */
+function upChat(cls, attr) { return '<a class="btn ' + cls + '" target="_blank" rel="noopener" href="' + esc(UP.d.chat || 'https://claude.ai/messages') + '"' + (attr || '') + '>Open Claude</a>'; }
+function upWayHtml() {
+  var c = UP.copied; if (!UP.d.skills.length) return '';
+  return c ? '<div class="banner warn up-way" role="status"><b>' + T('คัดลอกคำสั่งแล้ว แต่ยังไม่มีงานเริ่ม') + '</b><span>' + esc(upN(c.n)) + ' · ' + esc(c.at) + '<br>' + T('วางในแชต upskill แล้วกดส่ง งานจึงเริ่ม ผลจะอยู่ในแชตนั้น') + '</span><span class="row">' + upChat('gold') + '<button class="btn" data-a="sent">I have sent it</button></span></div>'
+    : '<div class="banner warn up-way"><b>' + T('หน้านี้ยังเริ่มงานเองไม่ได้') + '</b><span>' + T('คัดลอกคำสั่ง แล้ววางในแชต upskill และกดส่ง งานจึงเริ่ม') + '</span></div>';
 }
 function upTabsHtml() {
   var r = UP.d.skills.filter(function (s) { return s.rank; }).length; if (!r) return '';
@@ -2846,7 +2853,7 @@ function upListHtml(sel) {
 function upBarHtml() {
   var n = upPicked().length; if (!UP.d.skills.length) return '';
   var shown = upShown(), out = upPicked().filter(function (s) { return shown.indexOf(s) < 0; }).length;
-  return '<div class="row between up-say" aria-live="polite"><span>' + (n ? '<b>' + T('เลือกแล้ว ') + n + '</b>' + (out ? ' <span class="muted">· ' + T('ไม่ได้อยู่ในรายการนี้ ') + out + '</span>' : '') : '<span class="muted">' + T('ติ๊กสกิลที่ต้องการ แล้วคัดลอกคำสั่งไปวางในแชต') + '</span>') + '</span>' + (n ? '<button class="linkbtn" data-a="clear">Clear</button>' : '') + '</div><button class="sq main" data-a="order"' + (n ? '' : ' disabled') + '>Prepare order' + (n ? ' · ' + n : '') + '</button>';
+  return '<div class="row between up-say" aria-live="polite"><span>' + (n ? '<b>' + T('เลือกแล้ว ') + n + '</b>' + (out ? ' <span class="muted">· ' + T('ไม่ได้อยู่ในรายการนี้ ') + out + '</span>' : '') : '<span class="muted">' + T('ติ๊กสกิลที่ต้องการ') + '</span>') + '</span>' + (n ? '<button class="linkbtn" data-a="clear">Clear</button>' : '') + '</div><button class="sq main" data-a="order"' + (n ? '' : ' disabled') + '>Write order' + (n ? ' · ' + n : '') + '</button>';
 }
 /* ---- one skill ---- */
 function upDetailHtml(s) {
@@ -2857,7 +2864,7 @@ function upDetailHtml(s) {
     (gaps.length ? '<div class="up-gap"><b>' + T('จุดที่เคสของคุณเคยขาด') + (s.gap_n ? ' ' + s.gap_n + ' ' + T('ครั้ง') : '') + '</b><ul class="full-list">' + gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' : '') +
     (feed.length ? '<h2>' + T('แหล่งที่ควรค้น ตามลำดับ') + '</h2><ol class="up-feed">' + feed.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol>' : '') +
     '<h2>' + T('ข้อมูลสกิล') + '</h2>' + kv(T('ความรู้ตอนนี้'), upT(s, 'asof') || T('ไม่ทราบ')) + kv(T('คุณตัดสิน'), upT(s, 'you')) + kv(T('สกิลที่ต้องตรวจตาม'), upL(s, 'after').join(', ')) + kv(T('อ่านข้อมูลนี้เมื่อ'), upDate(s.read_on) || T('ไม่ทราบ')) +
-    '<div class="up-foot"><button class="sq ghost" data-a="flip">' + (on ? 'Remove from selection' : 'Select') + '</button><button class="sq ' + (upWide() ? 'ghost' : 'main') + ' grow" data-a="one">Prepare order' + (upWide() ? ': ' + esc(s.id) : '') + '</button></div>';
+    '<div class="up-foot"><button class="sq ghost" data-a="flip">' + (on ? 'Remove from selection' : 'Select') + '</button><button class="sq ' + (upWide() ? 'ghost' : 'main') + ' grow" data-a="one">Write order' + (upWide() ? ': ' + esc(s.id) : '') + '</button></div>';
 }
 /* ---- drawing: only the parts that changed, so typing, scrolling and focus stay where they are ---- */
 function upPut(id, html) {
@@ -2910,6 +2917,7 @@ function upClick(e) {
   if (a === 'fold') { UP.shut[arg] = !UP.shut[arg]; return drawUpskill(); }
   if (a === 'again') { b.disabled = true; return showUpskill(UP.id); }
   if (a === 'noq') { UP.q = ''; $('#up-q').value = ''; $('#up-q').focus(); return drawUpskill(); }
+  if (a === 'sent') { UP.copied = null; return drawUpskill(); }
   if (a === 'clear') { UP.sel = {}; return drawUpskill(); }
   if (a === 'order') return upOrderSheet(upPicked());
   if (a === 'one' && s) return upOrderSheet([s]);
@@ -2930,23 +2938,23 @@ function upOrderSheet(l) {
   var one = l.length === 1 ? l[0] : null, file = l.filter(function (s) { return s.need === 'file'; }), gaps = one ? upL(one, 'gaps') : [], key = l.map(function (s) { return s.id; }).join();
   if (UP.forIds !== key) { UP.forIds = key; UP.focus = ''; }   // a focus typed for other skills must not slip into this order
   $('#toast').innerHTML = '';
-  sheet('<h2>' + T('คำสั่งสำหรับ ') + (one ? esc(one.id) : upN(l.length)) + '</h2><div class="tabs sub up-mode" role="radiogroup" aria-label="' + T('ให้ Claude ทำอะไร') + '"><button role="radio" data-m="check">Check</button><button role="radio" data-m="update">Upskill</button></div><p class="small muted" id="up-what"></p>' +
+  sheet('<h2>' + T('คำสั่งสำหรับ ') + (one ? esc(one.id) : upN(l.length)) + '</h2><ol class="up-steps" id="up-steps"></ol>' +
+    '<p class="up-lab" id="up-ml">' + T('ให้ Claude ทำอะไร') + '</p><div class="up-pick" role="radiogroup" aria-labelledby="up-ml">' + [['update', T('หาของใหม่และเสนอสิ่งที่ควรแก้'), T('รอคุณอนุมัติก่อนแก้สกิลเสมอ')], ['check', T('เช็กอย่างเดียว'), T('บอกว่ามีของใหม่ไหม ไม่แก้สกิล')]].map(function (m) { return '<label><input type="radio" name="up-m" value="' + m[0] + '"' + (UP.mode === m[0] ? ' checked' : '') + '><span><b>' + m[1] + '</b><small>' + m[2] + '</small></span></label>'; }).join('') + '</div>' +
     (file.length ? '<div class="banner warn">' + T('แนบไฟล์ของคุณไปพร้อมคำสั่งด้วย: ') + esc(file.map(function (s) { return s.id; }).join(', ')) + '</div>' : '') +
     '<label class="f">' + T('อยากให้เน้นเรื่องไหน (ไม่ใส่ก็ได้)') + '<textarea id="up-focus" rows="2" maxlength="500" placeholder="' + T('เช่น ประกาศที่ออกปีนี้') + '">' + esc(UP.focus) + '</textarea></label>' +
     (gaps.length ? '<div class="up-chips">' + gaps.map(function (g) { return '<button class="chip dash" data-gap="' + esc(g) + '">+ ' + esc(g) + '</button>'; }).join('') + '</div>' : '') +
-    '<label class="f">' + T('ข้อความที่จะคัดลอก') + '<textarea id="up-text" rows="6" readonly></textarea></label>' +
-    '<div class="sheet-foot"><p id="up-said" role="status" hidden></p><button class="btn primary wide" id="up-copy">Copy order</button><a class="btn gold wide" id="up-open" target="_blank" rel="noopener" hidden href="' + esc(UP.d.chat || 'https://claude.ai/messages') + '">Open Claude</a><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button></div>');
+    '<label class="f">' + T('ข้อความที่จะคัดลอก') + '<textarea id="up-text" rows="4" readonly></textarea></label>' +
+    '<div class="sheet-foot"><p id="up-said" role="status" hidden></p><button class="btn primary wide" id="up-copy">Copy order</button>' + upChat('gold wide', ' id="up-open" hidden') + '<button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button></div>');
   var t = $('#up-text'), f = $('#up-focus'), said = $('#up-said'), b = $('#up-copy');
-  var draw = function () {
-    $$('[data-m]').forEach(function (x) { var on = x.getAttribute('data-m') === UP.mode; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
-    $('#up-what').textContent = UP.mode === 'update' ? T('หาของใหม่ เทียบกับของเดิม แล้วรอคุณอนุมัติก่อนแก้สกิล') : T('แค่ดูว่ามีของใหม่ไหม ไม่แก้สกิล');
-    t.value = upOrder(l, UP.mode, f.value.trim()); said.hidden = true; b.textContent = 'Copy order'; b.className = 'btn primary wide'; $('#up-open').hidden = true;
+  var steps = function (done) {
+    $('#up-steps').innerHTML = [T('คัดลอกคำสั่งนี้'), T('เปิดแชต upskill ใน Claude'), T('วางแล้วกดส่ง งานจึงเริ่ม')].map(function (x, i) { var ok = done && !i; return '<li' + (ok ? ' class="ok"' : '') + '><i aria-hidden="true">' + (ok ? '✓' : i + 1) + '</i>' + x + '</li>'; }).join('');
   };
-  $$('[data-m]').forEach(function (x) { x.onclick = function () { UP.mode = x.getAttribute('data-m'); draw(); }; });
+  var draw = function () { t.value = upOrder(l, UP.mode, f.value.trim()); said.hidden = true; b.textContent = 'Copy order'; b.className = 'btn primary wide'; $('#up-open').hidden = true; steps(false); };
+  $$('[name=up-m]').forEach(function (x) { x.onchange = function () { UP.mode = x.value; draw(); }; });
   $$('[data-gap]').forEach(function (x) { x.onclick = function () { f.value = (f.value.trim() ? f.value.trim() + '\n' : '') + x.getAttribute('data-gap'); UP.focus = f.value; x.hidden = true; draw(); }; });
   f.oninput = function () { UP.focus = f.value; draw(); }; draw();
   b.onclick = function () {
-    var ok = function () { said.className = ''; said.innerHTML = '<b>' + T('คัดลอกแล้ว ยังไม่ได้ส่ง') + '</b><br>' + T('เปิดแชต upskill ใน Claude วางข้อความ แล้วกดส่ง'); b.textContent = 'Copy again'; b.className = 'btn wide'; $('#up-open').hidden = false; said.hidden = false; };
+    var ok = function () { said.className = ''; said.innerHTML = '<b>' + T('คัดลอกแล้ว แต่ยังไม่มีงานเริ่ม') + '</b><br>' + T('เปิดแชต upskill วางข้อความ แล้วกดส่ง'); steps(true); UP.copied = { n: l.length, at: new Date().toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'th-TH', { hour: '2-digit', minute: '2-digit' }) }; drawUpskill(); b.textContent = 'Copy again'; b.className = 'btn wide'; $('#up-open').hidden = false; said.hidden = false; };
     var bad = function () { t.focus(); t.select(); var done = false; try { done = document.execCommand('copy'); } catch (e) { /* the text stays selected */ } if (done) return ok(); said.className = 'bad'; said.textContent = T('เครื่องนี้ไม่ให้แอปคัดลอก ข้อความถูกเลือกไว้แล้ว ให้กดคัดลอกเอง'); said.hidden = false; };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(ok, bad); else bad();
   };
