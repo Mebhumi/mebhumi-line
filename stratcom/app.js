@@ -2945,22 +2945,33 @@ function upSrcHtml(x) {
   var l = (x.src || []).map(function (s) { var n = esc(s.name || T('ไม่ระบุชื่อแหล่ง')), u = UP_URL.test(s.url || '') ? s.url : ''; return (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + n + '</a>' : n) + ' · ' + (upDate(s.date) || T('ไม่ระบุวันที่')) + (s.rank ? ' · ' + T('แหล่งลำดับ ') + esc(s.rank) : ''); });
   return l.length ? '<div class="small muted up-src">' + l.join('<br>') + '</div>' : '';
 }
+/* Old and new values. "Name 112; Name 64" on both sides with the same names becomes a table, any other long list becomes lines. */
+function upValHtml(x) {
+  var o = up2(x.old), n = up2(x.new), cut = function (v) { return v.split(/;\s+/).filter(String); }, a = cut(o), b = cut(n), one = function (t) { return /^(.+?)\s+([\d,.]+%?)(?:\s+\((.+)\))?$/.exec(t); };
+  if (!o && !n) return '';
+  if (a.length < 2 && b.length < 2) return '<div class="up-ch">' + (o ? (x.options || []).length ? '<span class="was">' + esc(o) + '</span> → ' : '<s>' + esc(o) + '</s> ' : '') + (n ? '<span>' + esc(n) + '</span>' : '') + '</div>';
+  var pa = a.map(one), pb = b.map(one), val = function (m) { return esc(m[2]) + (m[3] ? '<small>' + esc(m[3]) + '</small>' : ''); };
+  if (a.length === b.length && pa.every(function (m, i) { return m && pb[i] && m[1] === pb[i][1]; }))
+    return '<table class="up-tb"><thead><tr><th scope="col">' + T('โครงการหรือรายการ') + '</th><th scope="col">' + T('ค่าเดิม') + '</th><th scope="col">' + T('ค่าใหม่') + '</th></tr></thead><tbody>' + pa.map(function (m, i) { return '<tr><th scope="row">' + esc(m[1]) + '</th><td>' + val(m) + '</td><td><b>' + val(pb[i]) + '</b></td></tr>'; }).join('') + '</tbody></table>';
+  var list = function (t, l) { return l.length ? (o && n ? '<div class="small muted">' + t + '</div>' : '') + '<ul class="full-list up-ls">' + l.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>' : ''; };
+  return list(T('ค่าเดิม'), a) + list(T('ค่าใหม่'), b);
+}
 function upItemHtml(x, p, live) {
   var opt = x.options || [], why = upT(x, 'why');
-  return '<div class="up-c"><b>' + esc(upT(x, 'title')) + '</b>' + (opt.length ? '<div class="up-opts" role="radiogroup" aria-label="' + esc(upT(x, 'title')) + '">' + opt.map(function (o) { var on = p[x.id] === o.id, s = (x.src || [])[o.src]; return '<button class="up-opt' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '"' + (live ? '' : ' disabled') + ' data-a="pick|' + esc(x.id) + '|' + esc(o.id) + '"><b>' + esc(o.text) + '</b>' + (s ? '<span class="small muted">' + esc(s.name || '') + (s.date ? ' · ' + esc(upDate(s.date)) : '') + '</span>' : '') + (!x.must_choose && x.suggest === o.id ? '<span class="small up-sug">' + T('แนะนำตามลำดับแหล่งของคุณ') + '</span>' : '') + '</button>'; }).join('') + '</div>' + (p[x.id] || !live ? '' : '<div class="small bad up-need">' + T('ข้อนี้คุณต้องเลือกเอง') + '</div>')
-    : x.old || x.new ? '<div class="up-ch">' + (x.old ? '<s>' + esc(x.old) + '</s> ' : '') + (x.new ? '<span>' + esc(x.new) + '</span>' : '') + '</div>' : '') + (why ? '<div class="small">' + esc(why) + '</div>' : '') + upSrcHtml(x) + '</div>';
+  return '<div class="up-c"><b>' + esc(upT(x, 'title')) + '</b>' + upValHtml(x) + (opt.length ? '<div class="up-opts" role="radiogroup" aria-label="' + esc(upT(x, 'title')) + '">' + opt.map(function (o) { var on = p[x.id] === o.id, s = (x.src || [])[o.src]; return '<button class="up-opt' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '"' + (live ? '' : ' disabled') + ' data-a="pick|' + esc(x.id) + '|' + esc(o.id) + '"><b>' + esc(up2(o.text)) + '</b>' + (s ? '<span class="small muted">' + esc(s.name || '') + (s.date ? ' · ' + esc(upDate(s.date)) : '') + '</span>' : '') + (!x.must_choose && x.suggest === o.id ? '<span class="small up-sug">' + T('แนะนำตามลำดับแหล่งของคุณ') + '</span>' : '') + '</button>'; }).join('') + '</div>' + (p[x.id] || !live ? '' : '<div class="small bad up-need">' + T('ข้อนี้คุณต้องเลือกเอง') + '</div>')
+    : '') + (why ? '<div class="small">' + esc(why) + '</div>' : '') + upSrcHtml(x) + '</div>';
 }
 function upReportHtml(r) {
   var f = upFull(r); if (f.wait) return '<p class="muted" role="status">' + T('กำลังเปิดรายงาน…') + '</p>';
   if (f.err || f.unreadable || !f.report) return '<div class="banner warn">' + esc(f.err || T('อ่านรายงานนี้ไม่ออก')) + ' <button class="btn" data-a="refull">Try again</button></div>';
-  var rep = f.report, p = upPicks(r, f), l = upItems(f), live = r.state === 'review', left = live ? upMiss(r, f) : 0, not = rep.not_checked || [], n = 0;
+  var rep = f.report, p = upPicks(r, f), l = upItems(f), live = r.state === 'review', left = live ? upMiss(r, f) : 0, not = rep.not_checked || [], also = (rep.impact || []).filter(function (i) { return i !== r.skill; }), n = 0;
   var part = function (id, t, x, open) { n += x.length; return x.length ? '<details class="info-box" data-d="' + id + '"' + (open ? ' open' : '') + '><summary>' + t + ' ' + x.length + '</summary><div>' + x.map(function (y) { return upItemHtml(y, live ? p : f.picks || {}, live); }).join('') + '</div></details>' : ''; }, of = function (k) { return l.filter(function (x) { return x.kind === k && !(x.options || []).length; }); };
   var pick = l.filter(function (x) { return (x.options || []).length; });
   return (upT(rep, 'summary') ? '<p class="up-why">' + esc(upT(rep, 'summary')) + '</p>' : '') + (not.length ? '<div class="banner warn"><b>' + T('สิ่งที่ยังไม่ได้ตรวจ') + '</b><ul class="full-list">' + not.map(function (x) { return '<li>' + esc(up2(x)) + '</li>'; }).join('') + '</ul></div>' : '') +
     (f.base && f.base.installed === false ? '<div class="banner warn">' + T('เทียบกับฉบับที่คุณอนุมัติแล้วแต่ยังไม่ได้ติดตั้ง') + (f.base.version ? ': ' + esc(f.base.version) : '') + '</div>' : '') +
     (pick.length ? '<h3 class="up-h3">' + (live ? T('ค่าที่ต้องเลือก') : T('ขัดกัน')) + ' ' + pick.length + (left ? ' <span class="small bad">' + T('เหลืออีก ') + left + '</span>' : '') + '</h3>' + pick.map(function (x) { return upItemHtml(x, live ? p : f.picks || {}, live); }).join('') : '') +
     part('c', T('เปลี่ยนค่า'), of('change').concat(of('conflict')), true) + part('a', T('เพิ่มใหม่'), of('add'), true) + part('s', T('พบแต่ไม่ใช้'), of('skip'), false) +
-    ((rep.impact || []).length ? '<p class="small muted">' + T('สกิลที่ควรตรวจตาม: ') + esc(rep.impact.join(', ')) + '</p>' : '') + (UP_FILE.test(rep.full_url || '') ? '<p><a href="' + esc(rep.full_url) + '" target="_blank" rel="noopener noreferrer">' + T('เปิดรายงานฉบับเต็ม') + '</a></p>' : '');
+    (also.length ? '<p class="small muted">' + T('สกิลที่ควรตรวจตาม: ') + esc(also.join(', ')) + '</p>' : '') + (UP_FILE.test(rep.full_url || '') ? '<p><a href="' + esc(rep.full_url) + '" target="_blank" rel="noopener noreferrer">' + T('เปิดรายงานฉบับเต็ม') + '</a></p>' : '');
 }
 function upYoursHtml(r) {
   var f = upFull(r), x = f.finish || {}, file = UP_FILE.test(x.file_url || '') ? x.file_url : '';

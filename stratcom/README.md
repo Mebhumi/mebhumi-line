@@ -25,6 +25,7 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - Orders are never kept on the device to be sent later. When an answer is lost, the page says that it is not certain and reads the list again.
 - Approve, Send back and Discard act on the report number he was looking at. "Use this version" is a second press, after the tests, and carries the version he saw.
 - A report comes from pages Claude read: always escape it, and make a link only of an `https://` address.
+- Old and new values show on every item, above the choices too. `Name 12; Name 34` on both sides with the same names is drawn as a table, any other `;` list as lines. A text written as `ไทย | English` shows one language.
 - The last list is kept on the device for reading offline. When the newest cannot be read the page says so and offers Try again.
 - Every list with a bulk action gets a checkbox per row, per group and for all, and only on rows it can act on. Ticks stay through tabs, search and opening a skill.
 - Work done offline in cases still waits and sends itself: the count beside Live shows only while something waits, red when a case was changed elsewhere meanwhile. `#outbox` opens the same list.
