@@ -46,6 +46,7 @@ function ownerName(k) { k = String(k || '').toLowerCase(); var o = OWNERS.filter
 function secKey(s) { return String((s && (s.p || s.step || s.name)) || '').toLowerCase(); }
 
 /* ---------- local storage: IndexedDB key-value + outbox (falls back to memory) ---------- */
+var DB_MEM = false;   // true when this browser gives the app no storage and everything stays in memory
 var DB = (function () {
   var mem = {}, dbp = null;
   function open() {
@@ -63,7 +64,7 @@ var DB = (function () {
   /* op: 'get' | 'put' | 'delete'. Falls back to memory when IndexedDB is missing. */
   function run(op, k, v) {
     return open().then(function (db) {
-      if (!db) { if (op === 'get') return mem[k] === undefined ? null : mem[k]; if (op === 'put') mem[k] = v; else delete mem[k]; return null; }
+      if (!db) { DB_MEM = true; if (op === 'get') return mem[k] === undefined ? null : mem[k]; if (op === 'put') mem[k] = v; else delete mem[k]; return null; }
       return new Promise(function (res, rej) {
         var t = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite'), s = t.objectStore('kv');
         var q = op === 'get' ? s.get(k) : op === 'put' ? s.put(v, k) : s.delete(k);
@@ -72,7 +73,7 @@ var DB = (function () {
       });
     });
   }
-  return { get: function (k) { return run('get', k); }, set: function (k, v) { return run('put', k, v); }, del: function (k) { return run('delete', k); } };
+  return { mem: function () { return DB_MEM; }, get: function (k) { return run('get', k); }, set: function (k, v) { return run('put', k, v); }, del: function (k) { return run('delete', k); } };
 })();
 
 /* ---------- sign-in and device ---------- */
@@ -81,12 +82,18 @@ function deviceName() {
   var u = navigator.userAgent;
   return /Android/.test(u) ? 'Android' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Macintosh/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'อุปกรณ์';
 }
+/* The ID an approval belongs to. Kept in two places, so it stays the same if the browser loses one of them;
+   DEV_KEPT = false when neither keeps it (the ID would then change each time the app opens). */
+var DEV_KEPT = true, DEV_KEY = DEMO ? 'st-device-demo' : 'st-device';
 function deviceId() {
-  return DB.get('device').then(function (d) {
-    if (d) return d;
-    var a = new Uint8Array(18); crypto.getRandomValues(a);
-    d = { Android: 'and_', iPad: 'ipad_', iPhone: 'iph_', Mac: 'mac_' }[deviceName()] || 'dev_'; d += Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-    return DB.set('device', d).then(function () { return d; });
+  var ls = function (v) { try { if (v) localStorage.setItem(DEV_KEY, v); return localStorage.getItem(DEV_KEY) || ''; } catch (e) { return ''; } };
+  return DB.get('device').catch(function () { return ''; }).then(function (d) {
+    d = d || ls();
+    if (!d) {
+      var a = new Uint8Array(18); crypto.getRandomValues(a);
+      d = { Android: 'and_', iPad: 'ipad_', iPhone: 'iph_', Mac: 'mac_' }[deviceName()] || 'dev_'; d += Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    }
+    return DB.set('device', d).then(function () { return !DB.mem(); }, function () { return false; }).then(function (ok) { DEV_KEPT = ls(d) === d || ok; return d; });
   });
 }
 function loadGis() {
@@ -130,6 +137,49 @@ function hello() {
     if (h.session) { AUTH.session = h.session; AUTH.token = ''; keep.push(DB.set('session', h.session)); }   // the Google token lasts an hour; the session key is used from now on
     return Promise.all(keep).then(function () { return h; });
   });
+}
+
+/* A new device waits here until it is approved. Opening or checking never approves it: the ID goes to Claude, who approves it on Top's word.
+   Checks run with the sign-in already made, on the button and when the app comes back to the front; never on a timer, because each
+   check writes the device list on the server and could overwrite an approval made in the same moment. */
+var WAITING = false;
+function waitApproval() {
+  WAITING = true;
+  return new Promise(function (done) {
+    var busy = false, at = Date.now(), said = '';
+    var icon = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    var draw = function () {
+      Splash.done(); marqFrame(false); setScr('sign');
+      view(T('รออนุมัติเครื่องนี้'), AUTH.email, '<div class="pad wait">' + T('<p>ลงชื่อเข้าใช้สำเร็จแล้ว แต่เครื่องนี้ยังไม่ได้รับอนุมัติ ทำครั้งเดียวต่อเครื่อง</p>') +
+        T('<ol><li>คัดลอกรหัสเครื่องด้านล่าง</li><li>วางในแชต Stratcom กับ Claude แล้วพิมพ์ว่า <b>อนุมัติเครื่องนี้</b></li><li>เมื่อ Claude ตอบว่าอนุมัติแล้ว กลับมาที่หน้านี้แล้วกด <b>Check approval status</b></li></ol>') +
+        '<p class="card wait-id">' + esc(AUTH.device) + '</p><button class="btn primary wide" id="wait-copy">Copy device ID</button><button class="btn wide" id="wait-check">Check approval status</button>' +
+        '<p id="wait-say" role="status"></p>' +
+        (DEV_KEPT ? '' : T('<p class="bad small">เบราว์เซอร์นี้ไม่เก็บข้อมูลของแอป รหัสจะเปลี่ยนทุกครั้งที่เปิด ให้เปิดในหน้าต่างปกติ ไม่ใช่หน้าต่างส่วนตัว แล้วใช้รหัสใหม่</p>')) +
+        (icon ? '' : T('<p class="small muted">ถ้าจะใช้แอปจากไอคอน ให้เปิดจากไอคอนแล้วส่งรหัสที่ขึ้นในนั้น เพราะแอปจากไอคอนกับหน้าเว็บนี้อาจได้รหัสคนละตัว</p>')) + '</div>');
+      $('#wait-copy').onclick = function () { navigator.clipboard.writeText(AUTH.device).then(function () { toast(T('คัดลอกแล้ว')); }, function () { toast(T('คัดลอกไม่ได้')); }); };
+      $('#wait-check').onclick = check;
+      say(said || T('สถานะ: ยังไม่ได้รับอนุมัติ'));
+    };
+    var say = function (t, bad) { said = t; var n = $('#wait-say'); if (n) { n.textContent = t; n.className = bad ? 'bad' : ''; } };
+    var check = function () {
+      if (busy) return; busy = true; at = Date.now();
+      var b = $('#wait-check'); if (b) { b.disabled = true; b.textContent = 'Checking…'; }
+      hello().then(function (h) {
+        busy = false;
+        if (h.approved) { WAITING = false; document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); return done(h); }
+        said = T('ยังไม่ได้รับอนุมัติ ตรวจล่าสุด ') + nowText(); draw();
+      }, function (e) {
+        busy = false; draw(); say(T('ตรวจสถานะไม่ได้: ') + ((e && e.message) || T('เกิดข้อผิดพลาด')), true);
+      });
+    };
+    var back = function () { if (document.visibilityState === 'visible' && Date.now() - at > 15000 && tokenLive()) check(); };
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
+    draw();
+  });
+}
+/* Is the Google sign-in made in this window still good? It lasts an hour; after that only the button asks for it again. */
+function tokenLive() {
+  try { return JSON.parse(atob(AUTH.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 > Date.now() + 30000; } catch (e) { return false; }
 }
 
 /* ---------- server calls (the same functions google.script.run calls in the Hub) ---------- */
@@ -271,6 +321,7 @@ function marqFrame(on, id) {
   if (on) { view('Marq', 'by MeBhumi', ''); Splash.done(); if (id && id !== 'campaigns') { id = decodeURIComponent(id); if (f.contentWindow && f.contentWindow.MARQ_OPEN) f.contentWindow.MARQ_OPEN(id); else f.want = id; } }
 }
 function route() {
+  if (WAITING) return;   // nothing opens before the device is approved
   var p = location.hash.slice(1).split('/');
   setScr(p[0] || 'queue');
   marqFrame(p[0] === 'marq', p[1]);
@@ -2899,16 +2950,9 @@ function start() {
       if (AUTH.session) { Splash.say('Opening your queue…'); return hello(); }   // remembered: no Google sign-in
       return signIn().then(hello);
     }).then(function (h) {
-      if (!h.approved) {
-        Splash.done();
-        setScr('sign');
-        view(T('รออนุมัติเครื่องนี้'), h.email, '<div class="pad">' + T('<p>ลงชื่อเข้าใช้แล้ว เหลือให้คุณอนุมัติเครื่องนี้ครั้งเดียว</p><p>ส่งรหัสนี้ให้ Claude ในแชต Stratcom แล้วบอกว่าอนุมัติ จากนั้นกดปุ่มด้านล่าง</p>') + '<p class="card" style="word-break:break-all;font-weight:600">' + esc(d) + '</p><button class="btn wide" id="wait-copy">Copy device ID</button><button class="btn primary wide" style="margin-top:8px" onclick="location.reload()">Approved · Reopen</button></div>');
-        $('#wait-copy').onclick = function () { navigator.clipboard.writeText(d).then(function () { toast(T('คัดลอกแล้ว')); }, function () { toast(T('คัดลอกไม่ได้')); }); };
-        throw { code: 'waiting' };
-      }
+      if (!h.approved) return waitApproval();
     });
   }).then(function () { if (!location.hash) location.hash = 'queue'; else route(); Outbox.flush(); if (location.hash.indexOf('#outbox') === 0 || location.hash.indexOf('#settings') === 0) Splash.done(); }, function (e) {
-    if (e && e.code === 'waiting') return;
     Splash.done();
     view(T('เปิด Stratcom ไม่ได้'), '', '<p class="pad bad">' + esc((e && e.message) || T('เกิดข้อผิดพลาด')) + '</p>');
   });
