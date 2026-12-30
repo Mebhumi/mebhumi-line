@@ -18,10 +18,14 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - On large screens Stratcom's sidebar lists Marq's menu. It reads the buttons `nav .it[data-a^="go|"]` in the iframe (text, count, `aria-current`) and presses them. Keep those selectors.
 
 ## Upskill page (replaces Outbox)
-- The page writes an order and copies it. It sends nothing. A line at the top of the list and the steps in the pop-up say that no work has started until the order is pasted and sent in the chat; keep both until the page can really send, and never say that anything was sent, queued or done.
-- This repository is public. The skill list, reasons, sources and dates come from the server only, by `stratcomUpskillSkills()`, behind the sign-in and the approved device. Never write them into this folder; `?demo=1` uses made-up names.
-- The call answers `{skills: [{id, group, name, why, note, feed[], gaps[], gap_n, after[], asof, you, rank, need: 'file'|'', need_text, order_note, read_on}], chat}`; a key with `_en` holds the English text. `rank` puts a skill in "Upskill first". An unknown `group` lands in "Other", so no skill is ever hidden. The groups are named in `UP_GROUPS`.
+- The server decides what the page can do. `on: false` (now): tick, copy one order, paste it in the chat. A line at the top and the steps in the pop-up say that no work has started until it is pasted and sent; keep both. `on: true`: the button sends the order. Never show the sending button from anything but `on`, and never say that something was sent, working or done unless a run from the server says so.
+- This repository is public. The skill list, reasons, sources, runs and reports come from the server only, behind the sign-in and the approved device. Never write them into this folder; `?demo=1` uses made-up names.
+- `stratcomUpskillSkills()` answers `{skills: [{id, group, name, why, note, feed[], gaps[], gap_n, after[], asof, you, rank, need, need_text, order_note, read_on, order_kind, lock, closed_why, inbox}], chat, on, max, round, now, runs[]}`; a key with `_en` holds the English text. `lock` empty = can be ordered, else `open`, `pending`, `file`, `none` or `closed`. An unknown `group` lands in "Other", so no skill is ever hidden.
+- `runs` = the newest run of each skill `{run_id, order_id, seq, skill, mode, state, state_at, wake, stuck, step, n, kind, version, prev, ...}`. The report comes with `stratcomUpskillRun({run_id})`. Presses: `stratcomUpskillOrder`, `Wake`, `Stop`, `Decide`, `Use`, `Back`, `Installed`; each answers with the whole list again. Server code and rules: `StratcomUpskill.gs` in the Apps Script project.
+- Orders are never kept on the device to be sent later. When an answer is lost, the page says that it is not certain and reads the list again.
+- Approve, Send back and Discard act on the report number he was looking at. "Use this version" is a second press, after the tests, and carries the version he saw.
+- A report comes from pages Claude read: always escape it, and make a link only of an `https://` address.
 - The last list is kept on the device for reading offline. When the newest cannot be read the page says so and offers Try again.
-- Every list with a bulk action gets a checkbox per row, per group and for all. Ticks stay through tabs, search and opening a skill.
-- Work done offline still waits and sends itself: the count beside Live shows only while something waits, red when a case was changed elsewhere meanwhile. `#outbox` opens the same list.
-- `?demo=1&up=empty` and `?demo=1&up=err` show the other states.
+- Every list with a bulk action gets a checkbox per row, per group and for all, and only on rows it can act on. Ticks stay through tabs, search and opening a skill.
+- Work done offline in cases still waits and sends itself: the count beside Live shows only while something waits, red when a case was changed elsewhere meanwhile. `#outbox` opens the same list.
+- `?demo=1&up=on`, `late`, `trial`, `empty` and `err` show the other states.

@@ -199,7 +199,9 @@
 .lg[data-scr=upskill] #toast{bottom:calc(var(--upb,0px) + 14px)}
 .lg .up-foot{gap:8px}
 .lg #up-bar,.lg .up-foot{margin-left:-24px;margin-right:-24px;padding-left:24px;padding-right:24px}
-.lg .up-tabs.tabs.sub{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lg .up-tabs.tabs.sub{grid-template-columns:repeat(2,minmax(0,1fr))}.lg .up-tabs.tabs.sub.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lg #upcount:not(:empty){margin-left:auto}.lg #nav a.on #upcount:not(:empty){background:#0A1F3C;color:#fff}
+.lg .up-opt,.lg .up-box,.lg .up-batch,.lg .up-walk{border-radius:var(--r)}.lg .up-names span{border-radius:8px}
 .lg .up-feed,.lg .up-why,.lg .up-gap{max-width:76ch}
 .lg[data-scr=upskill] .kv{max-width:820px}
 @media(min-width:1000px){

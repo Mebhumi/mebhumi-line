@@ -2775,29 +2775,50 @@ function pendSheet() {
 }
 
 /* ---------- Upskill ----------
-   Tick skills, then copy one order to paste to Claude. Nothing is sent from here, and the page says so.
-   The list comes from the server behind the sign-in (stratcomUpskillSkills) and is never written in this public file. See README. */
-var UP = { d: null, id: '', tab: 'all', q: '', sel: {}, shut: {}, h: {}, key: '', scroll: 0, mode: 'update', focus: '', copied: null };
+   Two ways to order, and the server says which one is on (UP.d.on):
+   off: tick skills, copy one order, paste it to Claude. The page says that nothing has started.
+   on : tick skills that can be ordered, press Upskill. The page then shows only what the server's rows say, never what a press hoped for.
+   Skills, reasons, runs and reports come from the server behind the sign-in and are never written in this public file. See README. */
+var UP = { d: null, id: '', tab: '', q: '', sel: {}, shut: {}, h: {}, key: '', scroll: 0, mode: 'update', focus: '', copied: null, full: {}, picks: {}, seen: {}, hide: '', walk: null };
 var UP_GROUPS = [['home', T('ที่อยู่อาศัยและที่ดิน')], ['income', T('อสังหาฯ เชิงพาณิชย์')], ['own', T('คลังข้อมูลของคุณ')], ['law', T('กฎหมายและเกณฑ์')], ['value', T('ประเมินมูลค่าและการเงิน')], ['work', T('ขั้นตอนทำงาน')], ['style', T('ภาษาและรูปแบบ')], ['', T('หมวดอื่น')]];
+var UP_URL = new RegExp('^https://[^\\s"<>\\x27]+$'), UP_FILE = new RegExp('^https://(docs|drive)\\.google\\.com/[^\\s"<>\\x27]+$');   // only links of this shape are ever made clickable
+var UP_LIVE = /^(queued|sent|working|approved|building)$/;
+var UP_STEPS = [T('ส่งแล้ว'), T('หาของใหม่'), T('คุณอนุมัติ'), T('สร้างและทดสอบ'), T('เริ่มใช้')];
 function upT(o, k) { return (LANG === 'en' && o[k + '_en']) || o[k] || ''; }
 function upL(o, k) { var l = (LANG === 'en' && o[k + '_en']) || o[k]; return Array.isArray(l) ? l : []; }
+function up2(v) { var p = String(v || '').split(' | '); return (LANG === 'en' && p[1]) || p[0]; }   // Claude writes short lines as "ไทย | English"
 function upSkill(id) { return UP.d.skills.filter(function (s) { return s.id === id; })[0]; }
+function upRuns() { return UP.d.runs || []; }
+function upRun(id) { return upRuns().filter(function (r) { return r.skill === id; })[0]; }
 function upWide() { return LG && innerWidth >= 1000; }
+function upOff() { return !DEMO && (!navigator.onLine || NET_DOWN); }
 function upN(n) { return nOf(n, T('สกิล')); }
 function upGroup(s) { return UP_GROUPS.some(function (g) { return g[0] === s.group; }) ? s.group : ''; }
 function upDate(v) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
-function upPicked() { return UP.d.skills.filter(function (s) { return UP.sel[s.id]; }); }
+function upWhen(v) { return !v ? '' : v.slice(0, 10) === String(UP.d.now || '').slice(0, 10) ? v.slice(11, 16) : upDate(v) + ' ' + v.slice(11, 16); }
+function upCan(s) { return s.lock !== 'open' && (!UP.d.on || !s.lock); }                          // a box to tick only where an order would be taken
+function upLive(r) { return !!r && UP_LIVE.test(r.state) && !r.stuck && !(r.state === 'approved' && r.wake === 'hold'); }
+function upMine(r) { return !!r && (r.state === 'review' || r.state === 'yours' || r.stuck === true); }
+function upPicked() { return UP.d.skills.filter(function (s) { return UP.sel[s.id] && upCan(s); }); }
 function upTake(d) {
   if (!d || !Array.isArray(d.skills)) throw { code: 'error', message: T('รายการสกิลที่ได้มาอ่านไม่ออก') };
-  UP.d = d; Object.keys(UP.sel).forEach(function (id) { if (!upSkill(id)) delete UP.sel[id]; });
+  UP.d = d; Object.keys(UP.sel).forEach(function (id) { var s = upSkill(id); if (!s || !upCan(s)) delete UP.sel[id]; });
   if (!DEMO) DB.set('upskill', d);
-  return d;
+  upBadge(); return d;
 }
 function upLoad() { return API.call('stratcomUpskillSkills', null).then(upTake); }
+function upBadge() { var n = UP.d ? upRuns().filter(upMine).length : 0, el = $('#upcount'); if (el) { el.textContent = n || ''; if (n) el.setAttribute('aria-label', n + T(' สกิลรอคุณ')); else el.removeAttribute('aria-label'); } }
+/* At start: the count beside Upskill, only on a device that has seen orders before. */
+function upWatch() { if (DEMO) return; DB.get('upskill').then(function (v) { if (!v || !v.skills || UP.d) return; UP.d = v; upBadge(); if (v.on || (v.runs || []).length) upLoad().catch(function () {}); }).catch(function () {}); }
+function upPoll() {
+  clearTimeout(upPoll.t);
+  if (scrNow() !== 'upskill' || !UP.d || !upRuns().some(upLive)) return;
+  upPoll.t = setTimeout(function () { if (document.visibilityState !== 'visible' || upOff() || !$('#sheet').hidden) return upPoll(); upLoad().then(function () { UP.err = ''; drawUpskill(); }, function (e) { UP.err = (e && e.message) || ''; drawUpskill(); }); }, DEMO ? 1500 : 20000);
+}
 function showUpskill(id) {
-  UP.id = id || ''; UP.key = '';
+  UP.id = id || ''; UP.key = ''; if (!id || !UP.walk || UP.walk.indexOf(id) < 0) UP.walk = null;
   if (!UP.d) view('Upskill', '', '<div class="up-sk" aria-label="' + T('กำลังโหลด…') + '" role="status">' + new Array(7).join('<i></i>') + '</div>');
-  (UP.d || DEMO ? Promise.resolve() : DB.get('upskill').then(function (v) { if (v && v.skills && !UP.d) UP.d = v; })).then(function () {
+  (DEMO || UP.kept ? Promise.resolve() : Promise.all([DB.get('upskill'), DB.get('upskill-review')]).then(function (v) { UP.kept = 1; if (v[0] && v[0].skills && !UP.d) UP.d = v[0]; if (v[1]) { UP.picks = v[1].picks || {}; UP.seen = v[1].seen || {}; UP.hide = v[1].hide || ''; } })).then(function () {
     if (UP.d) { Splash.done(); drawUpskill(); } return upLoad();
   }).then(function () { UP.err = ''; Splash.done(); drawUpskill(); }, function (e) {
     Splash.done(); if (scrNow() !== 'upskill') return; UP.err = (e && e.message) || T('ทำไม่สำเร็จ'); if (UP.d) return drawUpskill();
@@ -2805,81 +2826,200 @@ function showUpskill(id) {
     $('#up-again').onclick = function () { showUpskill(id); };
   });
 }
+/* ---- what a run and a skill can say about themselves ---- */
+function upState(r) {
+  if (!r) return null;
+  var late = r.stuck && r.state !== 'paused' && r.wake !== 'hold';
+  if (late) return ['bad', r.state === 'sent' || r.state === 'approved' ? T('Claude ยังไม่รับคำสั่ง') : T('Claude เงียบไปนาน อาจหยุดแล้ว')];
+  if (r.stop_asked && /^(working|building)$/.test(r.state)) return ['wait', T('กำลังหยุด')];
+  return { queued: ['wait', T('รอคิว')], sent: ['wait', T('ส่งแล้ว รอ Claude รับ')], working: ['run', up2(r.step) || (r.mode === 'check' ? T('Claude กำลังเช็ก') : T('Claude กำลังหาของใหม่'))],
+    review: ['you', T('รอคุณอนุมัติ')], approved: r.wake === 'hold' ? r.stuck ? ['you', T('พร้อมสร้างแล้ว รอคุณสั่งทำต่อ')] : ['wait', T('อนุมัติแล้ว ขั้นสร้างยังไม่เปิด')] : ['wait', T('อนุมัติแล้ว รอ Claude เริ่มสร้าง')],
+    building: ['run', up2(r.step) || T('Claude กำลังสร้างและทดสอบ')], yours: r.failed ? ['bad', T('ทดสอบไม่ผ่าน ยังใช้ไม่ได้')] : ['you', r.kind === 'register' ? T('ทดสอบผ่านแล้ว รอคุณเริ่มใช้') : r.kind === 'save' ? T('เหลือคุณกด Save') : T('เหลือคุณอัปโหลด')],
+    paused: ['you', T('พักไว้เพราะถึงขีดจำกัดการใช้งาน')], found: ['new', T('มีของใหม่')], none: ['ok', T('ไม่มีของใหม่')], done: ['ok', T('ใช้ฉบับใหม่แล้ว')], undone: ['wait', T('กลับไปใช้ฉบับก่อนหน้าแล้ว')],
+    error: ['bad', T('ทำไม่สำเร็จ')], stopped: ['wait', T('หยุดไว้')], discarded: ['wait', T('ทิ้งผลรอบนี้แล้ว')] }[r.state] || ['wait', r.state];
+}
+function upLock(s) { return { pending: T('ฉบับก่อนหน้ายังรอคุณติดตั้ง'), file: T('ต้องมีไฟล์จากคุณก่อน'), none: T('ไม่มีข้อมูลใหม่ให้ค้น'), closed: T('ยังไม่เปิดให้สั่งจากแอป') }[s.lock] || ''; }
+function upCounts(n) { return n ? [[T('เพิ่มใหม่'), n.add], [T('เปลี่ยนค่า'), n.change], [T('ขัดกัน'), n.conflict]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(' · ') : ''; }
+/* Orders with their runs, the newest first. */
+function upOrders() {
+  var by = {}, out = [];
+  upRuns().forEach(function (r) { if (!by[r.order_id]) out.push(by[r.order_id] = { id: r.order_id, runs: [] }); by[r.order_id].runs.push(r); });
+  out.forEach(function (o) { o.runs.sort(function (a, b) { return a.seq - b.seq; }); });
+  return out.sort(function (a, b) { return a.id < b.id ? 1 : -1; });
+}
 /* ---- the list ---- */
+function upTabs() {
+  var sk = UP.d.skills, mine = upRuns().filter(upMine).length;
+  return UP.d.on ? [['can', T('สั่งได้ตอนนี้'), sk.filter(upCan).length], ['all', T('ทุกสกิล'), sk.length], ['mine', T('รอคุณ'), mine]]
+    : [['all', T('ทุกสกิล'), sk.length], ['pick', T('ควรอัปก่อน'), sk.filter(function (s) { return s.rank; }).length]].concat(mine ? [['mine', T('รอคุณ'), mine]] : []).filter(function (x) { return x[2]; });
+}
 function upShown() {
-  var q = UP.q.trim().toLowerCase(), l = UP.d.skills;
-  if (UP.tab === 'pick') return l.filter(function (s) { return s.rank; }).sort(function (x, y) { return x.rank - y.rank; });
+  var q = UP.q.trim().toLowerCase(), l = UP.d.skills, byRank = function (x, y) { return (x.rank || 99) - (y.rank || 99); };
+  if (UP.tab === 'mine') return l.filter(function (s) { return upMine(upRun(s.id)); });
+  if (UP.tab === 'can') return l.filter(upCan).sort(byRank);
+  if (UP.tab === 'pick') return l.filter(function (s) { return s.rank; }).sort(byRank);
   return !q ? l : l.filter(function (s) { return [s.id, s.name, s.name_en, s.why, s.why_en].join(' ').toLowerCase().indexOf(q) >= 0; });
 }
 function upBox(l, attr, label) {
-  var n = l.filter(function (s) { return UP.sel[s.id]; }).length;
-  return '<label class="up-ck"><input type="checkbox" ' + attr + ' aria-label="' + esc(label) + '"' + (l.length && n === l.length ? ' checked' : '') + (n && n < l.length ? ' data-mix="1"' : '') + '></label>';
+  l = l.filter(upCan); var n = l.filter(function (s) { return UP.sel[s.id]; }).length;
+  return l.length ? '<label class="up-ck"><input type="checkbox" ' + attr + ' aria-label="' + esc(label) + '"' + (n === l.length ? ' checked' : '') + (n && n < l.length ? ' data-mix="1"' : '') + '></label>' : '';
 }
 function upRowHtml(s, sel) {
-  var on = UP.sel[s.id], txt = '<b>' + esc(s.id) + '</b><span class="up-n">' + esc(upT(s, 'name')) + '</span>' + (s.why ? '<span class="up-w">' + esc(upT(s, 'why')) + '</span>' : '') +
-    (s.note ? '<span class="up-s">' + esc(upT(s, 'note')) + '</span>' : '') + (s.need === 'file' ? '<span class="up-s wait">' + T('ต้องแนบไฟล์จากคุณ') + '</span>' : '');
-  var box = '<input type="checkbox" data-ck="' + esc(s.id) + '" aria-label="' + T('เลือก ') + esc(s.id) + '"' + (on ? ' checked' : '') + '>';
-  return '<div class="up-row' + (s.id === sel ? ' on' : '') + (on ? ' tick' : '') + '"><label class="up-ck">' + box + '</label><button class="up-open" data-a="open|' + esc(s.id) + '"' + (s.id === sel ? ' aria-current="true"' : '') + '>' + txt + '<i class="up-go" aria-hidden="true">›</i></button></div>';
+  var r = upRun(s.id), st = upState(r), on = UP.sel[s.id] && upCan(s), old = r && /^(none|done|undone|stopped|discarded)$/.test(r.state), say = function (c, t) { return t ? '<span class="up-s ' + c + '">' + esc(t) + '</span>' : ''; };
+  var txt = '<b>' + esc(s.id) + '</b><span class="up-n">' + esc(upT(s, 'name')) + '</span>' + (st && !old ? '' : s.why ? '<span class="up-w">' + esc(upT(s, 'why')) + '</span>' : '') +
+    (st ? say(st[0], st[1] + (old && r.state_at ? ' · ' + upWhen(r.state_at) : r.state === 'review' && upCounts(r.n) ? ' · ' + upCounts(r.n) : r.state === 'error' && r.error ? ': ' + up2(r.error) : '')) : '') +
+    (s.note ? say('', upT(s, 'note')) : '') + (UP.d.on ? (s.lock && s.lock !== 'open' && !(s.lock === 'pending' && s.note) ? say('wait', upLock(s)) : '') : s.need === 'file' ? say('wait', T('ต้องแนบไฟล์จากคุณ')) : '');
+  var box = UP.tab === 'mine' ? '' : upCan(s) ? '<label class="up-ck"><input type="checkbox" data-ck="' + esc(s.id) + '" aria-label="' + T('เลือก ') + esc(s.id) + '"' + (on ? ' checked' : '') + '></label>' : '';
+  return '<div class="up-row' + (box ? '' : ' nock') + (s.id === sel ? ' on' : '') + (on ? ' tick' : '') + '">' + box + '<button class="up-open" data-a="open|' + esc(s.id) + '"' + (s.id === sel ? ' aria-current="true"' : '') + '>' + txt + '<i class="up-go" aria-hidden="true">›</i></button></div>';
 }
 function upTopHtml() {
-  var stale = UP.err || (!DEMO && !navigator.onLine);
-  return (stale ? '<div class="banner warn" role="status">' + T('อ่านรายการล่าสุดไม่ได้ กำลังแสดงรายการที่เก็บไว้ในเครื่อง ยังเลือกและคัดลอกคำสั่งได้') + (navigator.onLine ? ' <button class="btn" data-a="again">Try again</button>' : '') + '</div>' : '') + upWayHtml();
+  var h = '';
+  if (UP.err || upOff()) h += '<div class="banner warn" role="status">' + (UP.d.on ? T('อ่านสถานะล่าสุดไม่ได้ กำลังแสดงข้อมูลเมื่อ ') + esc(upWhen(UP.d.now)) : T('อ่านรายการล่าสุดไม่ได้ กำลังแสดงรายการที่เก็บไว้ในเครื่อง ยังเลือกและคัดลอกคำสั่งได้')) + (navigator.onLine ? ' <button class="btn" data-a="again">Try again</button>' : '') + '</div>';
+  return h + upOrdersHtml() + upWayHtml();
 }
-/* This version cannot start work. Say so where he looks before and after pressing, not only inside the pop-up. */
+/* Progress of the order at work, then what came out of the last one until he dismisses it. */
+function upOrdersHtml() {
+  var l = upOrders(), h = '';
+  l.forEach(function (o) {
+    var live = o.runs.filter(function (r) { return upLive(r) || (r.stuck && r.wake !== 'hold'); }); if (!live.length) return;
+    var bad = live.filter(function (r) { return r.stuck; })[0], now = bad || live.filter(function (r) { return /^(working|building)$/.test(r.state); })[0] || live[0], st = upState(now), done = o.runs.length - live.length, n = o.runs.length;
+    var what = now.state === 'paused' ? T('งานที่ทำไปแล้วไม่หาย กดทำต่อได้เมื่อใช้งานได้อีกครั้ง') : bad ? T('สกิลทุกตัวยังเป็นฉบับเดิม') : now.state === 'sent' || now.state === 'approved' ? T('ยังไม่มีอะไรเริ่มทำ ปิดแอปได้') : T('ปิดแอปได้ งานทำต่อเอง');
+    h += '<div class="up-batch' + (bad && now.state !== 'paused' ? ' late' : '') + '" role="status"><div class="row between"><b class="' + (st[0] === 'bad' ? 'bad' : st[0] === 'run' ? 'up-dot' : '') + '">' + esc(now.skill) + ': ' + esc(st[1]) + '</b>' + (n > 1 ? '<span class="small muted">' + done + ' / ' + n + '</span>' : '') + '</div>' + (n > 1 ? '<div class="up-bar"><i style="width:' + Math.round(100 * done / n) + '%"></i></div>' : '') +
+      '<div class="row between up-late"><span class="small">' + what + '</span><span class="row">' + (bad ? '<button class="btn" data-a="resend|' + esc(o.id) + '">' + (now.state === 'paused' ? 'Continue' : 'Send again') + '</button>' : '') + (live.some(function (r) { return /^(queued|sent|working|paused)$/.test(r.state) && !r.stop_asked; }) ? '<button class="btn" data-a="stop|' + esc(o.id) + '">Stop</button>' : '') + '</span></div></div>';
+  });
+  var last = l[0];
+  if (last && !h && UP.hide !== last.id && last.runs.some(function (r) { return !/^(stopped|discarded)$/.test(r.state); })) {
+    var c = {}, seen = []; last.runs.forEach(function (r) { var t = upState(r)[1]; if (!c[t]) { c[t] = 0; seen.push(t); } c[t]++; });
+    var rev = last.runs.filter(function (r) { return r.state === 'review' || r.state === 'yours'; });
+    h = '<div class="up-batch"><div class="row between"><b>' + T('ผลรอบล่าสุด') + '</b><button class="linkbtn" data-a="hide|' + esc(last.id) + '">Dismiss</button></div><div class="up-res">' + (last.runs.length === 1 ? '<span>' + esc(last.runs[0].skill) + ': <b>' + esc(seen[0]) + '</b></span>' : seen.map(function (t) { return '<span><b>' + c[t] + '</b> ' + esc(t) + '</span>'; }).join('')) + '</div>' + (rev.length ? '<button class="btn gold" data-a="walk">Review ' + rev.length + '</button>' : '') + '</div>';
+  }
+  return h;
+}
+/* While the page can only copy, say so where he looks before and after pressing, not only inside the pop-up. */
 function upChat(cls, attr) { return '<a class="btn ' + cls + '" target="_blank" rel="noopener" href="' + esc(UP.d.chat || 'https://claude.ai/messages') + '"' + (attr || '') + '>Open Claude</a>'; }
 function upWayHtml() {
   var c = UP.copied; if (!UP.d.skills.length) return '';
   return c ? '<div class="banner warn up-way" role="status"><b>' + T('คัดลอกคำสั่งแล้ว แต่ยังไม่มีงานเริ่ม') + '</b><span>' + esc(upN(c.n)) + ' · ' + esc(c.at) + '<br>' + T('วางในแชต upskill แล้วกดส่ง งานจึงเริ่ม ผลจะอยู่ในแชตนั้น') + '</span><span class="row">' + upChat('gold') + '<button class="btn" data-a="sent">I have sent it</button></span></div>'
-    : '<div class="banner warn up-way"><b>' + T('หน้านี้ยังเริ่มงานเองไม่ได้') + '</b><span>' + T('คัดลอกคำสั่ง แล้ววางในแชต upskill และกดส่ง งานจึงเริ่ม') + '</span></div>';
+    : UP.d.on ? '' : '<div class="banner warn up-way"><b>' + T('หน้านี้ยังเริ่มงานเองไม่ได้') + '</b><span>' + T('คัดลอกคำสั่ง แล้ววางในแชต upskill และกดส่ง งานจึงเริ่ม') + '</span></div>';
 }
 function upTabsHtml() {
-  var r = UP.d.skills.filter(function (s) { return s.rank; }).length; if (!r) return '';
-  return '<div class="tabs sub up-tabs" role="tablist">' + [['all', T('ทุกสกิล'), UP.d.skills.length], ['pick', T('ควรอัปก่อน'), r]].map(function (x) { var on = UP.tab === x[0]; return '<button role="tab" data-a="tab|' + x[0] + '" aria-selected="' + on + '" class="' + (on ? 'on' : '') + '">' + x[1] + ' <span class="up-c1">' + x[2] + '</span></button>'; }).join('') + '</div>';
+  var l = upTabs(); if (!UP.d.skills.length || l.length < 2) return '';
+  return '<div class="tabs sub up-tabs n' + l.length + '" role="tablist">' + l.map(function (x) { var on = UP.tab === x[0]; return '<button role="tab" data-a="tab|' + x[0] + '" aria-selected="' + on + '" class="' + (on ? 'on' : '') + '">' + x[1] + ' <span class="up-c1">' + x[2] + '</span></button>'; }).join('') + '</div>';
 }
 function upHeadHtml() {
-  var l = upShown(); if (!l.length) return '';
-  return '<div class="up-head">' + upBox(l, 'data-ckall="1"', T('เลือกทั้งหมด')) + '<span>' + (UP.tab === 'all' && UP.q.trim() ? T('เลือกที่ค้นเจอ') : T('เลือกทั้งหมด')) + ' <span class="muted">' + l.length + '</span></span></div>';
+  var l = upShown().filter(upCan); if (!l.length || UP.tab === 'mine') return '';
+  return '<div class="up-head">' + upBox(l, 'data-ckall="1"', T('เลือกทั้งหมด')) + '<span>' + (UP.tab === 'all' && UP.q.trim() ? T('เลือกที่ค้นเจอ') : UP.d.on && UP.tab === 'all' ? T('เลือกทุกตัวที่สั่งได้') : T('เลือกทั้งหมด')) + ' <span class="muted">' + l.length + '</span></span></div>';
 }
 function upListHtml(sel) {
   var l = upShown(), box = function (x) { return '<div class="up-l">' + x.map(function (s) { return upRowHtml(s, sel); }).join('') + '</div>'; };
   if (!UP.d.skills.length) return '<div class="empty"><b>' + T('ยังไม่มีสกิลในรายการ') + '</b></div>';
-  if (UP.tab === 'pick') return box(l);
+  if (UP.tab === 'mine') return l.length ? box(l) : '<div class="empty"><b>' + T('ไม่มีอะไรรอคุณ') + '</b><p class="muted">' + T('ผลที่ต้องให้คุณอนุมัติจะมาอยู่ที่นี่') + '</p></div>';
+  if (UP.tab === 'can' && !l.length) return '<div class="empty"><b>' + T('ตอนนี้ไม่มีสกิลที่สั่งได้') + '</b><p class="muted">' + T('ตัวที่มีคำสั่งค้างอยู่ต้องจบก่อน ตัวอื่นจะเปิดทีละกลุ่ม') + '</p><button class="btn" data-a="tab|all">See all</button></div>';
+  if (UP.tab !== 'all') return box(l);
   if (!l.length) return '<div class="empty"><b>' + T('ไม่พบสกิลที่ค้นหา') + '</b><button class="btn" data-a="noq">Clear search</button></div>';
   return '<div class="up-gs">' + UP_GROUPS.map(function (g) {
-    var x = l.filter(function (s) { return upGroup(s) === g[0]; }), shut = UP.shut[g[0]] && !UP.q.trim(), n = x.filter(function (s) { return UP.sel[s.id]; }).length; if (!x.length) return '';
-    return '<section class="up-g"><div class="up-gh">' + upBox(x, 'data-ckg="' + g[0] + '"', T('เลือกทั้งหมวด ') + g[1]) + '<h2><button data-a="fold|' + g[0] + '" aria-expanded="' + !shut + '">' + esc(g[1]) + ' <span class="muted small">' + x.length + (shut && n ? ' · ' + T('เลือก ') + n : '') + '</span><i aria-hidden="true">' + (shut ? '+' : '−') + '</i></button></h2></div>' + (shut ? '' : box(x)) + '</section>';
+    var x = l.filter(function (s) { return upGroup(s) === g[0]; }), shut = UP.shut[g[0]] && !UP.q.trim(), n = x.filter(function (s) { return UP.sel[s.id]; }).length, b = upBox(x, 'data-ckg="' + g[0] + '"', T('เลือกทั้งหมวด ') + g[1]); if (!x.length) return '';
+    return '<section class="up-g"><div class="up-gh' + (b ? '' : ' nock') + '">' + b + '<h2><button data-a="fold|' + g[0] + '" aria-expanded="' + !shut + '">' + esc(g[1]) + ' <span class="muted small">' + x.length + (shut && n ? ' · ' + T('เลือก ') + n : '') + '</span><i aria-hidden="true">' + (shut ? '+' : '−') + '</i></button></h2></div>' + (shut ? '' : box(x)) + '</section>';
   }).join('') + '</div>';
 }
 function upBarHtml() {
-  var n = upPicked().length; if (!UP.d.skills.length) return '';
-  var shown = upShown(), out = upPicked().filter(function (s) { return shown.indexOf(s) < 0; }).length;
-  return '<div class="row between up-say" aria-live="polite"><span>' + (n ? '<b>' + T('เลือกแล้ว ') + n + '</b>' + (out ? ' <span class="muted">· ' + T('ไม่ได้อยู่ในรายการนี้ ') + out + '</span>' : '') : '<span class="muted">' + T('ติ๊กสกิลที่ต้องการ') + '</span>') + '</span>' + (n ? '<button class="linkbtn" data-a="clear">Clear</button>' : '') + '</div><button class="sq main" data-a="order"' + (n ? '' : ' disabled') + '>Write order' + (n ? ' · ' + n : '') + '</button>';
+  var n = upPicked().length, d = UP.d; if (!d.skills.length || (UP.walk && upWide())) return '';
+  if (UP.tab === 'mine') { var w = upWalkIds().length; return w ? '<button class="sq main" data-a="walk">Review ' + w + '</button>' : ''; }
+  if (d.on && !d.skills.some(upCan)) return '';
+  var shown = upShown(), out = upPicked().filter(function (s) { return shown.indexOf(s) < 0; }).length, over = d.on ? n - (d.max || 3) : 0, off = d.on && upOff();
+  return '<div class="row between up-say" aria-live="polite"><span>' + (n ? '<b>' + T('เลือกแล้ว ') + n + '</b>' + (over > 0 ? ' <span class="bad">· ' + T('สั่งได้ครั้งละไม่เกิน ') + d.max + '</span>' : out ? ' <span class="muted">· ' + T('ไม่ได้อยู่ในรายการนี้ ') + out + '</span>' : '') : '<span class="muted">' + T('ติ๊กสกิลที่ต้องการ') + '</span>') + '</span>' + (n ? '<button class="linkbtn" data-a="clear">Clear</button>' : '') + '</div>' +
+    '<button class="sq main" data-a="order"' + (n && over <= 0 && !off ? '' : ' disabled') + '>' + (off ? 'Offline' : d.on ? 'Upskill' + (n ? ' · ' + n : '') : 'Write order' + (n ? ' · ' + n : '')) + '</button>';
+}
+/* ---- a run on the skill's own page ---- */
+function upFull(r) {   // the report comes on its own call, once per version of it
+  var k = [r.run_id, r.report_no, r.state, r.version].join('|'), f = UP.full[k];
+  if (!f) { f = UP.full[k] = { wait: 1 }; API.call('stratcomUpskillRun', { run_id: r.run_id }).then(function (o) { UP.full[k] = o; drawUpskill(); }, function (e) { UP.full[k] = { err: (e && e.message) || T('ทำไม่สำเร็จ') }; drawUpskill(); }); }
+  return f;
+}
+function upItems(f) { return ((f.report || {}).items || []).filter(function (x) { return x && x.id; }); }
+/* What he chose, or the suggestion where his order of sources settles it. */
+function upPicks(r, f) { var p = UP.picks[r.run_id + '|' + r.report_no] = UP.picks[r.run_id + '|' + r.report_no] || {}; upItems(f).forEach(function (x) { if ((x.options || []).length && p[x.id] === undefined) p[x.id] = x.must_choose ? '' : x.suggest || ''; }); return p; }
+function upMiss(r, f) { var p = upPicks(r, f); return upItems(f).filter(function (x) { return (x.options || []).length && !p[x.id]; }).length; }
+function upKeep() { if (!DEMO) DB.set('upskill-review', { picks: UP.picks, seen: UP.seen, hide: UP.hide }); }
+function upSrcHtml(x) {
+  var l = (x.src || []).map(function (s) { var n = esc(s.name || T('ไม่ระบุชื่อแหล่ง')), u = UP_URL.test(s.url || '') ? s.url : ''; return (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + n + '</a>' : n) + ' · ' + (upDate(s.date) || T('ไม่ระบุวันที่')) + (s.rank ? ' · ' + T('แหล่งลำดับ ') + esc(s.rank) : ''); });
+  return l.length ? '<div class="small muted up-src">' + l.join('<br>') + '</div>' : '';
+}
+function upItemHtml(x, p, live) {
+  var opt = x.options || [], why = upT(x, 'why');
+  return '<div class="up-c"><b>' + esc(upT(x, 'title')) + '</b>' + (opt.length ? '<div class="up-opts" role="radiogroup" aria-label="' + esc(upT(x, 'title')) + '">' + opt.map(function (o) { var on = p[x.id] === o.id, s = (x.src || [])[o.src]; return '<button class="up-opt' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '"' + (live ? '' : ' disabled') + ' data-a="pick|' + esc(x.id) + '|' + esc(o.id) + '"><b>' + esc(o.text) + '</b>' + (s ? '<span class="small muted">' + esc(s.name || '') + (s.date ? ' · ' + esc(upDate(s.date)) : '') + '</span>' : '') + (!x.must_choose && x.suggest === o.id ? '<span class="small up-sug">' + T('แนะนำตามลำดับแหล่งของคุณ') + '</span>' : '') + '</button>'; }).join('') + '</div>' + (p[x.id] || !live ? '' : '<div class="small bad up-need">' + T('ข้อนี้คุณต้องเลือกเอง') + '</div>')
+    : x.old || x.new ? '<div class="up-ch">' + (x.old ? '<s>' + esc(x.old) + '</s> ' : '') + (x.new ? '<span>' + esc(x.new) + '</span>' : '') + '</div>' : '') + (why ? '<div class="small">' + esc(why) + '</div>' : '') + upSrcHtml(x) + '</div>';
+}
+function upReportHtml(r) {
+  var f = upFull(r); if (f.wait) return '<p class="muted" role="status">' + T('กำลังเปิดรายงาน…') + '</p>';
+  if (f.err || f.unreadable || !f.report) return '<div class="banner warn">' + esc(f.err || T('อ่านรายงานนี้ไม่ออก')) + ' <button class="btn" data-a="refull">Try again</button></div>';
+  var rep = f.report, p = upPicks(r, f), l = upItems(f), live = r.state === 'review', left = live ? upMiss(r, f) : 0, not = rep.not_checked || [], n = 0;
+  var part = function (id, t, x, open) { n += x.length; return x.length ? '<details class="info-box" data-d="' + id + '"' + (open ? ' open' : '') + '><summary>' + t + ' ' + x.length + '</summary><div>' + x.map(function (y) { return upItemHtml(y, live ? p : f.picks || {}, live); }).join('') + '</div></details>' : ''; }, of = function (k) { return l.filter(function (x) { return x.kind === k && !(x.options || []).length; }); };
+  var pick = l.filter(function (x) { return (x.options || []).length; });
+  return (upT(rep, 'summary') ? '<p class="up-why">' + esc(upT(rep, 'summary')) + '</p>' : '') + (not.length ? '<div class="banner warn"><b>' + T('สิ่งที่ยังไม่ได้ตรวจ') + '</b><ul class="full-list">' + not.map(function (x) { return '<li>' + esc(up2(x)) + '</li>'; }).join('') + '</ul></div>' : '') +
+    (f.base && f.base.installed === false ? '<div class="banner warn">' + T('เทียบกับฉบับที่คุณอนุมัติแล้วแต่ยังไม่ได้ติดตั้ง') + (f.base.version ? ': ' + esc(f.base.version) : '') + '</div>' : '') +
+    (pick.length ? '<h3 class="up-h3">' + (live ? T('ค่าที่ต้องเลือก') : T('ขัดกัน')) + ' ' + pick.length + (left ? ' <span class="small bad">' + T('เหลืออีก ') + left + '</span>' : '') + '</h3>' + pick.map(function (x) { return upItemHtml(x, live ? p : f.picks || {}, live); }).join('') : '') +
+    part('c', T('เปลี่ยนค่า'), of('change').concat(of('conflict')), true) + part('a', T('เพิ่มใหม่'), of('add'), true) + part('s', T('พบแต่ไม่ใช้'), of('skip'), false) +
+    ((rep.impact || []).length ? '<p class="small muted">' + T('สกิลที่ควรตรวจตาม: ') + esc(rep.impact.join(', ')) + '</p>' : '') + (UP_FILE.test(rep.full_url || '') ? '<p><a href="' + esc(rep.full_url) + '" target="_blank" rel="noopener noreferrer">' + T('เปิดรายงานฉบับเต็ม') + '</a></p>' : '');
+}
+function upYoursHtml(r) {
+  var f = upFull(r), x = f.finish || {}, file = UP_FILE.test(x.file_url || '') ? x.file_url : '';
+  if (f.wait) return '<p class="muted" role="status">' + T('กำลังเปิดรายงาน…') + '</p>';
+  if (f.err) return '<div class="banner warn">' + esc(f.err) + ' <button class="btn" data-a="refull">Try again</button></div>';
+  return '<div class="kv"><span>' + T('ฉบับใหม่') + '</span><span>' + esc(x.version || '-') + '</span></div>' + (x.prev ? '<div class="kv"><span>' + T('ฉบับที่ใช้อยู่') + '</span><span>' + esc(x.prev) + '</span></div>' : '') + (x.tests ? '<div class="kv"><span>' + T('ผลทดสอบ') + '</span><span>' + esc(up2(x.tests)) + '</span></div>' : '') +
+    (r.failed ? '<div class="banner warn">' + T('ฉบับนี้ยังไม่ผ่านการทดสอบทุกข้อ สกิลยังใช้ชุดเดิม ทิ้งผลรอบนี้แล้วสั่งใหม่ได้') + '</div>' : r.kind === 'register' ? '<p>' + T('ข้อมูลชุดใหม่ผ่านการทดสอบแล้ว สกิลยังใช้ชุดเดิมจนกว่าคุณกดปุ่มด้านล่าง และย้อนกลับได้') + '</p>'
+      : '<ol class="up-feed">' + (r.kind === 'save' ? '<li>' + T('เปิดแชต upskill ใน Claude แล้วกด Save บนการ์ดสกิล') + '</li>' : '<li>' + (file ? '<a href="' + esc(file) + '" target="_blank" rel="noopener noreferrer">' + T('เปิดไฟล์สกิลใหม่') + '</a>' : T('เปิดแชต upskill เพื่อรับไฟล์สกิลใหม่')) + '</li><li>' + T('อัปโหลดทับตัวเดิมใน Claude') + '</li>') + '<li>' + T('กลับมากดปุ่มด้านล่าง') + '</li></ol>' + upChat(''));
+}
+function upRunHtml(r) {
+  var st = upState(r), i = { queued: 0, sent: r.report_no ? 1 : 0, working: 1, review: 2, approved: 3, building: 3, yours: 4 }[r.state], h = '', prog = i !== undefined && r.mode !== 'check', btn = [];
+  h = '<section class="up-box b-' + st[0] + '"><div class="up-bh"><b>' + esc(st[1]) + '</b><span class="small muted">' + esc(upWhen(r.state_at)) + '</span></div>' + (prog ? '<ol class="up-prog">' + UP_STEPS.map(function (x, k) { return '<li class="' + (k < i ? 'done' : k === i ? 'now' : '') + '"' + (k === i ? ' aria-current="step"' : '') + '>' + esc(x) + '</li>'; }).join('') + '</ol>' : '');
+  if (r.focus) h += '<p class="small"><span class="muted">' + T('เน้น: ') + '</span>' + esc(r.focus) + '</p>';
+  if (r.note && /^(sent|working)$/.test(r.state)) h += '<p class="small"><span class="muted">' + T('คุณขอให้แก้: ') + '</span>' + esc(r.note) + '</p>';
+  if (r.state === 'error' && r.error) h += '<p>' + esc(up2(r.error)) + '</p>';
+  if (r.state === 'approved' && r.wake === 'hold') h += '<p class="small">' + (r.stuck ? T('ผลที่คุณอนุมัติเก็บไว้แล้ว กดทำต่อเพื่อให้ Claude สร้างฉบับใหม่') : T('ผลที่คุณอนุมัติเก็บไว้แล้ว ขั้นสร้างของสกิลนี้ยังไม่พร้อม จะขึ้นที่แท็บ รอคุณ เมื่อทำต่อได้')) + '</p>';
+  if (/^(queued|sent|working|approved|building|paused|error|stopped)$/.test(r.state)) h += '<p class="small muted">' + T('สกิลยังเป็นฉบับเดิม ใช้งานได้ตามปกติ') + '</p>';
+  if (r.stuck) btn.push('<button class="btn gold" data-a="resend1">' + (r.state === 'paused' || r.wake === 'hold' ? 'Continue' : 'Send again') + '</button>');
+  if (/^(queued|sent|working|approved|building|paused)$/.test(r.state) && !(r.stop_asked && !r.stuck)) btn.push('<button class="btn" data-a="stop1">Stop</button>');
+  if (r.state === 'done' && r.used_how === 'register' && r.prev) btn.push('<button class="btn" data-a="undo1">Go back to ' + esc(r.prev) + '</button>');
+  if (btn.length) h += '<div class="row">' + btn.join('') + '</div>';
+  return h + (r.state === 'review' || r.state === 'found' || (r.state === 'none' && r.summary) ? upReportHtml(r) : r.state === 'yours' ? upYoursHtml(r) : '') + '</section>';
+}
+function upRunFoot(r, off) {
+  if (r.state === 'review') { var f = upFull(r); return '<button class="sq ghost" data-a="drop1"' + off + '>Discard</button><button class="sq ghost" data-a="back1"' + off + '>Send back</button><button class="sq main grow" data-a="ok1"' + (f.report ? off : ' disabled') + '>Approve</button>'; }
+  if (r.state === 'yours') return '<button class="sq ghost' + (r.failed ? ' grow' : '') + '" data-a="drop1"' + off + '>Discard</button>' + (r.failed ? '' : '<button class="sq main grow" data-a="use1"' + (upFull(r).finish ? off : ' disabled') + '>' + (r.kind === 'register' ? 'Use this version' : r.kind === 'save' ? 'I saved it' : 'I uploaded it') + '</button>');
+  return '';
 }
 /* ---- one skill ---- */
 function upDetailHtml(s) {
-  var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : ''; }, gaps = upL(s, 'gaps'), feed = upL(s, 'feed'), on = !!UP.sel[s.id];
-  return (upWide() ? '<div class="up-h"><h1>' + esc(s.id) + '</h1><p>' + esc(upT(s, 'name')) + '</p></div>' : LG ? '<button class="linkbtn up-b" data-a="list">‹ Upskill</button>' : '') +
-    (s.note ? '<div class="banner">' + esc(upT(s, 'note')) + '</div>' : '') + (s.need_text ? '<div class="banner warn">' + esc(upT(s, 'need_text')) + '</div>' : '') +
+  var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : ''; }, gaps = upL(s, 'gaps'), feed = upL(s, 'feed'), on = !!UP.sel[s.id], r = upRun(s.id), off = upOff() ? ' disabled' : '', q = UP.walk, at = q ? q.indexOf(s.id) : -1, foot = r ? upRunFoot(r, off) : '', d = UP.d;
+  var lock = d.on && s.lock && s.lock !== 'open' ? '<div class="banner"><b>' + esc(upLock(s)) + '</b>' + (upT(s, 'closed_why') ? '<br>' + esc(upT(s, 'closed_why')) : s.lock === 'file' && upT(s, 'need_text') ? '<br>' + esc(upT(s, 'need_text')) : s.lock === 'closed' ? '<br>' + T('ระหว่างนี้คัดลอกคำสั่งไปวางในแชตกับ Claude ได้') : '') + '</div>' : '';
+  if (!foot && !(r && (upLive(r) || upMine(r) || (d.on && s.lock === 'open')))) foot = d.on && !upCan(s) ? '<button class="sq ghost grow" data-a="copy1">Write order for chat</button>'
+    : '<button class="sq ghost" data-a="flip">' + (on ? 'Remove from selection' : 'Select') + '</button><button class="sq ' + (upWide() ? 'ghost' : 'main') + ' grow" data-a="one"' + (d.on ? off : '') + '>' + (d.on ? 'Upskill' : 'Write order') + (upWide() ? ': ' + esc(s.id) : '') + '</button>';
+  return (at >= 0 ? '<div class="up-walk"><b>' + T('ตรวจทีละตัว ') + (at + 1) + ' / ' + q.length + '</b><span class="row"><button class="btn" data-a="walkend">Close</button>' + (at + 1 < q.length ? '<button class="btn" data-a="walknext">Next</button>' : '') + '</span></div>' : '') +
+    (upWide() ? '<div class="up-h"><h1>' + esc(s.id) + '</h1><p>' + esc(upT(s, 'name')) + '</p></div>' : LG && at < 0 ? '<button class="linkbtn up-b" data-a="list">‹ Upskill</button>' : '') +
+    (r ? upRunHtml(r) : '') + (s.note ? '<div class="banner">' + esc(upT(s, 'note')) + '</div>' : '') + (s.lock === 'pending' && s.note ? '' : lock) + (s.inbox ? '<div class="banner">' + T('ไฟล์ที่พบ: ') + esc(s.inbox.name) + ' · ' + esc(upWhen(s.inbox.at)) + '</div>' : '') + (s.need_text && !(d.on && lock) ? '<div class="banner warn">' + esc(upT(s, 'need_text')) + '</div>' : '') +
     (s.why ? '<h2>' + T('ทำไมควรอัป') + '</h2><p class="up-why">' + esc(upT(s, 'why')) + '</p>' : '') +
     (gaps.length ? '<div class="up-gap"><b>' + T('จุดที่เคสของคุณเคยขาด') + (s.gap_n ? ' ' + s.gap_n + ' ' + T('ครั้ง') : '') + '</b><ul class="full-list">' + gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' : '') +
     (feed.length ? '<h2>' + T('แหล่งที่ควรค้น ตามลำดับ') + '</h2><ol class="up-feed">' + feed.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol>' : '') +
     '<h2>' + T('ข้อมูลสกิล') + '</h2>' + kv(T('ความรู้ตอนนี้'), upT(s, 'asof') || T('ไม่ทราบ')) + kv(T('คุณตัดสิน'), upT(s, 'you')) + kv(T('สกิลที่ต้องตรวจตาม'), upL(s, 'after').join(', ')) + kv(T('อ่านข้อมูลนี้เมื่อ'), upDate(s.read_on) || T('ไม่ทราบ')) +
-    '<div class="up-foot"><button class="sq ghost" data-a="flip">' + (on ? 'Remove from selection' : 'Select') + '</button><button class="sq ' + (upWide() ? 'ghost' : 'main') + ' grow" data-a="one">Write order' + (upWide() ? ': ' + esc(s.id) : '') + '</button></div>';
+    (foot ? '<div class="up-foot">' + foot + '</div>' : '');
 }
 /* ---- drawing: only the parts that changed, so typing, scrolling and focus stay where they are ---- */
 function upPut(id, html) {
   var el = $('#' + id); if (!el || UP.h[id] === html) return;
   var a = document.activeElement, k = a && el.contains(a) ? ['data-ck', 'data-ckg', 'data-ckall', 'data-a'].map(function (n) { return a.hasAttribute(n) ? [n, a.getAttribute(n)] : null; }).filter(Boolean)[0] : null;
+  var was = {}; $$('details[data-d]', el).forEach(function (x) { was[x.getAttribute('data-d')] = x.open; });
   el.innerHTML = UP.h[id] = html; el.hidden = !html;
+  if (UP.det === UP.id || upWide()) $$('details[data-d]', el).forEach(function (x) { var o = was[x.getAttribute('data-d')]; if (o !== undefined) x.open = o; });
   $$('[data-mix]', el).forEach(function (x) { x.indeterminate = true; });
   if (k) { var t = $$('[' + k[0] + ']', el).filter(function (x) { return x.getAttribute(k[0]) === k[1]; })[0]; if (t) t.focus({ preventScroll: true }); }
 }
 function drawUpskill() {
   var d = UP.d; if (!d || scrNow() !== 'upskill') return;
-  if (UP.tab === 'pick' && !d.skills.some(function (s) { return s.rank; })) UP.tab = 'all';
+  var tabs = upTabs().map(function (x) { return x[0]; }); if (tabs.indexOf(UP.tab) < 0) UP.tab = tabs[0] || 'all';
   var wide = upWide(), s = UP.id && upSkill(UP.id); if (!s && wide) s = upShown()[0] || d.skills[0];
-  var last = d.skills.map(function (x) { return x.read_on || ''; }).sort().pop();
-  var key = wide ? 'w' : s ? 'd' + s.id : 'l', sub = upN(d.skills.length) + (last ? ' · ' + T('ข้อมูล ณ ') + upDate(last) : '');
+  var last = d.skills.map(function (x) { return x.read_on || ''; }).sort().pop(), mine = upRuns().filter(upMine).length;
+  var key = wide ? 'w' : s ? 'd' + s.id : 'l', sub = upN(d.skills.length) + (mine ? ' · ' + T('รอคุณ ') + mine : last ? ' · ' + T('ข้อมูล ณ ') + upDate(last) : '');
   if (UP.key !== key) {
     var smp = d.sample ? '<p class="up-smp small">' + esc(upT(d, 'sample')) + '</p>' : '';
     var list = '<div class="up-a"><div id="up-top"></div><div id="up-tabs"></div><div id="up-qb"><input type="search" id="up-q" placeholder="' + T('ค้นหาสกิล') + '" aria-label="' + T('ค้นหาสกิล') + '" autocomplete="off" value="' + esc(UP.q) + '"></div><div id="up-head"></div><div id="up-list"></div><div id="up-bar"></div></div>', det = '<div class="up-d"><div id="up-det"></div></div>';
@@ -2895,12 +3035,32 @@ function drawUpskill() {
   if (s) { upPut('up-det', upDetailHtml(s)); if (UP.det !== s.id) { UP.det = s.id; ($('.up2 .up-d') || $('#view')).scrollTop = 0; } }
   var bar = $('.up2 #up-bar') || $('.up-foot') || $('#up-bar'); document.documentElement.style.setProperty('--upb', (bar ? bar.offsetHeight : 0) + 'px');   // messages stay clear of the buttons
   if (!s && !wide && UP.scroll) { $('#view').scrollTop = UP.scroll; UP.scroll = 0; }
+  upPoll();
 }
 /* ---- acting ---- */
 function upGo(id) { var h = id ? 'upskill/' + encodeURIComponent(id) : 'upskill'; if (location.hash === '#' + h) { UP.id = id || ''; return drawUpskill(); } if (id && !upWide() && $('.up-a')) UP.scroll = $('#view').scrollTop; location.hash = h; }
+/* Nothing here is kept to be sent later: an order that leaves hours after the press would surprise him. */
+function upCall(fn, arg, msg, b, then) {
+  var bad = function (t) { if (b && b.isConnected) { b.disabled = false; b.removeAttribute('aria-busy'); } var e = !$('#sheet').hidden && $('#up-err'); if (e) { e.textContent = t; e.hidden = false; e.scrollIntoView({ block: 'nearest' }); } else toast(t); };
+  if (upOff()) return bad(T('ออฟไลน์อยู่ ยังไม่ได้ส่งอะไร ลองใหม่เมื่อกลับมาออนไลน์'));
+  if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+  return API.call(fn, arg).then(upTake).then(function () { UP.err = ''; if (!$('#sheet').hidden) closeSheet(); if (msg) toast(msg); if (then) then(); drawUpskill(); }, function (e) {
+    var lost = e && e.code === 'network'; bad(lost ? T('ไม่แน่ใจว่าคำสั่งถึงระบบหรือไม่ ดูสถานะก่อนกดซ้ำ') : (e && e.message) || T('ทำไม่สำเร็จ'));
+    upLoad().then(drawUpskill, function () {});       // show what the server really has
+  });
+}
+function upTopOf() { var v = $('.up2 .up-a') || ($('.up-a') && $('#view')); if (v) v.scrollTop = 0; }
+/* Results are read one after another: Approve, Send back and Discard move on to the next. */
+function upWalkIds() { return upShownMine().map(function (s) { return s.id; }); }
+function upShownMine() { return UP.d.skills.filter(function (s) { var r = upRun(s.id); return r && (r.state === 'review' || r.state === 'yours'); }); }
+function upNext(id) {
+  var q = UP.walk, rest = q ? q.slice(q.indexOf(id) + 1).filter(function (x) { var r = upRun(x); return r && (r.state === 'review' || r.state === 'yours'); }) : [];
+  if (rest.length) return upGo(rest[0]);
+  if (q) { UP.walk = null; UP.tab = upTabs().some(function (x) { return x[0] === 'mine'; }) && upRuns().some(upMine) ? 'mine' : upTabs()[0][0]; upGo(''); }
+}
 function upTick(e) {
   if (e.target.type !== 'checkbox') return;
-  var x = e.target, set = function (l) { l.forEach(function (s) { if (x.checked) UP.sel[s.id] = 1; else delete UP.sel[s.id]; }); };
+  var x = e.target, set = function (l) { l.filter(upCan).forEach(function (s) { if (x.checked) UP.sel[s.id] = 1; else delete UP.sel[s.id]; }); };
   if (x.hasAttribute('data-ck')) {
     var id = x.getAttribute('data-ck'), all = $$('#up-list [data-ck]').map(function (b) { return b.getAttribute('data-ck'); }), a = all.indexOf(UP.lastCk), b = all.indexOf(id);
     set((UP.shift && a >= 0 && a !== b ? all.slice(Math.min(a, b), Math.max(a, b) + 1) : [id]).map(upSkill)); UP.lastCk = id;
@@ -2910,18 +3070,70 @@ function upTick(e) {
 }
 function upClick(e) {
   if (e.target.closest('[data-ck]')) { UP.shift = e.shiftKey; return; }
-  var b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
-  var p = b.getAttribute('data-a').split('|'), a = p[0], arg = p[1], s = UP.id && upSkill(UP.id) || (upWide() ? upSkill(UP.det) : null);
-  if (a === 'open' || a === 'list') return upGo(arg);
+  var b = e.target.closest('[data-a]'); if (!b || b.disabled) return; $('#toast').innerHTML = '';
+  var p = b.getAttribute('data-a').split('|'), a = p[0], arg = p[1], s = UP.id && upSkill(UP.id) || (upWide() ? upSkill(UP.det) : null), r = s && upRun(s.id), f;
+  if (a === 'open' || a === 'list') { UP.walk = null; return upGo(arg); }
   if (a === 'tab') { UP.tab = arg; UP.lastCk = ''; return drawUpskill(); }
   if (a === 'fold') { UP.shut[arg] = !UP.shut[arg]; return drawUpskill(); }
   if (a === 'again') { b.disabled = true; return showUpskill(UP.id); }
   if (a === 'noq') { UP.q = ''; $('#up-q').value = ''; $('#up-q').focus(); return drawUpskill(); }
   if (a === 'sent') { UP.copied = null; return drawUpskill(); }
   if (a === 'clear') { UP.sel = {}; return drawUpskill(); }
-  if (a === 'order') return upOrderSheet(upPicked());
-  if (a === 'one' && s) return upOrderSheet([s]);
-  if (a === 'flip' && s) { if (UP.sel[s.id]) delete UP.sel[s.id]; else UP.sel[s.id] = 1; UP.h['up-list'] = UP.h['up-head'] = ''; return drawUpskill(); }
+  if (a === 'hide') { UP.hide = arg; upKeep(); return drawUpskill(); }
+  if (a === 'order') return UP.d.on ? upSendSheet(upPicked()) : upOrderSheet(upPicked());
+  if (a === 'resend') return upCall('stratcomUpskillWake', { order_id: arg }, T('ส่งคำสั่งอีกครั้งแล้ว'), b);
+  if (a === 'stop') return upStopSheet({ order_id: arg }, upRuns().filter(function (x) { return x.order_id === arg && /^(queued|sent|working|paused)$/.test(x.state); }));
+  if (a === 'walk') { UP.walk = upWalkIds(); UP.tab = 'mine'; return upGo(UP.walk[0]); }
+  if (a === 'walkend') { UP.walk = null; return upGo(''); }
+  if (!s) return;
+  if (a === 'walknext') return upNext(s.id);
+  if (a === 'one') return UP.d.on ? upSendSheet([s]) : upOrderSheet([s]);
+  if (a === 'copy1') return upOrderSheet([s]);
+  if (a === 'flip') { if (UP.sel[s.id]) delete UP.sel[s.id]; else UP.sel[s.id] = 1; UP.h['up-list'] = UP.h['up-head'] = ''; return drawUpskill(); }
+  if (!r) return;
+  if (a === 'refull') { Object.keys(UP.full).forEach(function (k) { if (k.indexOf(r.run_id + '|') === 0) delete UP.full[k]; }); return drawUpskill(); }
+  if (a === 'resend1') return upCall('stratcomUpskillWake', { run_id: r.run_id }, T('ส่งคำสั่งอีกครั้งแล้ว'), b);
+  if (a === 'stop1') return upStopSheet({ run_id: r.run_id }, [r]);
+  if (a === 'pick') { f = upFull(r); upPicks(r, f)[arg] = p[2]; upKeep(); return drawUpskill(); }
+  f = upFull(r);
+  if (a === 'ok1') {
+    if (upMiss(r, f)) { var w = $('.up-need'); if (w) w.closest('.up-c').scrollIntoView({ block: 'center' }); return toast(T('เลือกค่าให้ครบก่อน เหลืออีก ') + upMiss(r, f)); }
+    return upCall('stratcomUpskillDecide', { decision: 'approve', items: [{ run_id: r.run_id, report_no: r.report_no, picks: upPicks(r, f) }] }, T('อนุมัติแล้ว ') + s.id, b, function () { upNext(s.id); });
+  }
+  if (a === 'back1') {
+    sheet('<h2>' + T('ส่งกลับให้ Claude แก้') + '</h2><label class="f">' + T('อยากให้แก้อะไร') + '<textarea id="up-note" rows="4" maxlength="1000"></textarea></label><p class="bad" id="up-err" role="alert" hidden></p><button class="btn primary wide" id="up-go" disabled>Send back</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Cancel</button>');
+    $('#up-note').oninput = function () { $('#up-go').disabled = !this.value.trim(); }; $('#up-note').focus();
+    $('#up-go').onclick = function () { upCall('stratcomUpskillDecide', { decision: 'revise', note: $('#up-note').value.trim(), items: [{ run_id: r.run_id, report_no: r.report_no }] }, T('ส่งกลับแล้ว'), this, function () { upNext(s.id); }); }; return;
+  }
+  if (a === 'drop1') return confirmSheet(T('ทิ้งผลรอบนี้?'), s.id + ': ' + T('สกิลจะยังเป็นฉบับเดิม'), 'Discard', function () { upCall('stratcomUpskillDecide', { decision: 'discard', items: [{ run_id: r.run_id, report_no: r.report_no }] }, T('ทิ้งผลรอบนี้แล้ว'), null, function () { upNext(s.id); }); });
+  if (a === 'use1') return r.kind === 'register' ? upCall('stratcomUpskillUse', { run_id: r.run_id, version: (f.finish || {}).version }, T('ใช้ฉบับใหม่แล้ว'), b, function () { upNext(s.id); }) : upCall('stratcomUpskillInstalled', { run_id: r.run_id }, T('บันทึกแล้วว่าคุณติดตั้งฉบับใหม่'), b, function () { upNext(s.id); });
+  if (a === 'undo1') return confirmSheet(T('กลับไปใช้ฉบับก่อนหน้า?'), s.id + ': ' + r.version + ' → ' + r.prev, 'Go back', function () { upCall('stratcomUpskillBack', { run_id: r.run_id, version: r.prev }, T('กลับไปใช้ฉบับก่อนหน้าแล้ว')); });
+}
+function upStopSheet(arg, l) {
+  var go = function () { upCall('stratcomUpskillStop', arg, T('ส่งคำสั่งหยุดแล้ว')); };
+  return l.length > 1 || l.some(function (r) { return /^(working|building|approved)$/.test(r.state); }) ? confirmSheet(T('หยุดงานนี้?'), l.map(function (r) { return r.skill; }).join(', ') + ': ' + T('งานที่ค้างอยู่จะไม่ถูกเก็บ สกิลยังเป็นฉบับเดิม ผลที่เสร็จแล้วยังอยู่'), 'Stop', go) : go();
+}
+/* Two ways to look, one text to steer it. Shared by the order that is sent and the one that is copied. */
+function upAskHtml(gaps) {
+  return '<p class="up-lab" id="up-ml">' + T('ให้ Claude ทำอะไร') + '</p><div class="up-pick" role="radiogroup" aria-labelledby="up-ml">' + [['update', T('หาของใหม่และเสนอสิ่งที่ควรแก้'), T('รอคุณอนุมัติก่อนแก้สกิลเสมอ')], ['check', T('เช็กอย่างเดียว'), T('บอกว่ามีของใหม่ไหม ไม่แก้สกิล')]].map(function (m) { return '<label><input type="radio" name="up-m" value="' + m[0] + '"' + (UP.mode === m[0] ? ' checked' : '') + '><span><b>' + m[1] + '</b><small>' + m[2] + '</small></span></label>'; }).join('') + '</div>%F' +
+    '<label class="f">' + T('อยากให้เน้นเรื่องไหน (ไม่ใส่ก็ได้)') + '<textarea id="up-focus" rows="2" maxlength="500" placeholder="' + T('เช่น ประกาศที่ออกปีนี้') + '">' + esc(UP.focus) + '</textarea></label>' +
+    (gaps.length ? '<div class="up-chips">' + gaps.map(function (g) { return '<button class="chip dash" data-gap="' + esc(g) + '">+ ' + esc(g) + '</button>'; }).join('') + '</div>' : '');
+}
+function upAskWire(draw) {
+  var f = $('#up-focus');
+  $$('[name=up-m]').forEach(function (x) { x.onchange = function () { UP.mode = x.value; draw(); }; });
+  $$('[data-gap]').forEach(function (x) { x.onclick = function () { f.value = (f.value.trim() ? f.value.trim() + '\n' : '') + x.getAttribute('data-gap'); UP.focus = f.value; x.hidden = true; draw(); }; });
+  f.oninput = function () { UP.focus = f.value; draw(); }; draw();
+}
+function upAskFor(l) { var key = l.map(function (s) { return s.id; }).join(); if (UP.forIds !== key) { UP.forIds = key; UP.focus = ''; } $('#toast').innerHTML = ''; }   // a focus typed for other skills must not slip into this order
+/* Before an order goes out: which skills, what happens, and that nothing changes without him. */
+function upSendSheet(l) {
+  var one = l.length === 1 ? l[0] : null, d = UP.d, rounds = Math.ceil(l.length / (d.round || 3)); upAskFor(l);
+  sheet('<h2>' + (one ? 'Upskill ' + esc(one.id) : 'Upskill ' + upN(l.length)) + '</h2>' + (one ? '' : '<p class="up-names">' + l.map(function (s) { return '<span>' + esc(s.id) + '</span>'; }).join('') + '</p>') + upAskHtml(one ? upL(one, 'gaps') : []).replace('%F', '') +
+    '<ul class="full-list small up-what"><li id="up-w1"></li>' + (rounds > 1 ? '<li>' + T('ทำทีละรอบ จำนวนรอบ: ') + rounds + '</li>' : '') + '<li>' + T('ใช้โควตา Claude ของคุณ กด Stop ได้ทุกเมื่อ') + '</li></ul>' +
+    '<div class="sheet-foot"><p class="bad" id="up-err" role="alert" hidden></p><button class="btn primary wide" id="up-go"></button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Cancel</button></div>');
+  upAskWire(function () { $('#up-go').textContent = UP.mode === 'check' ? 'Start check' : 'Start upskill'; $('#up-w1').textContent = UP.mode === 'check' ? T('Claude เช็กแล้วรายงานผล สกิลไม่ถูกแก้') : T('ตัวที่ไม่มีของใหม่จะจบแค่นั้น ตัวที่มีจะหยุดรอคุณอนุมัติ ฉบับเดิมไม่ถูกแก้จนกว่าคุณกดเริ่มใช้'); });
+  $('#up-go').onclick = function () { upCall('stratcomUpskillOrder', { skills: l.map(function (s) { return s.id; }), mode: UP.mode, focus: UP.focus.trim() }, T('ส่งคำสั่งแล้ว ') + upN(l.length), this, function () { l.forEach(function (s) { delete UP.sel[s.id]; }); UP.focus = ''; upTopOf(); }); };
 }
 /* The order has to make sense to a Claude that has seen nothing else. */
 function upOrder(l, mode, focus) {
@@ -2935,24 +3147,16 @@ function upOrder(l, mode, focus) {
     .concat(li, focus ? ['', T('เน้น: ') + focus] : [], ['', T('ทำเฉพาะสกิลในรายการนี้ ค้นเฉพาะข้อมูลไทย ยกเว้นสกิลที่เนื้อหาเป็นต่างประเทศอยู่แล้ว ใช้ลำดับแหล่งข้อมูลที่ผมตั้งไว้ ตัวไหนไม่มีของใหม่ให้บอกแล้วข้ามไป')]).join('\n');
 }
 function upOrderSheet(l) {
-  var one = l.length === 1 ? l[0] : null, file = l.filter(function (s) { return s.need === 'file'; }), gaps = one ? upL(one, 'gaps') : [], key = l.map(function (s) { return s.id; }).join();
-  if (UP.forIds !== key) { UP.forIds = key; UP.focus = ''; }   // a focus typed for other skills must not slip into this order
-  $('#toast').innerHTML = '';
+  var one = l.length === 1 ? l[0] : null, file = l.filter(function (s) { return s.need === 'file'; }); upAskFor(l);
   sheet('<h2>' + T('คำสั่งสำหรับ ') + (one ? esc(one.id) : upN(l.length)) + '</h2><ol class="up-steps" id="up-steps"></ol>' +
-    '<p class="up-lab" id="up-ml">' + T('ให้ Claude ทำอะไร') + '</p><div class="up-pick" role="radiogroup" aria-labelledby="up-ml">' + [['update', T('หาของใหม่และเสนอสิ่งที่ควรแก้'), T('รอคุณอนุมัติก่อนแก้สกิลเสมอ')], ['check', T('เช็กอย่างเดียว'), T('บอกว่ามีของใหม่ไหม ไม่แก้สกิล')]].map(function (m) { return '<label><input type="radio" name="up-m" value="' + m[0] + '"' + (UP.mode === m[0] ? ' checked' : '') + '><span><b>' + m[1] + '</b><small>' + m[2] + '</small></span></label>'; }).join('') + '</div>' +
-    (file.length ? '<div class="banner warn">' + T('แนบไฟล์ของคุณไปพร้อมคำสั่งด้วย: ') + esc(file.map(function (s) { return s.id; }).join(', ')) + '</div>' : '') +
-    '<label class="f">' + T('อยากให้เน้นเรื่องไหน (ไม่ใส่ก็ได้)') + '<textarea id="up-focus" rows="2" maxlength="500" placeholder="' + T('เช่น ประกาศที่ออกปีนี้') + '">' + esc(UP.focus) + '</textarea></label>' +
-    (gaps.length ? '<div class="up-chips">' + gaps.map(function (g) { return '<button class="chip dash" data-gap="' + esc(g) + '">+ ' + esc(g) + '</button>'; }).join('') + '</div>' : '') +
+    upAskHtml(one ? upL(one, 'gaps') : []).replace('%F', function () { return file.length ? '<div class="banner warn">' + T('แนบไฟล์ของคุณไปพร้อมคำสั่งด้วย: ') + esc(file.map(function (s) { return s.id; }).join(', ')) + '</div>' : ''; }) +
     '<label class="f">' + T('ข้อความที่จะคัดลอก') + '<textarea id="up-text" rows="4" readonly></textarea></label>' +
     '<div class="sheet-foot"><p id="up-said" role="status" hidden></p><button class="btn primary wide" id="up-copy">Copy order</button>' + upChat('gold wide', ' id="up-open" hidden') + '<button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button></div>');
-  var t = $('#up-text'), f = $('#up-focus'), said = $('#up-said'), b = $('#up-copy');
+  var t = $('#up-text'), said = $('#up-said'), b = $('#up-copy');
   var steps = function (done) {
     $('#up-steps').innerHTML = [T('คัดลอกคำสั่งนี้'), T('เปิดแชต upskill ใน Claude'), T('วางแล้วกดส่ง งานจึงเริ่ม')].map(function (x, i) { var ok = done && !i; return '<li' + (ok ? ' class="ok"' : '') + '><i aria-hidden="true">' + (ok ? '✓' : i + 1) + '</i>' + x + '</li>'; }).join('');
   };
-  var draw = function () { t.value = upOrder(l, UP.mode, f.value.trim()); said.hidden = true; b.textContent = 'Copy order'; b.className = 'btn primary wide'; $('#up-open').hidden = true; steps(false); };
-  $$('[name=up-m]').forEach(function (x) { x.onchange = function () { UP.mode = x.value; draw(); }; });
-  $$('[data-gap]').forEach(function (x) { x.onclick = function () { f.value = (f.value.trim() ? f.value.trim() + '\n' : '') + x.getAttribute('data-gap'); UP.focus = f.value; x.hidden = true; draw(); }; });
-  f.oninput = function () { UP.focus = f.value; draw(); }; draw();
+  upAskWire(function () { t.value = upOrder(l, UP.mode, UP.focus.trim()); said.hidden = true; b.textContent = 'Copy order'; b.className = 'btn primary wide'; $('#up-open').hidden = true; steps(false); });
   b.onclick = function () {
     var ok = function () { said.className = ''; said.innerHTML = '<b>' + T('คัดลอกแล้ว แต่ยังไม่มีงานเริ่ม') + '</b><br>' + T('เปิดแชต upskill วางข้อความ แล้วกดส่ง'); steps(true); UP.copied = { n: l.length, at: new Date().toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'th-TH', { hour: '2-digit', minute: '2-digit' }) }; drawUpskill(); b.textContent = 'Copy again'; b.className = 'btn wide'; $('#up-open').hidden = false; said.hidden = false; };
     var bad = function () { t.focus(); t.select(); var done = false; try { done = document.execCommand('copy'); } catch (e) { /* the text stays selected */ } if (done) return ok(); said.className = 'bad'; said.textContent = T('เครื่องนี้ไม่ให้แอปคัดลอก ข้อความถูกเลือกไว้แล้ว ให้กดคัดลอกเอง'); said.hidden = false; };
@@ -3137,7 +3341,7 @@ function start() {
       reloading = true; location.reload();
     });
   }
-  setNet(); Outbox.badge();
+  setNet(); Outbox.badge(); upWatch();
   setTimeout(Splash.done, 8000);   // never keep the cover up if something hangs
   deviceId().then(function (d) {
     AUTH.device = d;
@@ -3243,17 +3447,43 @@ var Demo = (function () {
   function deskBySub(sid) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].owners.forEach(function (o) { if (o.latest && o.latest.submission_id === sid) out = { d: desks[k], o: o }; }); }); if (!out) throw { code: 'error', message: 'Submission not found' }; return out; }
   function cmd(d, owner, type, msg) { d.commands.push({ command_id: 'CMD-' + (seq++), owner: owner, case_id: d.caseId, type: type, message: msg, sent_at: nowText(), sent_by: 'Top', channel: 'app', ack_status: '', ack_at: '', ack_note: '' }); }
   function ho(c, k, ask) { c.handoffs.push({ request_id: c.case_id + '-' + k + '-' + (seq++), target: k, status: 'requested', created_at: nowText(), ask: ask || '' }); }
-  /* Upskill with made-up skills. ?up=empty|err shows the other states. */
-  var upSim = (/[?&]up=(\w+)/.exec(location.search) || [])[1] || '';
-  function upList() {
-    if (upSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง)' };
-    if (window.UPSKILL_SAMPLE) return window.UPSKILL_SAMPLE;
+  /* Upskill with made-up skills. ?up=on shows orders sent from the app (time moves them along), up=late what went wrong, up=trial results while the page still copies; empty and err the other states. */
+  var upSim = (/[?&]up=(\w+)/.exec(location.search) || [])[1] || '', upR = null, upNo = 1;
+  function upNow() { return new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16).replace('T', ' '); }
+  function upSkills() {
+    if (window.UPSKILL_SAMPLE) return window.UPSKILL_SAMPLE.skills;
     var out = [], size = { home: 5, income: 5, own: 2, law: 3, value: 7, work: 3, style: 6 };
     Object.keys(size).forEach(function (g) { for (var i = 1; i <= size[g]; i++) out.push({ id: g + '-' + i, group: g, name: 'สกิลตัวอย่าง ' + i, name_en: 'Sample skill ' + i, why: 'ข้อมูลตัวอย่างหยุดที่ปีก่อน', why_en: 'Sample data stops last year', rank: i === 1 && g !== 'own' ? out.length + 1 : 0, gap_n: i === 1 ? 2 : 0, gaps: i === 1 ? ['ราคาปีล่าสุด'] : [], gaps_en: i === 1 ? ['Latest prices'] : [], feed: ['รายงานผู้พัฒนา', 'ฐานข้อมูลของคุณ'], feed_en: ['Developer reports', 'Your own database'], asof: '2026', you: 'ค่าที่ขัดกัน', you_en: 'Conflicting values', after: [], need: g === 'own' ? 'file' : '', need_text: g === 'own' ? 'ต้องใช้ไฟล์จากคุณ' : '', need_text_en: g === 'own' ? 'Needs a file from you' : '', read_on: '2026-12-30' }); });
-    return { sample: 'ข้อมูลตัวอย่าง', sample_en: 'Sample data', skills: upSim === 'empty' ? [] : out };
+    return out;
   }
+  function upNew(id, state, more) { var r = Object.assign({ run_id: 'UP-' + id + '-' + upNo, order_id: 'UPO-' + (1e6 + upNo), seq: 1, round: 1, skill: id, mode: 'update', state: state, state_at: upNow(), ordered_at: upNow(), wake: 'auto', idle: 0, stuck: false, t: Date.now() }, more || {}); upNo++; upR = upR.filter(function (x) { return x.skill !== id; }); upR.push(r); return r; }
+  function upReview(r) { r.state = 'review'; r.report_no = String(Number(r.report_no || 0) + 1); r.n = { add: 1, change: 1, conflict: 2, skip: 1, must: 1 }; }
+  function upReport() { var s = function (n, k) { return { name: n, date: '2026-11-30', rank: k, url: 'https://example.com/' }; }; return { summary: 'พบรายงานใหม่หนึ่งฉบับ (ตัวอย่าง)', summary_en: 'One new report found (sample)', not_checked: ['เว็บตัวอย่างเปิดไม่ได้ | A sample site did not open'], impact: ['value-1'], items: [
+    { id: 'i1', kind: 'conflict', title: 'อัตราขาย โครงการ A', title_en: 'Sales rate, project A', options: [{ id: 'a', text: '71%', src: 0 }, { id: 'b', text: '64%', src: 1 }], suggest: 'b', src: [s('ฐานข้อมูลเดิม', 3), s('รายงานผู้พัฒนา', 1)] }, { id: 'i2', kind: 'conflict', title: 'ราคาเฉลี่ย โครงการ B', title_en: 'Average price, project B', must_choose: true, options: [{ id: 'a', text: '128,000 บาท/ตร.ม.', src: 0 }, { id: 'b', text: '135,000 บาท/ตร.ม.', src: 1 }], src: [s('แหล่ง 1', 3), s('แหล่ง 2', 3)] },
+    { id: 'i3', kind: 'change', title: 'จำนวนหน่วย โครงการ C', title_en: 'Units, project C', old: '412', 'new': '428', why: 'ผู้พัฒนาแก้ตัวเลข', why_en: 'The developer corrected it', src: [s('รายงานผู้พัฒนา', 1)] }, { id: 'i4', kind: 'add', title: 'โครงการ D', title_en: 'Project D', 'new': 'เปิดขาย ต.ค. 2026 จำนวน 300 หน่วย', src: [s('รายงานผู้พัฒนา', 1)] }, { id: 'i5', kind: 'skip', title: 'บทความไม่มีวันที่', title_en: 'An undated article', why: 'ไม่ระบุวันที่ของข้อมูล', why_en: 'No date for the data', src: [{ name: 'เว็บข่าว' }] }] }; }
+  function upList() {
+    if (upSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง)' };
+    var on = upSim === 'on' || upSim === 'late', sk = upSim === 'empty' ? [] : clone(upSkills());
+    if (!upR) { upR = [];
+      if (upSim === 'on') { upNew('law-1', 'done', { kind: 'register', version: 'v2', prev: 'v1', used_how: 'register' }); upNew('income-1', 'yours', { kind: 'register', version: 'v2', prev: 'v1' }); upReview(upNew('home-1', 'review')); }
+      if (upSim === 'late') { upNew('law-1', 'error', { error: 'เปิดแหล่งข้อมูลไม่ได้ | The source did not open' }); upNew('income-1', 'paused', { stuck: true }); upNew('home-1', 'sent', { stuck: true, wake: 'manual' }); }
+      if (upSim === 'trial') upReview(upNew('home-1', 'review')); }
+    upR.forEach(function (r) { var d = Date.now() - r.t; if (r.stuck) return;
+      if (r.stop_asked) { r.state = 'stopped'; r.stop_asked = ''; } else if (r.state === 'sent' && d > 1200) { r.state = 'working'; r.step = 'กำลังอ่านรายงานผู้พัฒนา | Reading developer reports'; } else if (r.state === 'working' && d > 4000) { if (r.mode === 'check') { r.state = 'none'; } else upReview(r); } else if (r.state === 'approved' && d > 1200) { r.state = 'building'; r.step = ''; } else if (r.state === 'building' && d > 4000) { r.state = 'yours'; r.kind = 'register'; r.version = 'v2'; r.prev = 'v1'; } });
+    sk.forEach(function (s) { var r = upR.filter(function (x) { return x.skill === s.id; })[0]; s.lock = r && !/^(done|undone|none|found|error|stopped|discarded)$/.test(r.state) ? 'open' : !on ? 'closed' : s.id === 'value-1' ? 'pending' : s.group === 'own' ? 'file' : s.group === 'style' ? 'none' : /^(home|income|law)$/.test(s.group) ? '' : 'closed'; });
+    return { sample: 'ข้อมูลตัวอย่าง', sample_en: 'Sample data', skills: sk, on: on, max: 3, round: 3, now: upNow(), runs: clone(upR), chat: 'https://claude.ai/messages' };
+  }
+  function upAt(id) { var r = upR.filter(function (x) { return x.run_id === id; })[0]; if (!r) throw { code: 'error', message: 'ไม่พบรายการนี้' }; r.t = Date.now(); r.state_at = upNow(); return r; }
   var fns = {
     stratcomUpskillSkills: upList,
+    stratcomUpskillRun: function (p) { var r = clone(upAt(p.run_id)); r.report = upReport(); r.finish = { kind: r.kind || 'register', version: 'v2', prev: 'v1', tests: '12/12 ผ่าน | 12 of 12 passed', tests_failed: 0 }; return r; },
+    stratcomUpskillOrder: function (p) { var o = 'UPO-' + (2e6 + upNo); p.skills.forEach(function (id, i) { upNew(id, 'sent', { order_id: o, seq: i + 1, mode: p.mode, focus: p.focus }); }); return upList(); },
+    stratcomUpskillWake: function (p) { upR.forEach(function (r) { if (r.stuck && (r.run_id === p.run_id || r.order_id === p.order_id)) { upAt(r.run_id); r.stuck = false; r.state = 'sent'; } }); return upList(); },
+    stratcomUpskillStop: function (p) { upR.forEach(function (r) { if ((r.run_id === p.run_id || r.order_id === p.order_id) && /^(sent|working|paused|approved|building)$/.test(r.state)) { r.stuck = false; r.state = 'stopped'; } }); return upList(); },
+    stratcomUpskillDecide: function (p) { p.items.forEach(function (x) { var r = upAt(x.run_id); r.state = p.decision === 'approve' ? 'approved' : p.decision === 'revise' ? 'sent' : 'discarded'; r.note = p.note || ''; }); return upList(); },
+    stratcomUpskillUse: function (p) { var r = upAt(p.run_id); r.state = 'done'; r.used_how = 'register'; return upList(); },
+    stratcomUpskillBack: function (p) { upAt(p.run_id).state = 'undone'; return upList(); },
+    stratcomUpskillInstalled: function (p) { upAt(p.run_id).state = 'done'; return upList(); },
     stratcomBootstrap: function () { return { caseList: cases.map(function (c) { return { id: c.case_id, created: c.created_at, question: c.question, tier: c.tier, tier_raw: c.tier_raw, status: c.status, payment: c.payment_status, screened: c.excluded_check }; }), selectedCaseId: null, selectedCase: null, serverTime: nowText(),
       intakeDrafts: [{ draft_id: 'DRAFT-SAMPLE-1', name: 'ผู้ติดต่อตัวอย่าง', updated: '2026-12-24 09:40', summary: 'ถามเรื่องที่ดินแปลงเล็กย่านลาดกระบัง ยังไม่ได้ส่งเป็นเคส (ตัวอย่าง)' }] }; },
     stratcomGetCase: function (id) { return dto(find(id)); },
