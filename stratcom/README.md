@@ -16,3 +16,12 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - Language: one setting for both apps on this origin, `localStorage['mb-lang']` = `'th'` or `'en'`; missing means Thai. Both apps read it since 29 Dec 2026.
 - When Stratcom's switch is pressed it saves the key and reloads, so the iframe starts again in the same language. If Marq has a switch of its own, it saves the same key and calls `parent.stratcomLang(lang)` when that exists.
 - On large screens Stratcom's sidebar lists Marq's menu. It reads the buttons `nav .it[data-a^="go|"]` in the iframe (text, count, `aria-current`) and presses them. Keep those selectors.
+
+## Upskill page (replaces Outbox)
+- The page prepares an order and copies it. It sends nothing, and no text or state on it may say that anything was sent, queued or done.
+- This repository is public. The skill list, reasons, sources and dates come from the server only, by `stratcomUpskillSkills()`, behind the sign-in and the approved device. Never write them into this folder; `?demo=1` uses made-up names.
+- The call answers `{skills: [{id, group, name, why, note, feed[], gaps[], gap_n, after[], asof, you, rank, need: 'file'|'', need_text, order_note, read_on}], chat}`; a key with `_en` holds the English text. `rank` puts a skill in "Upskill first". An unknown `group` lands in "Other", so no skill is ever hidden. The groups are named in `UP_GROUPS`.
+- The last list is kept on the device for reading offline. When the newest cannot be read the page says so and offers Try again.
+- Every list with a bulk action gets a checkbox per row, per group and for all. Ticks stay through tabs, search and opening a skill.
+- Work done offline still waits and sends itself: the count beside Live shows only while something waits, red when a case was changed elsewhere meanwhile. `#outbox` opens the same list.
+- `?demo=1&up=empty` and `?demo=1&up=err` show the other states.

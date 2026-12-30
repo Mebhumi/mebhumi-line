@@ -214,7 +214,7 @@ var Outbox = {
     return Outbox.list().then(function (l) { item.qid = 'q' + Date.now() + Math.floor(Math.random() * 1000); item.at = nowText(); l.push(item); return DB.set('outbox', l); }).then(Outbox.badge);
   },
   remove: function (qid) { return Outbox.list().then(function (l) { return DB.set('outbox', l.filter(function (x) { return x.qid !== qid; })); }).then(Outbox.badge); },
-  badge: function () { return Outbox.list().then(function (l) { $('#outcount').textContent = l.length ? '(' + l.length + ')' : ''; return l; }); },
+  badge: function () { return Outbox.list().then(function (l) { pendBadge(l); return l; }); },
   flush: function () {
     if (!navigator.onLine || Outbox.busy) return Promise.resolve();
     Outbox.busy = true;
@@ -327,7 +327,8 @@ function route() {
   marqFrame(p[0] === 'marq', p[1]);
   if (p[0] === 'case' && p[1]) { if (LG && !S.boot) loadQueue(); return openCase(decodeURIComponent(p[1]), p[2]); }
   if (p[0] === 'marq') return;
-  if (p[0] === 'outbox') return showOutbox();
+  if (p[0] === 'upskill') return showUpskill(p[1] ? decodeURIComponent(p[1]) : '');
+  if (p[0] === 'outbox') { history.replaceState(null, '', '#queue'); setScr('queue'); showQueue(); return pendSheet(); }   // old link
   if (p[0] === 'settings') return showSettings();
   return showQueue();
 }
@@ -2391,7 +2392,7 @@ function mqLogSheet(p, name, o) {
 
 /* ---------- Marq Campaigns: type a goal, get the A/B/C list for it, call, log, take payment, export ----------
    Everything goes through one server function, stratcomMarqCampaign({op}). Client data stays in memory only;
-   contact results and payments go through doWork, so they wait in the Outbox when the phone is offline. */
+   contact results and payments go through doWork, so they wait on the device (the count beside Live) when the phone is offline. */
 var CP = { tab: 'today', per: 10, rng: 'day', rv: 'log', c: null, topics: [], camps: null, pre: null, form: null, on: false, lens: '', lname: '', draft: null, from: '' };
 var CP_ST = [['new', 'ยังไม่ติดต่อ'], ['due', 'ต้องติดตาม'], ['int', 'สนใจ'], ['na', 'ไม่รับสาย'], ['reg', 'ลงทะเบียน']];
 /* What is kept on the phone: which campaign is in use, the filters, and the goal of an analysis not started yet. No client data. */
@@ -2752,20 +2753,206 @@ function tabFiles() {
   up($('#fw'), 'work'); up($('#fr'), 'result');
 }
 
-/* ---------- outbox and settings ---------- */
-function showOutbox() {
-  Outbox.list().then(function (l) {
-    Splash.done();
-    view('Outbox', l.length ? nOf(l.length, T('รายการ')) : T('ส่งครบแล้ว'),
-      T('<p class="muted">งานที่บันทึกตอนออฟไลน์จะรออยู่ที่นี่ แอปจะส่งให้เองเมื่อต่ออินเทอร์เน็ตได้</p>') +
-      (l.length ? l.map(function (x) { return '<div class="card"><div style="font-weight:600">' + esc(x.label) + T('</div><div class="small muted">บันทึกตอน ') + esc(x.at) + (x.error ? ' · <span class="bad">' + esc(x.error) + '</span>' : '') + '</div>' +
-        (x.conflict ? T('<div class="banner warn" style="margin-top:8px">ระหว่างนั้นมีการแก้เคสนี้จาก Hub หรือเครื่องอื่น <button class="btn" data-force="') + x.qid + '">Send my version</button> <button class="btn danger" data-drop="' + x.qid + '">Discard</button></div>' : '<button class="btn danger" style="margin-top:8px" data-drop="' + x.qid + '">Remove</button>') + '</div>'; }).join('') + '<button class="btn primary wide" id="flush">Send now</button>'
-        : T('<p class="pad muted" style="text-align:center">ไม่มีงานรอส่ง</p>')));
-    $$('[data-drop]').forEach(function (b) { b.onclick = function () { Outbox.remove(b.getAttribute('data-drop')).then(showOutbox); }; });
-    $$('[data-force]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (y) { return y.qid === b.getAttribute('data-force'); })[0]; x.force = true; sendItem(x).then(function () { return Outbox.remove(x.qid); }).then(showOutbox, fail); }; });
-    if ($('#flush')) $('#flush').onclick = function () { Outbox.flush().then(showOutbox); };
+/* ---------- work that waits to be sent ----------
+   Actions taken offline go out by themselves. The light beside Live shows a count only while something waits, red when one needs a choice. */
+function pendBadge(l) {
+  var b = $('#pend'), clash = l.filter(function (x) { return x.conflict; }).length; if (!b) return;
+  b.hidden = !l.length; b.classList.toggle('bad', !!clash);
+  b.textContent = clash ? clash + ' ' + T('ต้องเลือก') : l.length + ' ' + T('รอส่ง');
+  b.onclick = pendSheet;
+}
+function pendSheet() {
+  return Outbox.list().then(function (l) {
+    if (!l.length) { closeSheet(); return toast(T('ส่งครบแล้ว')); }
+    sheet('<h2>' + T('งานที่รอส่ง') + '</h2><p class="muted small">' + T('บันทึกไว้ตอนออฟไลน์ แอปส่งให้เองเมื่อต่ออินเทอร์เน็ตได้') + '</p>' +
+      l.map(function (x) { return '<div class="card"><div style="font-weight:600">' + esc(x.label) + '</div><div class="small muted">' + T('บันทึกตอน ') + esc(x.at) + (x.error ? ' · <span class="bad">' + esc(x.error) + '</span>' : '') + '</div>' +
+        (x.conflict ? '<div class="banner warn" style="margin:8px 0">' + T('ระหว่างนั้นมีการแก้เคสนี้จาก Hub หรือเครื่องอื่น เลือกว่าจะใช้ฉบับไหน') + '</div><div class="row"><button class="btn" data-force="' + x.qid + '">Send my version</button><button class="btn danger" data-drop="' + x.qid + '">Discard mine</button></div>' : '<button class="btn danger" style="margin-top:8px" data-drop="' + x.qid + '">Remove</button>') + '</div>'; }).join('') +
+      '<div class="sheet-foot"><button class="btn primary wide" id="flush">Send now</button><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button></div>');
+    $$('[data-drop]').forEach(function (b) { b.onclick = function () { Outbox.remove(b.getAttribute('data-drop')).then(pendSheet); }; });
+    $$('[data-force]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (y) { return y.qid === b.getAttribute('data-force'); })[0]; x.force = true; b.disabled = true; sendItem(x).then(function () { return Outbox.remove(x.qid); }).then(pendSheet, function (e) { b.disabled = false; fail(e); }); }; });
+    $('#flush').onclick = function () { if (!navigator.onLine) return toast(T('ยังต่ออินเทอร์เน็ตไม่ได้')); this.disabled = true; Outbox.flush().then(pendSheet); };
   });
 }
+
+/* ---------- Upskill ----------
+   Tick skills, then copy one order to paste to Claude. Nothing is sent from here, and the page says so.
+   The list comes from the server behind the sign-in (stratcomUpskillSkills) and is never written in this public file. See README. */
+var UP = { d: null, id: '', tab: 'all', q: '', sel: {}, shut: {}, h: {}, key: '', scroll: 0, mode: 'update', focus: '' };
+var UP_GROUPS = [['home', T('ที่อยู่อาศัยและที่ดิน')], ['income', T('อสังหาฯ เชิงพาณิชย์')], ['own', T('คลังข้อมูลของคุณ')], ['law', T('กฎหมายและเกณฑ์')], ['value', T('ประเมินมูลค่าและการเงิน')], ['work', T('ขั้นตอนทำงาน')], ['style', T('ภาษาและรูปแบบ')], ['', T('หมวดอื่น')]];
+function upT(o, k) { return (LANG === 'en' && o[k + '_en']) || o[k] || ''; }
+function upL(o, k) { var l = (LANG === 'en' && o[k + '_en']) || o[k]; return Array.isArray(l) ? l : []; }
+function upSkill(id) { return UP.d.skills.filter(function (s) { return s.id === id; })[0]; }
+function upWide() { return LG && innerWidth >= 1000; }
+function upN(n) { return nOf(n, T('สกิล')); }
+function upGroup(s) { return UP_GROUPS.some(function (g) { return g[0] === s.group; }) ? s.group : ''; }
+function upDate(v) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+function upPicked() { return UP.d.skills.filter(function (s) { return UP.sel[s.id]; }); }
+function upTake(d) {
+  if (!d || !Array.isArray(d.skills)) throw { code: 'error', message: T('รายการสกิลที่ได้มาอ่านไม่ออก') };
+  UP.d = d; Object.keys(UP.sel).forEach(function (id) { if (!upSkill(id)) delete UP.sel[id]; });
+  if (!DEMO) DB.set('upskill', d);
+  return d;
+}
+function upLoad() { return API.call('stratcomUpskillSkills', null).then(upTake); }
+function showUpskill(id) {
+  UP.id = id || ''; UP.key = '';
+  if (!UP.d) view('Upskill', '', '<div class="up-sk" aria-label="' + T('กำลังโหลด…') + '" role="status">' + new Array(7).join('<i></i>') + '</div>');
+  (UP.d || DEMO ? Promise.resolve() : DB.get('upskill').then(function (v) { if (v && v.skills && !UP.d) UP.d = v; })).then(function () {
+    if (UP.d) { Splash.done(); drawUpskill(); } return upLoad();
+  }).then(function () { UP.err = ''; Splash.done(); drawUpskill(); }, function (e) {
+    Splash.done(); if (scrNow() !== 'upskill') return; UP.err = (e && e.message) || T('ทำไม่สำเร็จ'); if (UP.d) return drawUpskill();
+    view('Upskill', '', '<div class="empty"><b>' + T('เปิดรายการสกิลไม่ได้') + '</b><p class="muted">' + esc(UP.err) + '</p><button class="btn" id="up-again">Try again</button></div>');
+    $('#up-again').onclick = function () { showUpskill(id); };
+  });
+}
+/* ---- the list ---- */
+function upShown() {
+  var q = UP.q.trim().toLowerCase(), l = UP.d.skills;
+  if (UP.tab === 'pick') return l.filter(function (s) { return s.rank; }).sort(function (x, y) { return x.rank - y.rank; });
+  return !q ? l : l.filter(function (s) { return [s.id, s.name, s.name_en, s.why, s.why_en].join(' ').toLowerCase().indexOf(q) >= 0; });
+}
+function upBox(l, attr, label) {
+  var n = l.filter(function (s) { return UP.sel[s.id]; }).length;
+  return '<label class="up-ck"><input type="checkbox" ' + attr + ' aria-label="' + esc(label) + '"' + (l.length && n === l.length ? ' checked' : '') + (n && n < l.length ? ' data-mix="1"' : '') + '></label>';
+}
+function upRowHtml(s, sel) {
+  var on = UP.sel[s.id], txt = '<b>' + esc(s.id) + '</b><span class="up-n">' + esc(upT(s, 'name')) + '</span>' + (s.why ? '<span class="up-w">' + esc(upT(s, 'why')) + '</span>' : '') +
+    (s.note ? '<span class="up-s">' + esc(upT(s, 'note')) + '</span>' : '') + (s.need === 'file' ? '<span class="up-s wait">' + T('ต้องแนบไฟล์จากคุณ') + '</span>' : '');
+  var box = '<input type="checkbox" data-ck="' + esc(s.id) + '" aria-label="' + T('เลือก ') + esc(s.id) + '"' + (on ? ' checked' : '') + '>';
+  return '<div class="up-row' + (s.id === sel ? ' on' : '') + (on ? ' tick' : '') + '"><label class="up-ck">' + box + '</label><button class="up-open" data-a="open|' + esc(s.id) + '"' + (s.id === sel ? ' aria-current="true"' : '') + '>' + txt + '<i class="up-go" aria-hidden="true">›</i></button></div>';
+}
+function upTopHtml() {
+  var stale = UP.err || (!DEMO && !navigator.onLine);
+  return stale ? '<div class="banner warn" role="status">' + T('อ่านรายการล่าสุดไม่ได้ กำลังแสดงรายการที่เก็บไว้ในเครื่อง ยังเลือกและคัดลอกคำสั่งได้') + (navigator.onLine ? ' <button class="btn" data-a="again">Try again</button>' : '') + '</div>' : '';
+}
+function upTabsHtml() {
+  var r = UP.d.skills.filter(function (s) { return s.rank; }).length; if (!r) return '';
+  return '<div class="tabs sub up-tabs" role="tablist">' + [['all', T('ทุกสกิล'), UP.d.skills.length], ['pick', T('ควรอัปก่อน'), r]].map(function (x) { var on = UP.tab === x[0]; return '<button role="tab" data-a="tab|' + x[0] + '" aria-selected="' + on + '" class="' + (on ? 'on' : '') + '">' + x[1] + ' <span class="up-c1">' + x[2] + '</span></button>'; }).join('') + '</div>';
+}
+function upHeadHtml() {
+  var l = upShown(); if (!l.length) return '';
+  return '<div class="up-head">' + upBox(l, 'data-ckall="1"', T('เลือกทั้งหมด')) + '<span>' + (UP.tab === 'all' && UP.q.trim() ? T('เลือกที่ค้นเจอ') : T('เลือกทั้งหมด')) + ' <span class="muted">' + l.length + '</span></span></div>';
+}
+function upListHtml(sel) {
+  var l = upShown(), box = function (x) { return '<div class="up-l">' + x.map(function (s) { return upRowHtml(s, sel); }).join('') + '</div>'; };
+  if (!UP.d.skills.length) return '<div class="empty"><b>' + T('ยังไม่มีสกิลในรายการ') + '</b></div>';
+  if (UP.tab === 'pick') return box(l);
+  if (!l.length) return '<div class="empty"><b>' + T('ไม่พบสกิลที่ค้นหา') + '</b><button class="btn" data-a="noq">Clear search</button></div>';
+  return '<div class="up-gs">' + UP_GROUPS.map(function (g) {
+    var x = l.filter(function (s) { return upGroup(s) === g[0]; }), shut = UP.shut[g[0]] && !UP.q.trim(), n = x.filter(function (s) { return UP.sel[s.id]; }).length; if (!x.length) return '';
+    return '<section class="up-g"><div class="up-gh">' + upBox(x, 'data-ckg="' + g[0] + '"', T('เลือกทั้งหมวด ') + g[1]) + '<h2><button data-a="fold|' + g[0] + '" aria-expanded="' + !shut + '">' + esc(g[1]) + ' <span class="muted small">' + x.length + (shut && n ? ' · ' + T('เลือก ') + n : '') + '</span><i aria-hidden="true">' + (shut ? '+' : '−') + '</i></button></h2></div>' + (shut ? '' : box(x)) + '</section>';
+  }).join('') + '</div>';
+}
+function upBarHtml() {
+  var n = upPicked().length; if (!UP.d.skills.length) return '';
+  var shown = upShown(), out = upPicked().filter(function (s) { return shown.indexOf(s) < 0; }).length;
+  return '<div class="row between up-say" aria-live="polite"><span>' + (n ? '<b>' + T('เลือกแล้ว ') + n + '</b>' + (out ? ' <span class="muted">· ' + T('ไม่ได้อยู่ในรายการนี้ ') + out + '</span>' : '') : '<span class="muted">' + T('ติ๊กสกิลที่ต้องการ แล้วคัดลอกคำสั่งไปวางในแชต') + '</span>') + '</span>' + (n ? '<button class="linkbtn" data-a="clear">Clear</button>' : '') + '</div><button class="sq main" data-a="order"' + (n ? '' : ' disabled') + '>Prepare order' + (n ? ' · ' + n : '') + '</button>';
+}
+/* ---- one skill ---- */
+function upDetailHtml(s) {
+  var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : ''; }, gaps = upL(s, 'gaps'), feed = upL(s, 'feed'), on = !!UP.sel[s.id];
+  return (upWide() ? '<div class="up-h"><h1>' + esc(s.id) + '</h1><p>' + esc(upT(s, 'name')) + '</p></div>' : LG ? '<button class="linkbtn up-b" data-a="list">‹ Upskill</button>' : '') +
+    (s.note ? '<div class="banner">' + esc(upT(s, 'note')) + '</div>' : '') + (s.need_text ? '<div class="banner warn">' + esc(upT(s, 'need_text')) + '</div>' : '') +
+    (s.why ? '<h2>' + T('ทำไมควรอัป') + '</h2><p class="up-why">' + esc(upT(s, 'why')) + '</p>' : '') +
+    (gaps.length ? '<div class="up-gap"><b>' + T('จุดที่เคสของคุณเคยขาด') + (s.gap_n ? ' ' + s.gap_n + ' ' + T('ครั้ง') : '') + '</b><ul class="full-list">' + gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' : '') +
+    (feed.length ? '<h2>' + T('แหล่งที่ควรค้น ตามลำดับ') + '</h2><ol class="up-feed">' + feed.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ol>' : '') +
+    '<h2>' + T('ข้อมูลสกิล') + '</h2>' + kv(T('ความรู้ตอนนี้'), upT(s, 'asof') || T('ไม่ทราบ')) + kv(T('คุณตัดสิน'), upT(s, 'you')) + kv(T('สกิลที่ต้องตรวจตาม'), upL(s, 'after').join(', ')) + kv(T('อ่านข้อมูลนี้เมื่อ'), upDate(s.read_on) || T('ไม่ทราบ')) +
+    '<div class="up-foot"><button class="sq ghost" data-a="flip">' + (on ? 'Remove from selection' : 'Select') + '</button><button class="sq ' + (upWide() ? 'ghost' : 'main') + ' grow" data-a="one">Prepare order' + (upWide() ? ': ' + esc(s.id) : '') + '</button></div>';
+}
+/* ---- drawing: only the parts that changed, so typing, scrolling and focus stay where they are ---- */
+function upPut(id, html) {
+  var el = $('#' + id); if (!el || UP.h[id] === html) return;
+  var a = document.activeElement, k = a && el.contains(a) ? ['data-ck', 'data-ckg', 'data-ckall', 'data-a'].map(function (n) { return a.hasAttribute(n) ? [n, a.getAttribute(n)] : null; }).filter(Boolean)[0] : null;
+  el.innerHTML = UP.h[id] = html; el.hidden = !html;
+  $$('[data-mix]', el).forEach(function (x) { x.indeterminate = true; });
+  if (k) { var t = $$('[' + k[0] + ']', el).filter(function (x) { return x.getAttribute(k[0]) === k[1]; })[0]; if (t) t.focus({ preventScroll: true }); }
+}
+function drawUpskill() {
+  var d = UP.d; if (!d || scrNow() !== 'upskill') return;
+  if (UP.tab === 'pick' && !d.skills.some(function (s) { return s.rank; })) UP.tab = 'all';
+  var wide = upWide(), s = UP.id && upSkill(UP.id); if (!s && wide) s = upShown()[0] || d.skills[0];
+  var last = d.skills.map(function (x) { return x.read_on || ''; }).sort().pop();
+  var key = wide ? 'w' : s ? 'd' + s.id : 'l', sub = upN(d.skills.length) + (last ? ' · ' + T('ข้อมูล ณ ') + upDate(last) : '');
+  if (UP.key !== key) {
+    var smp = d.sample ? '<p class="up-smp small">' + esc(upT(d, 'sample')) + '</p>' : '';
+    var list = '<div class="up-a"><div id="up-top"></div><div id="up-tabs"></div><div id="up-qb"><input type="search" id="up-q" placeholder="' + T('ค้นหาสกิล') + '" aria-label="' + T('ค้นหาสกิล') + '" autocomplete="off" value="' + esc(UP.q) + '"></div><div id="up-head"></div><div id="up-list"></div><div id="up-bar"></div></div>', det = '<div class="up-d"><div id="up-det"></div></div>';
+    view(wide || !s ? 'Upskill' : s.id, wide || !s ? sub : upT(s, 'name'), smp + (wide ? '<div class="up2">' + list + det + '</div>' : s ? det : list), !wide && s ? function () { location.hash = 'upskill'; } : null);
+    UP.key = key; UP.h = {}; UP.det = '';
+    var root = wide ? $('.up2') : $('.up-a') || $('.up-d'); root.addEventListener('click', upClick); root.addEventListener('change', upTick);
+    if ($('#up-q')) $('#up-q').oninput = function () { UP.q = this.value; drawUpskill(); };
+  } else if (wide || !s) $('#sub').textContent = sub;
+  if (wide || !s) {
+    upPut('up-top', upTopHtml()); upPut('up-tabs', upTabsHtml()); $('#up-qb').hidden = UP.tab !== 'all' || !d.skills.length;
+    upPut('up-head', upHeadHtml()); upPut('up-list', upListHtml(wide && s ? s.id : '')); upPut('up-bar', upBarHtml());
+  }
+  if (s) { upPut('up-det', upDetailHtml(s)); if (UP.det !== s.id) { UP.det = s.id; ($('.up2 .up-d') || $('#view')).scrollTop = 0; } }
+  var bar = $('.up2 #up-bar') || $('.up-foot') || $('#up-bar'); document.documentElement.style.setProperty('--upb', (bar ? bar.offsetHeight : 0) + 'px');   // messages stay clear of the buttons
+  if (!s && !wide && UP.scroll) { $('#view').scrollTop = UP.scroll; UP.scroll = 0; }
+}
+/* ---- acting ---- */
+function upGo(id) { var h = id ? 'upskill/' + encodeURIComponent(id) : 'upskill'; if (location.hash === '#' + h) { UP.id = id || ''; return drawUpskill(); } if (id && !upWide() && $('.up-a')) UP.scroll = $('#view').scrollTop; location.hash = h; }
+function upTick(e) {
+  if (e.target.type !== 'checkbox') return;
+  var x = e.target, set = function (l) { l.forEach(function (s) { if (x.checked) UP.sel[s.id] = 1; else delete UP.sel[s.id]; }); };
+  if (x.hasAttribute('data-ck')) {
+    var id = x.getAttribute('data-ck'), all = $$('#up-list [data-ck]').map(function (b) { return b.getAttribute('data-ck'); }), a = all.indexOf(UP.lastCk), b = all.indexOf(id);
+    set((UP.shift && a >= 0 && a !== b ? all.slice(Math.min(a, b), Math.max(a, b) + 1) : [id]).map(upSkill)); UP.lastCk = id;
+  } else if (x.hasAttribute('data-ckg')) set(upShown().filter(function (s) { return upGroup(s) === x.getAttribute('data-ckg'); }));
+  else if (x.hasAttribute('data-ckall')) set(upShown());
+  UP.shift = false; UP.h['up-list'] = UP.h['up-head'] = ''; drawUpskill();
+}
+function upClick(e) {
+  if (e.target.closest('[data-ck]')) { UP.shift = e.shiftKey; return; }
+  var b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  var p = b.getAttribute('data-a').split('|'), a = p[0], arg = p[1], s = UP.id && upSkill(UP.id) || (upWide() ? upSkill(UP.det) : null);
+  if (a === 'open' || a === 'list') return upGo(arg);
+  if (a === 'tab') { UP.tab = arg; UP.lastCk = ''; return drawUpskill(); }
+  if (a === 'fold') { UP.shut[arg] = !UP.shut[arg]; return drawUpskill(); }
+  if (a === 'again') { b.disabled = true; return showUpskill(UP.id); }
+  if (a === 'noq') { UP.q = ''; $('#up-q').value = ''; $('#up-q').focus(); return drawUpskill(); }
+  if (a === 'clear') { UP.sel = {}; return drawUpskill(); }
+  if (a === 'order') return upOrderSheet(upPicked());
+  if (a === 'one' && s) return upOrderSheet([s]);
+  if (a === 'flip' && s) { if (UP.sel[s.id]) delete UP.sel[s.id]; else UP.sel[s.id] = 1; UP.h['up-list'] = UP.h['up-head'] = ''; return drawUpskill(); }
+}
+/* The order has to make sense to a Claude that has seen nothing else. */
+function upOrder(l, mode, focus) {
+  var upd = mode === 'update', li = l.map(function (s, i) {
+    var x = [s.need === 'file' ? T('ตัวนี้ต้องใช้ไฟล์จากผม ถ้ายังไม่ได้รับให้ถามก่อน') : '', upT(s, 'order_note')].filter(Boolean).join(' ');
+    return (i + 1) + '. ' + s.id + (upT(s, 'name') ? ' (' + upT(s, 'name') + ')' : '') + (x ? ': ' + x : '');
+  });
+  return [(upd ? T('คำสั่งจากหน้า Upskill ในแอป Stratcom: อัปสกิล ') : T('คำสั่งจากหน้า Upskill ในแอป Stratcom: เช็กสกิล ')) + upN(l.length), '',
+    upd ? T('หาข้อมูลใหม่ให้สกิลของผมในรายการนี้ ทีละตัวตามลำดับ เทียบกับฉบับที่ติดตั้งอยู่ แล้วสรุปว่ามีอะไรเพิ่ม เปลี่ยน หรือขัดกัน พร้อมแหล่งที่มาและวันที่ของข้อมูล จากนั้นหยุดรอผมอนุมัติ ห้ามแก้หรือติดตั้งสกิลก่อนผมอนุมัติ')
+      : T('เช็กสกิลของผมในรายการนี้ ทีละตัวตามลำดับ ว่ามีข้อมูลใหม่กว่าฉบับที่ติดตั้งอยู่ไหม บอกผลทุกตัวพร้อมแหล่งที่มาและวันที่ของข้อมูล รอบนี้แค่เช็ก ห้ามแก้ สร้าง หรือติดตั้งสกิล'), '']
+    .concat(li, focus ? ['', T('เน้น: ') + focus] : [], ['', T('ทำเฉพาะสกิลในรายการนี้ ค้นเฉพาะข้อมูลไทย ยกเว้นสกิลที่เนื้อหาเป็นต่างประเทศอยู่แล้ว ใช้ลำดับแหล่งข้อมูลที่ผมตั้งไว้ ตัวไหนไม่มีของใหม่ให้บอกแล้วข้ามไป')]).join('\n');
+}
+function upOrderSheet(l) {
+  var one = l.length === 1 ? l[0] : null, file = l.filter(function (s) { return s.need === 'file'; }), gaps = one ? upL(one, 'gaps') : [], key = l.map(function (s) { return s.id; }).join();
+  if (UP.forIds !== key) { UP.forIds = key; UP.focus = ''; }   // a focus typed for other skills must not slip into this order
+  $('#toast').innerHTML = '';
+  sheet('<h2>' + T('คำสั่งสำหรับ ') + (one ? esc(one.id) : upN(l.length)) + '</h2><div class="tabs sub up-mode" role="radiogroup" aria-label="' + T('ให้ Claude ทำอะไร') + '"><button role="radio" data-m="check">Check</button><button role="radio" data-m="update">Upskill</button></div><p class="small muted" id="up-what"></p>' +
+    (file.length ? '<div class="banner warn">' + T('แนบไฟล์ของคุณไปพร้อมคำสั่งด้วย: ') + esc(file.map(function (s) { return s.id; }).join(', ')) + '</div>' : '') +
+    '<label class="f">' + T('อยากให้เน้นเรื่องไหน (ไม่ใส่ก็ได้)') + '<textarea id="up-focus" rows="2" maxlength="500" placeholder="' + T('เช่น ประกาศที่ออกปีนี้') + '">' + esc(UP.focus) + '</textarea></label>' +
+    (gaps.length ? '<div class="up-chips">' + gaps.map(function (g) { return '<button class="chip dash" data-gap="' + esc(g) + '">+ ' + esc(g) + '</button>'; }).join('') + '</div>' : '') +
+    '<label class="f">' + T('ข้อความที่จะคัดลอก') + '<textarea id="up-text" rows="6" readonly></textarea></label>' +
+    '<div class="sheet-foot"><p id="up-said" role="status" hidden></p><button class="btn primary wide" id="up-copy">Copy order</button><a class="btn gold wide" id="up-open" target="_blank" rel="noopener" hidden href="' + esc(UP.d.chat || 'https://claude.ai/messages') + '">Open Claude</a><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button></div>');
+  var t = $('#up-text'), f = $('#up-focus'), said = $('#up-said'), b = $('#up-copy');
+  var draw = function () {
+    $$('[data-m]').forEach(function (x) { var on = x.getAttribute('data-m') === UP.mode; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+    $('#up-what').textContent = UP.mode === 'update' ? T('หาของใหม่ เทียบกับของเดิม แล้วรอคุณอนุมัติก่อนแก้สกิล') : T('แค่ดูว่ามีของใหม่ไหม ไม่แก้สกิล');
+    t.value = upOrder(l, UP.mode, f.value.trim()); said.hidden = true; b.textContent = 'Copy order'; b.className = 'btn primary wide'; $('#up-open').hidden = true;
+  };
+  $$('[data-m]').forEach(function (x) { x.onclick = function () { UP.mode = x.getAttribute('data-m'); draw(); }; });
+  $$('[data-gap]').forEach(function (x) { x.onclick = function () { f.value = (f.value.trim() ? f.value.trim() + '\n' : '') + x.getAttribute('data-gap'); UP.focus = f.value; x.hidden = true; draw(); }; });
+  f.oninput = function () { UP.focus = f.value; draw(); }; draw();
+  b.onclick = function () {
+    var ok = function () { said.className = ''; said.innerHTML = '<b>' + T('คัดลอกแล้ว ยังไม่ได้ส่ง') + '</b><br>' + T('เปิดแชต upskill ใน Claude วางข้อความ แล้วกดส่ง'); b.textContent = 'Copy again'; b.className = 'btn wide'; $('#up-open').hidden = false; said.hidden = false; };
+    var bad = function () { t.focus(); t.select(); var done = false; try { done = document.execCommand('copy'); } catch (e) { /* the text stays selected */ } if (done) return ok(); said.className = 'bad'; said.textContent = T('เครื่องนี้ไม่ให้แอปคัดลอก ข้อความถูกเลือกไว้แล้ว ให้กดคัดลอกเอง'); said.hidden = false; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(ok, bad); else bad();
+  };
+}
+
+/* ---------- settings ---------- */
 function showSettings() {
   Splash.done();
   view('Settings', '', langHtml() + T('<div class="card"><div class="kv"><span>บัญชี</span><span>') + esc(AUTH.email || (DEMO ? T('โหมดตัวอย่าง') : '-')) + T('</span></div><div class="kv"><span>รหัสเครื่องนี้</span><span style="word-break:break-all">') + esc(AUTH.device) + T('</span></div><div class="kv"><span>สถานะเครื่อง</span><span>') + (AUTH.approved ? T('อนุมัติแล้ว') : T('รออนุมัติ')) + T('</span></div><div class="kv"><span>เชื่อมต่อ</span><span>') + (DEMO ? T('ข้อมูลตัวอย่างในเครื่อง') : 'Stratcom App API') + '</span></div></div>' +
@@ -2869,6 +3056,7 @@ function onKey(e) {
     e.preventDefault(); if (S.dirty && S.c) { clearTimeout(saveDraftLocal.t); saveAnswer(); } else toast(T('ไม่มีอะไรค้างบันทึก')); return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '/' && !typing && scrNow() === 'upskill' && $('#up-q')) { e.preventDefault(); UP.tab = 'all'; drawUpskill(); $('#up-q').focus(); return; }
   if (e.key === '/' && !typing && $('#q') && /^(queue|case)$/.test(scrNow())) { e.preventDefault(); showList(true); $('#q').focus(); $('#q').select(); return; }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && $('#cases').contains(t) && !(t.id === 'q' && e.key === 'ArrowUp')) {
     var rows = $$('#ql [data-open]').filter(function (b) { return !b.hidden; }), at = rows.indexOf(t.closest('[data-open]')), to = rows[at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)];
@@ -2890,7 +3078,7 @@ function showList(on) {
 function startLayout() {
   var h = document.documentElement;
   try { if (localStorage.getItem('st-list') === '0') h.classList.add('nolist'); var k = JSON.parse(sessionStorage.getItem('st-keep') || 'null'); if (k) { S.omDraft = k.om; S.rdText = k.rd; sessionStorage.removeItem('st-keep'); } } catch (e) {}
-  var place = function () { (LG ? $('#n-net') : $('#bar')).appendChild($('#net')); };
+  var place = function () { var to = LG ? $('#n-net') : $('#bar'); to.appendChild($('#pend')); to.appendChild($('#net')); };
   place();
   $('#ltog').onclick = function () { showList(innerWidth < 1000 ? !h.classList.contains('peek') : h.classList.contains('nolist')); };
   $('#view').addEventListener('pointerdown', function () { h.classList.remove('peek'); });
@@ -2899,7 +3087,7 @@ function startLayout() {
   $$('#n-lang button').forEach(function (b) { var on = b.getAttribute('data-l') === LANG; b.setAttribute('aria-pressed', on); b.onclick = function () { setLang(b.getAttribute('data-l')); }; });
   document.addEventListener('keydown', onKey);
   window.addEventListener('resize', function () {
-    var now = h.classList.contains('lg'); marqDress(); if (now === LG) return;
+    var now = h.classList.contains('lg'); marqDress(); if (now === LG && scrNow() === 'upskill') return drawUpskill(); if (now === LG) return;
     LG = now; place(); marqDress(); S.drawn = '';
     if (!S.cases.length && !AUTH.approved) return;       // still at the sign-in page
     if (!LG) $('#cases').innerHTML = ''; S.boot = null;  // the list is drawn again in its new place
@@ -2920,6 +3108,7 @@ function setNet(ev) {
   n.innerHTML = '<i aria-hidden="true"></i><span>' + lbl + '</span>';
   n.setAttribute('role', 'status'); n.setAttribute('aria-label', T('สถานะ: ') + (DEMO ? T('ตัวอย่าง') : on ? T('ออนไลน์') : T('ออฟไลน์'))); n.title = lbl;
   if (on) Outbox.flush();
+  if (scrNow() === 'upskill' && UP.d) { drawUpskill(); if (ev && ev.type === 'online') upLoad().then(function () { UP.err = ''; drawUpskill(); }, function () {}); }
 }
 function start() {
   startLayout();
@@ -2952,7 +3141,7 @@ function start() {
     }).then(function (h) {
       if (!h.approved) return waitApproval();
     });
-  }).then(function () { if (!location.hash) location.hash = 'queue'; else route(); Outbox.flush(); if (location.hash.indexOf('#outbox') === 0 || location.hash.indexOf('#settings') === 0) Splash.done(); }, function (e) {
+  }).then(function () { if (!location.hash) location.hash = 'queue'; else route(); Outbox.flush(); if (location.hash.indexOf('#settings') === 0) Splash.done(); }, function (e) {
     Splash.done();
     view(T('เปิด Stratcom ไม่ได้'), '', '<p class="pad bad">' + esc((e && e.message) || T('เกิดข้อผิดพลาด')) + '</p>');
   });
@@ -3046,7 +3235,17 @@ var Demo = (function () {
   function deskBySub(sid) { var out = null; Object.keys(desks).forEach(function (k) { desks[k].owners.forEach(function (o) { if (o.latest && o.latest.submission_id === sid) out = { d: desks[k], o: o }; }); }); if (!out) throw { code: 'error', message: 'Submission not found' }; return out; }
   function cmd(d, owner, type, msg) { d.commands.push({ command_id: 'CMD-' + (seq++), owner: owner, case_id: d.caseId, type: type, message: msg, sent_at: nowText(), sent_by: 'Top', channel: 'app', ack_status: '', ack_at: '', ack_note: '' }); }
   function ho(c, k, ask) { c.handoffs.push({ request_id: c.case_id + '-' + k + '-' + (seq++), target: k, status: 'requested', created_at: nowText(), ask: ask || '' }); }
+  /* Upskill with made-up skills. ?up=empty|err shows the other states. */
+  var upSim = (/[?&]up=(\w+)/.exec(location.search) || [])[1] || '';
+  function upList() {
+    if (upSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง)' };
+    if (window.UPSKILL_SAMPLE) return window.UPSKILL_SAMPLE;
+    var out = [], size = { home: 5, income: 5, own: 2, law: 3, value: 7, work: 3, style: 6 };
+    Object.keys(size).forEach(function (g) { for (var i = 1; i <= size[g]; i++) out.push({ id: g + '-' + i, group: g, name: 'สกิลตัวอย่าง ' + i, name_en: 'Sample skill ' + i, why: 'ข้อมูลตัวอย่างหยุดที่ปีก่อน', why_en: 'Sample data stops last year', rank: i === 1 && g !== 'own' ? out.length + 1 : 0, gap_n: i === 1 ? 2 : 0, gaps: i === 1 ? ['ราคาปีล่าสุด'] : [], gaps_en: i === 1 ? ['Latest prices'] : [], feed: ['รายงานผู้พัฒนา', 'ฐานข้อมูลของคุณ'], feed_en: ['Developer reports', 'Your own database'], asof: '2026', you: 'ค่าที่ขัดกัน', you_en: 'Conflicting values', after: [], need: g === 'own' ? 'file' : '', need_text: g === 'own' ? 'ต้องใช้ไฟล์จากคุณ' : '', need_text_en: g === 'own' ? 'Needs a file from you' : '', read_on: '2026-12-30' }); });
+    return { sample: 'ข้อมูลตัวอย่าง', sample_en: 'Sample data', skills: upSim === 'empty' ? [] : out };
+  }
   var fns = {
+    stratcomUpskillSkills: upList,
     stratcomBootstrap: function () { return { caseList: cases.map(function (c) { return { id: c.case_id, created: c.created_at, question: c.question, tier: c.tier, tier_raw: c.tier_raw, status: c.status, payment: c.payment_status, screened: c.excluded_check }; }), selectedCaseId: null, selectedCase: null, serverTime: nowText(),
       intakeDrafts: [{ draft_id: 'DRAFT-SAMPLE-1', name: 'ผู้ติดต่อตัวอย่าง', updated: '2026-12-24 09:40', summary: 'ถามเรื่องที่ดินแปลงเล็กย่านลาดกระบัง ยังไม่ได้ส่งเป็นเคส (ตัวอย่าง)' }] }; },
     stratcomGetCase: function (id) { return dto(find(id)); },
@@ -3112,7 +3311,7 @@ var Demo = (function () {
     stratcomA2DeskGet: function (id) { var c = find(id); return { case_id: id, rows: a2[id] || [], prefill: { area_sqw: c.size_unit === 'rai' ? String(c.size_value * 400) : '', location_text: c.location_text }, status: a2[id] ? { code: 'READY', value_per_sqw: 112000, cv: 0.06, flags: [] } : { code: 'NONE' } }; },
     stratcomA2DeskSave: function (p) { var rows = [Object.assign({ row_type: 'subject' }, p.subject)].concat(p.comps.filter(function (c) { return c.price_sqw; }).map(function (c) { return Object.assign({ row_type: 'comp' }, c); })); a2[p.case_id] = rows; return { ok: true, status: rows.length >= 4 ? { code: 'READY', value_per_sqw: 112000, cv: 0.06, flags: [] } : { code: 'INCOMPLETE', errors: ['ต้องมีแปลงเปรียบเทียบอย่างน้อย 3 แปลง'] } }; }
   };
-  return { call: function (fn, arg) { return new Promise(function (res, rej) { setTimeout(function () { try { if (!fns[fn]) throw { code: 'not_allowed', message: fn }; res(clone(fns[fn](clone(arg)))); } catch (e) { rej(e); } }, 120); }); } };
+  return { call: function (fn, arg) { return new Promise(function (res, rej) { setTimeout(function () { try { if (!fns[fn]) throw { code: 'not_allowed', message: fn }; res(clone(fns[fn](clone(arg)))); } catch (e) { rej(e); } }, upSim === 'slow' ? 4000 : 120); }); } };
 })();
 
 start();

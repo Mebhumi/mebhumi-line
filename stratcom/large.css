@@ -88,7 +88,7 @@
 /* ---- page ---- */
 .lg #view{padding:20px 24px max(32px,env(safe-area-inset-bottom))}
 .lg #view>*{max-width:1180px}
-.lg[data-scr=settings] #view>*,.lg[data-scr=outbox] #view>*{max-width:640px}
+.lg[data-scr=settings] #view>*{max-width:640px}
 .lg #view h2{font-size:17px}
 /* Marq's rounded shape on Stratcom's own buttons, boxes and fields */
 .lg .btn,.lg .chip,.lg .sq,.lg input:not([type=checkbox]):not([type=radio]),.lg select,.lg textarea,.lg .banner,.lg .q-box,.lg .info-box,.lg .pk-list,.lg .dg,.lg .of-opt,.lg .of-amt-box,.lg .of-block,.lg .tabs button,.lg .menu-i,.lg .ac-pay,.lg .ac-done,.lg .ac-bubble,.lg .ib-card,.lg .jmsg,.lg .tmap,.lg .md-table,.lg .comp,.lg .s2h,.lg .rp-q{border-radius:var(--r)}
@@ -188,3 +188,32 @@
 @media(prefers-reduced-motion:reduce){.lg .cl-h .busy .ico{animation:none}}
 /* iPad mini upright: room for the case number beside three actions */
 @media(max-width:799px){.lg #bar{padding-left:16px;padding-right:16px;gap:8px}.lg #title{font-size:20px}.lg #sub{font-size:13px}.lg #baract .sq{padding:0 12px;font-size:14px}.lg #baract .sq.main{min-width:96px}}
+
+/* ---- Upskill: list and skill side by side from 1000 px, one after the other below ---- */
+.lg #pend{display:block;width:100%;min-height:44px;margin-bottom:8px;border-radius:var(--r);font-size:14px}
+.lg #pend[hidden]{display:none}
+.lg .up-gap,.lg .up-l,.lg .up-smp,.lg .up-sk i{border-radius:var(--r)}
+.lg .up-l{overflow:hidden}
+.lg[data-scr=upskill] #view{padding-bottom:0}
+.lg[data-scr=upskill] #toast{bottom:calc(var(--upb,0px) + 14px)}
+.lg .up-foot{gap:8px}
+.lg #up-bar,.lg .up-foot{margin-left:-24px;margin-right:-24px;padding-left:24px;padding-right:24px}
+.lg .up-tabs.tabs.sub,.lg .up-mode.tabs.sub{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lg .up-feed,.lg .up-why,.lg .up-gap{max-width:76ch}
+.lg[data-scr=upskill] .kv{max-width:820px}
+@media(min-width:1000px){
+.lg[data-scr=upskill] #view:has(.up2){padding:0;overflow:hidden}
+.lg[data-scr=upskill] #view:has(.up2)>*{max-width:none}
+.lg #view:has(.up2) .up-smp{margin:0;padding:10px 24px;border-radius:0}
+.lg[data-scr=upskill] #view>.up2{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(370px,420px) minmax(0,1fr)}
+.lg .up2 .up-a,.lg .up2 .up-d{overflow-y:auto;display:flex;flex-direction:column}
+.lg .up2 .up-a>*{flex:none}
+.lg .up2 .up-a{padding:20px 20px 0 24px;border-right:1px solid var(--line)}
+.lg .up2 #up-bar{margin-right:-20px;padding-right:20px}
+.lg .up2 .up-d{padding:20px 28px 0}
+.lg .up2 #up-det>*{max-width:860px;width:100%}
+.lg .up2 .up-foot{max-width:none!important;width:auto!important;margin:auto -28px 0;padding:10px 28px}
+.lg .up2 .up-foot .grow{flex:0 1 300px}
+.lg .up-h h1{font-size:24px;line-height:1.3;margin:0}.lg .up-h p{margin:0 0 14px;color:var(--muted)}
+}
+@media(hover:hover){.lg .up-open:hover{background:color-mix(in srgb,#C9A24B 8%,transparent)}.lg .up-ck input:hover{border-color:#C9A24B}}
