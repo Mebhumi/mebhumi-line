@@ -30,3 +30,8 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - Every list with a bulk action gets a checkbox per row, per group and for all, and only on rows it can act on. Ticks stay through tabs, search and opening a skill.
 - Work done offline in cases still waits and sends itself: the count beside Live shows only while something waits, red when a case was changed elsewhere meanwhile. `#outbox` opens the same list.
 - `?demo=1&up=on`, `late`, `trial`, `empty` and `err` show the other states.
+
+## E-mail switches (Settings)
+- The kinds of e-mail, their Thai and English texts and whether each is on come from the server (`stratcomMailPrefs()` answers `{items: [{id, on, name, name_en, note, note_en}]}`; `stratcomMailSet({id, on})` answers the same after saving). A new kind needs no change here. Server code: `StratcomMail.gs` in the Apps Script project; every e-mail to Top asks `stratcomMailOn_('<id>')` before it is sent. E-mails to customers never ask.
+- A switch moves only after the server has answered. When a save fails or its answer is lost, the page reads the real state again and says what it knows. Offline, the last read values show dimmed with their time and cannot be pressed; a press is never kept to be sent later.
+- `?demo=1&mail=err` and `&mail=bad` show an unreadable setting and a failed save.

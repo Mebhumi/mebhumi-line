@@ -844,5 +844,14 @@ window.STRATCOM_EN = {
   "ตัวที่ไม่มีของใหม่จะจบแค่นั้น ตัวที่มีจะหยุดรอคุณอนุมัติ ฉบับเดิมไม่ถูกแก้จนกว่าคุณกดเริ่มใช้": "A skill with nothing new ends there. One with something new stops for your approval, and nothing changes until you choose to use the new version.",
   "ส่งคำสั่งแล้ว ": "Order sent: ",
   "แหล่งลำดับ ": "source rank ",
-  "ไม่ระบุวันที่": "undated"
+  "ไม่ระบุวันที่": "undated",
+  "แจ้งเตือนทางอีเมล": "E-mail notifications",
+  "มีผลกับทุกเครื่องที่ใช้แอปนี้ อีเมลที่ส่งถึงลูกค้าไม่เกี่ยวกับปุ่มเหล่านี้": "Applies to every device you use. E-mails to customers are not affected.",
+  "กำลังอ่านค่าจากระบบ…": "Reading the settings…",
+  "คำตอบจากระบบไม่ครบ": "The system's answer was incomplete",
+  "ออฟไลน์อยู่ เปิดหรือปิดได้เมื่อต่ออินเทอร์เน็ต": "You are offline. Switches work again once you are connected.",
+  "อ่านค่าล่าสุดจากระบบไม่ได้: ": "Could not read the latest settings: ",
+  "ค่าที่เห็นอ่านไว้เมื่อ ": "Shown as last read: ",
+  "บันทึกไม่สำเร็จ ยังเป็นค่าเดิม: ": "Not saved, nothing changed: ",
+  "ไม่แน่ใจว่าบันทึกแล้วหรือยัง กด Try again เพื่ออ่านค่าจริง": "Not certain it was saved. Press Try again to read the real setting."
 };

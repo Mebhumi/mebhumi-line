@@ -3178,17 +3178,67 @@ function upOrderSheet(l) {
 /* ---------- settings ---------- */
 function showSettings() {
   Splash.done();
-  view('Settings', '', langHtml() + T('<div class="card"><div class="kv"><span>บัญชี</span><span>') + esc(AUTH.email || (DEMO ? T('โหมดตัวอย่าง') : '-')) + T('</span></div><div class="kv"><span>รหัสเครื่องนี้</span><span style="word-break:break-all">') + esc(AUTH.device) + T('</span></div><div class="kv"><span>สถานะเครื่อง</span><span>') + (AUTH.approved ? T('อนุมัติแล้ว') : T('รออนุมัติ')) + T('</span></div><div class="kv"><span>เชื่อมต่อ</span><span>') + (DEMO ? T('ข้อมูลตัวอย่างในเครื่อง') : 'Stratcom App API') + '</span></div></div>' +
+  view('Settings', '', langHtml() + '<section id="mail" class="card ml" aria-labelledby="ml-t"></section>' + T('<div class="card"><div class="kv"><span>บัญชี</span><span>') + esc(AUTH.email || (DEMO ? T('โหมดตัวอย่าง') : '-')) + T('</span></div><div class="kv"><span>รหัสเครื่องนี้</span><span style="word-break:break-all">') + esc(AUTH.device) + T('</span></div><div class="kv"><span>สถานะเครื่อง</span><span>') + (AUTH.approved ? T('อนุมัติแล้ว') : T('รออนุมัติ')) + T('</span></div><div class="kv"><span>เชื่อมต่อ</span><span>') + (DEMO ? T('ข้อมูลตัวอย่างในเครื่อง') : 'Stratcom App API') + '</span></div></div>' +
     '<button class="btn wide" id="copyid">Copy device ID</button>' + (DEMO ? '' : '<button class="btn wide" style="margin-top:8px" id="signout">Sign out</button>') + '<button class="btn wide danger" style="margin-top:8px" id="clear">Clear local data</button>' +
     (DEMO ? '' : T('<p class="small muted" style="margin-top:12px">เครื่องนี้จำการลงชื่อไว้ เปิดแอปครั้งต่อไปไม่ต้องลงชื่อใหม่ ถ้าไม่ได้ใช้ 30 วันจะให้ลงชื่ออีกครั้ง</p>')) +
     T('<p class="small muted" style="margin-top:16px">ทุกปุ่มในแอปทำงานผ่านระบบเดียวกับ Hub งานที่ทำในแอปจึงขึ้นใน Hub เหมือนทำที่ Hub เอง</p>') + (LG && matchMedia('(pointer:fine)').matches ? keysHtml() : ''));
-  wireLang();
+  wireLang(); mailOpen();
   $('#copyid').onclick = function () { navigator.clipboard.writeText(AUTH.device).then(function () { toast(T('คัดลอกแล้ว')); }, function () { toast(T('คัดลอกไม่ได้')); }); };
   if ($('#signout')) $('#signout').onclick = function () { confirmSheet(T('ออกจากระบบ?'), T('เปิดแอปครั้งต่อไปต้องลงชื่อด้วย Google อีกครั้ง'), 'Sign out', function () {
     var done = function () { DB.set('session', '').then(function () { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); location.reload(); }); };
     API.call('appSignOut', null).then(done, done);
   }); };
   $('#clear').onclick = function () { confirmSheet(T('ล้างข้อมูลในเครื่อง?'), T('ร่างที่ยังไม่บันทึกเข้าระบบ และงานที่รอส่ง จะหายไปจากเครื่องนี้'), 'Clear', function () { indexedDB.deleteDatabase(DEMO ? 'stratcom-demo' : 'stratcom'); location.reload(); }); };
+}
+
+/* E-mail notifications: one switch per kind of e-mail Stratcom sends to Top. The kinds, their texts and their state come from the server
+   (StratcomMail.gs), which also asks the same switches before it sends, so one press holds for every device and for the timed e-mails.
+   A switch moves only when the server has answered. Nothing is kept to be sent later. */
+var ML = { d: null, at: '', busy: '', err: '', bad: null, load: false };
+function mailOff() { return !DEMO && (!navigator.onLine || NET_DOWN); }
+function mailTake(d) {
+  if (!d || !Array.isArray(d.items)) throw { message: T('คำตอบจากระบบไม่ครบ') };
+  ML.d = d; ML.err = ''; ML.at = new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short' }) + ' ' + nowText();
+  if (!DEMO) DB.set('mail', { d: d, at: ML.at });
+}
+function mailRead() {
+  if (ML.load) return; ML.load = true; mailDraw();
+  API.call('stratcomMailPrefs', null).then(function (d) { mailTake(d); ML.bad = null; }).catch(function (e) { ML.err = up2(e && e.message) || T('เกิดข้อผิดพลาด'); }).then(function () { ML.load = false; mailDraw(); });
+}
+function mailOpen() {
+  ML.bad = null; mailDraw();
+  (DEMO || ML.d ? Promise.resolve() : DB.get('mail').then(function (v) { if (v && v.d && !ML.d) { ML.d = v.d; ML.at = v.at; } }, function () {})).then(mailRead);
+}
+function mailDraw() {
+  var el = $('#mail'); if (!el) return;
+  var L = function (x, k) { return esc((LANG === 'en' && x[k + '_en']) || x[k] || ''); }, a = document.activeElement, foc = a && a.getAttribute('data-ml');
+  var stale = !!ML.err || mailOff(), h = '<h2 id="ml-t">' + T('แจ้งเตือนทางอีเมล') + '</h2>';
+  if (ML.d) h += '<p class="small muted">' + T('มีผลกับทุกเครื่องที่ใช้แอปนี้ อีเมลที่ส่งถึงลูกค้าไม่เกี่ยวกับปุ่มเหล่านี้') + '</p>';
+  else if (ML.load || !stale) h += '<p class="small muted" role="status">' + T('กำลังอ่านค่าจากระบบ…') + '</p>';
+  if (stale && !ML.load) h += '<div class="banner warn" role="status">' + (mailOff() ? T('ออฟไลน์อยู่ เปิดหรือปิดได้เมื่อต่ออินเทอร์เน็ต') : T('อ่านค่าล่าสุดจากระบบไม่ได้: ') + esc(ML.err)) +
+    (ML.d ? '<br>' + T('ค่าที่เห็นอ่านไว้เมื่อ ') + esc(ML.at) : '') + '<br><button type="button" class="btn ml-re" id="ml-re">Try again</button></div>';
+  if (ML.d) h += ML.d.items.map(function (x) {
+    var id = esc(x.id), b = ML.busy === x.id;
+    return '<button type="button" class="ml-r" role="switch" aria-checked="' + !!x.on + '" aria-labelledby="ml-l-' + id + '" aria-describedby="ml-n-' + id + '" data-ml="' + id + '"' + (stale || ML.busy || ML.load ? ' aria-disabled="true"' : '') + (b ? ' aria-busy="true"' : '') + '>' +
+      '<span class="ml-x"><b id="ml-l-' + id + '">' + L(x, 'name') + '</b><small id="ml-n-' + id + '">' + L(x, 'note') + '</small></span>' +
+      '<span class="ml-s" aria-hidden="true">' + (b ? 'Saving…' : x.on ? 'On' : 'Off') + '</span><i class="ml-k" aria-hidden="true"></i></button>' +
+      (ML.bad && ML.bad.id === x.id ? '<p class="bad small ml-b" role="alert">' + esc(ML.bad.text) + '</p>' : '');
+  }).join('');
+  el.innerHTML = h; el.classList.toggle('stale', stale);
+  if ($('#ml-re')) $('#ml-re').onclick = mailRead;
+  $$('[data-ml]', el).forEach(function (b) { b.onclick = function () { if (!b.getAttribute('aria-disabled')) mailSet(b.getAttribute('data-ml')); else if (mailOff()) toast(T('ไม่มีอินเทอร์เน็ต')); }; });
+  if (foc) $$('[data-ml]', el).forEach(function (b) { if (b.getAttribute('data-ml') === foc) b.focus({ preventScroll: true }); });
+}
+function mailSet(id) {
+  var of = function () { return ML.d.items.filter(function (y) { return y.id === id; })[0]; }, x = of(); if (!x || ML.busy) return;
+  var want = !x.on; ML.busy = id; ML.bad = null; mailDraw();
+  API.call('stratcomMailSet', { id: id, on: want }).then(mailTake).catch(function (e) {
+    /* The answer can get lost after the server has saved: read the real state before saying anything. */
+    var why = up2(e && e.message) || T('เกิดข้อผิดพลาด');
+    return API.call('stratcomMailPrefs', null).then(mailTake).then(function () {
+      var now = of(); if (!now || !!now.on !== want) ML.bad = { id: id, text: T('บันทึกไม่สำเร็จ ยังเป็นค่าเดิม: ') + why };
+    }).catch(function () { ML.err = why; ML.bad = { id: id, text: T('ไม่แน่ใจว่าบันทึกแล้วหรือยัง กด Try again เพื่ออ่านค่าจริง') }; });
+  }).then(function () { ML.busy = ''; mailDraw(); });
 }
 
 /* ---------- bottom sheet ---------- */
@@ -3332,6 +3382,7 @@ function setNet(ev) {
   n.setAttribute('role', 'status'); n.setAttribute('aria-label', T('สถานะ: ') + (DEMO ? T('ตัวอย่าง') : on ? T('ออนไลน์') : T('ออฟไลน์'))); n.title = lbl;
   if (on) Outbox.flush();
   if (scrNow() === 'upskill' && UP.d) { drawUpskill(); if (ev && ev.type === 'online') upLoad().then(function () { UP.err = ''; drawUpskill(); }, function () {}); }
+  if (scrNow() === 'settings') { if (ev && ev.type === 'online') mailRead(); else mailDraw(); }
 }
 function start() {
   startLayout();
@@ -3485,7 +3536,15 @@ var Demo = (function () {
     return { sample: 'ข้อมูลตัวอย่าง', sample_en: 'Sample data', skills: sk, on: on, max: 3, round: 3, now: upNow(), runs: clone(upR), chat: 'https://claude.ai/messages' };
   }
   function upAt(id) { var r = upR.filter(function (x) { return x.run_id === id; })[0]; if (!r) throw { code: 'error', message: 'ไม่พบรายการนี้' }; r.t = Date.now(); r.state_at = upNow(); return r; }
+  /* ?demo=1&mail=err: the settings cannot be read. &mail=bad: a press is not saved. */
+  var mlSim = (location.search.match(/[?&]mail=(err|bad)\b/) || [])[1], mlD = [
+    { id: 'daily', on: true, name: 'สรุปงานประจำวัน', name_en: 'Daily work summary', note: 'ทุกเช้าวันทำงาน', note_en: 'Every working morning' },
+    { id: 'case', on: true, name: 'เคสใหม่เข้ามา', name_en: 'A new case came in', note: 'ถ้าปิด จะเห็นเคสใหม่ในหน้า Queue เท่านั้น', note_en: 'When off, new cases show only on the Queue page' },
+    { id: 'result', on: false, name: 'ได้ผลครบ รอคุณตัดสินใจ', name_en: 'All results in, waiting for your decision', note: 'หนึ่งฉบับต่อเคส', note_en: 'One e-mail per case' }];
+  var mlErr = function (k) { if (mlSim === k) throw { code: 'error', message: LANG === 'en' ? 'sample error' : 'ตัวอย่างข้อผิดพลาด' }; };
   var fns = {
+    stratcomMailPrefs: function () { mlErr('err'); return { items: clone(mlD) }; },
+    stratcomMailSet: function (q) { mlErr('bad'); mlD.forEach(function (x) { if (x.id === q.id) x.on = q.on; }); return { items: clone(mlD) }; },
     stratcomUpskillSkills: upList,
     stratcomUpskillRun: function (p) { var r = clone(upAt(p.run_id)); r.report = upReport(); r.finish = { kind: r.kind || 'register', version: 'v2', prev: 'v1', tests: '12/12 ผ่าน | 12 of 12 passed', tests_failed: 0 }; return r; },
     stratcomUpskillOrder: function (p) { var o = 'UPO-' + (2e6 + upNo); p.skills.forEach(function (id, i) { upNew(id, 'sent', { order_id: o, seq: i + 1, mode: p.mode, focus: p.focus }); }); return upList(); },
