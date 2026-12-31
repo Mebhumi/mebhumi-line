@@ -38,6 +38,27 @@ var QA = [T('ข้อสรุปตามมาจากตัวเลข ไ
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+/* English content (translate.js). TR is null in Thai. */
+var TR = LANG === 'en' ? window.StratcomTr || null : null;
+function nmHtml(s) { return TR ? '<span class="nm">' + esc(s) + '</span>' : esc(s); }   // a person's name: spelled in English letters, never translated as a word
+/* The exact message a customer gets stays as it is, in English mode too; its English is under it for reading. */
+function exactHtml(m) {
+  if (!TR || !TR.thai(String(m || ''))) return '<div class="ac-bubble">' + esc(m) + '</div>';
+  return '<div class="ac-k tr-x">The customer gets this Thai text</div><div class="ac-bubble" data-nt lang="th">' + esc(m) + '</div><div class="ac-k tr-x">In English, for reading</div><div class="ac-bubble rd">' + esc(m) + '</div>';
+}
+/* Owners and tabs not opened yet are fetched quietly, so they open in English. A Judgement translation Top has checked is used as it is. */
+function trCase(c, warm) {
+  if (!TR || !c) return;
+  var a = c.answer || {}, t = a.judgementTr && a.judgementTr.en, th = [].concat(a.judgement || []).map(function (x) { return String(x).trim(); }).filter(Boolean).join('\n');
+  if (t && t.ok && t.text && String(t['for'] || '') === th) TR.checked(c.case_id, th, t.text);
+  if (!warm) return;
+  setTimeout(function () {
+    if (S.c !== c) return; var h = '', keep = S.osub; S.osub = {};
+    try { OWNERS.forEach(function (o) { var k = o[0], s = sectionOf(k); if (!hasResult(s)) return; ownerTabs(s, k).tabs.forEach(function (x) { S.osub[k] = x[0]; h += ownerResultHtml(s, k); }); }); h += digestHtml() + decideHtml(decideItems()); } catch (e) {} finally { S.osub = keep; }
+    execShow(S.a.bottomLine).split('\n').forEach(function (l) { h += '<p>' + esc(l) + '</p>'; });
+    TR.warm(c.case_id, h);
+  }, 600);
+}
 function clone(x) { return JSON.parse(JSON.stringify(x === undefined ? null : x)); }
 function toast(t) { var b = $('#toast'); b.innerHTML = '<span>' + esc(t) + '</span>'; clearTimeout(toast.t); toast.t = setTimeout(function () { b.innerHTML = ''; }, 2600); }
 function nowText() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
@@ -323,7 +344,7 @@ function view(title, sub, html, back) {
   $('#title').textContent = title; $('#sub').textContent = sub || '';
   $('#back').hidden = !back; $('#back').onclick = back || null; $('#baract').innerHTML = '';
   var tt = $('.titles'); tt.onclick = null; tt.classList.remove('tap'); tt.removeAttribute('role'); tt.removeAttribute('tabindex'); tt.removeAttribute('aria-label'); tt.onkeydown = null;
-  $('#view').innerHTML = html; $('#view').scrollTop = 0;
+  $('#view').innerHTML = html; if (TR) TR.now($('#view')); $('#view').scrollTop = 0;
   var r = (location.hash.slice(1).split('/')[0]) || 'queue';
   $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === (r === 'case' ? 'queue' : r)); });
 }
@@ -361,7 +382,8 @@ function route() {
 }
 
 var LIST_KEYS = ['id', 'created', 'question', 'tier', 'tier_raw', 'status', 'payment', 'screened'];
-function caseRow(x) { if (!Array.isArray(x)) return x || {}; var o = {}; LIST_KEYS.forEach(function (k, i) { o[k] = x[i]; }); return o; }
+function caseRow(x) { if (Array.isArray(x)) { var o = {}; LIST_KEYS.forEach(function (k, i) { o[k] = x[i]; }); x = o; } x = x || {};
+  return String(x.question || '').length >= 240 ? Object.assign({}, x, { question: x.question.replace(/[\s\-•]*\S*$/, '') + ' …' }) : x; }   // the server cuts the list's text at 240 letters: never show half a word
 function caseGroup(c) {
   if (!/^checked by Top: OK/.test(c.screened || '')) return /excluded/.test(c.screened || '') ? 'out' : 'triage';
   if (c.status === 'result_ready' || c.status === 'declined' || c.status === 'moved_advisory') return 'done';
@@ -411,7 +433,7 @@ function loadQueue() {
         T('<div class="tabs owners qtabs" role="tablist" aria-label="ประเภทงาน">') + QTABS.map(function (t) { return '<button role="tab" data-qt="' + t[0] + '" class="' + (S.qtab === t[0] ? 'on' : '') + '" aria-selected="' + (S.qtab === t[0]) + '">' + t[1] + '<small>' + cnt[t[0]] + (cnt[t[0]] === 1 ? ' case' : ' cases') + '</small></button>'; }).join('') + '</div>';
     };
     var dr = drafts.length ? T('<h2>แชทลูกค้าที่ยังไม่เป็นเคส <span class="muted small">') + nOf(drafts.length, T('รายการ')) + '</span></h2>' + drafts.map(function (d) {
-      return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + esc(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200)) + '</div></div>';
+      return '<div class="card"><div class="small muted">' + esc(firstText(d, ['updated', 'updated_at', 'created', 'created_at'])) + '</div><div style="font-weight:600">' + nmHtml(firstText(d, ['name', 'display_name', 'email', 'id', 'draft_id'])) + '</div><div class="small">' + (TR ? '<span class="tr-c4">' + esc(firstText(d, ['summary', 'question', 'last_message', 'text'])) + '</span>' : esc(firstText(d, ['summary', 'question', 'last_message', 'text']).slice(0, 200))) + '</div></div>';
     }).join('') : '';
     var list0 = LG ? $('#ql') : null, top0 = list0 ? list0.scrollTop : 0, q0 = LG && $('#q') ? $('#q').value : '', f0 = LG ? listFocus() : null;
     (LG ? $('#cases') : $('#view')).innerHTML = (LG ? '<div class="cl-h"><h1>Queue</h1><button class="icon" id="q-new" aria-label="Refresh" title="Refresh">' + ico('again') + '</button></div>' : '') + (stale ? T('<div class="banner warn">ออฟไลน์อยู่ แสดงรายการเคสที่บันทึกไว้ล่าสุด</div>') : '') + (LG ? '' : '<div id="ibx"></div>') +
@@ -427,6 +449,7 @@ function loadQueue() {
       var t = this.value.toLowerCase().trim();
       $('#qbars').classList.toggle('dim', !!t);
       $('#ql').innerHTML = list(groups(!!t)); wire();
+      if (TR) TR.now($('#ql'));   // search finds the Thai and the English
       if (t) $$('#ql .card').forEach(function (b) { var c = S.cases.filter(function (x) { return x.id === b.getAttribute('data-open'); })[0] || {}; b.hidden = (b.textContent + ' ' + (c.question || '')).toLowerCase().indexOf(t) < 0; });
       if (t) {   // a group with nothing found goes away, and its count says how many were found
         var h = null, n = 0, all = 0, end = function () { if (h) { h.hidden = !n; $('span', h).textContent = nOf(n, T('เคส')); } };
@@ -478,7 +501,7 @@ function openCase(id, tab) {
       return DB.get('case:' + id).then(function (c) { if (!c) throw e; c._stale = true; return c; });
     }),
     API.call('adminListHandoffs', id).then(function (h) { DB.set('hos:' + id, h); return h; }, function () { return DB.get('hos:' + id); }),
-    DB.get('draft:' + id)
+    DB.get('draft:' + id), TR && TR.ready(id)
   ]).then(function (r) {
     var c = r[0], draft = r[2];
     S.hos = Array.isArray(r[1]) ? r[1] : ((r[1] && r[1].handoffs) || []);
@@ -487,14 +510,14 @@ function openCase(id, tab) {
     S.a = draft && draft.base === S.base ? mergeDecision(c.answer, draft.a) : normAnswer(clone(c.answer));
     S.dirty = !!(draft && draft.base === S.base);
     if (draft && draft.base !== S.base) S.a._oldDraft = draft.a;
-    drawCase();
+    trCase(c, true); drawCase();
     autoExec();
   }).catch(function (e) { Splash.done(); view(id, '', '<p class="bad">' + esc(e.message || T('เปิดเคสไม่ได้')) + '</p>', back); });
 }
 /* Takes a fresh case from the server. A judgement draft in progress is kept and laid over it. */
 function applyCase(c) {
   var old = S.a && S.a._oldDraft;
-  S.c = c; DB.set('case:' + c.case_id, c); syncRow(c);
+  S.c = c; DB.set('case:' + c.case_id, c); syncRow(c); trCase(c);
   if (S.dirty) S.a = mergeDecision(c.answer, S.a);
   else { S.base = decisionPrint(c.answer); S.a = normAnswer(clone(c.answer)); }
   if (old) S.a._oldDraft = old;
@@ -576,6 +599,7 @@ function drawCase() {
     '<div class="tabs sections" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
   var key = c.case_id + '/' + S.tab + '/' + S.rep, top1 = LG && S.drawn === key ? $('#view').scrollTop : 0; S.drawn = key;
   view(c.case_id + (LG ? '' : ' ▾'), (c.name || '') + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
+  if (TR && c.name) $('#sub').innerHTML = nmHtml(c.name) + (c.created_at ? ' · ' + esc(c.created_at) : '');
   if (LG) $('#baract').innerHTML = acts;
   var tt = $('.titles'); if (!LG) { tt.classList.add('tap'); tt.setAttribute('role', 'button'); tt.setAttribute('tabindex', '0'); tt.setAttribute('aria-label', T('เปลี่ยนเคสหรือค้นหาเคส')); tt.onclick = pickCase;
   tt.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickCase(); } }; }
@@ -619,9 +643,9 @@ function pickCase() {
     sheet(T('<h2>เลือกเคส</h2><input id="pk-q" type="search" placeholder="ค้นหารหัสเคส คำถาม หรือชื่อลูกค้า" aria-label="ค้นหาเคส"><div id="pk-l" class="pk-list"></div><button class="btn wide" style="margin-top:8px;border:0" id="sh-close">Close</button>'));
     var list = function (t) {
       t = (t || '').toLowerCase();
-      var rows = S.cases.filter(function (x) { return !t || (x.id + ' ' + (x.question || '') + ' ' + (x.tier || '')).toLowerCase().indexOf(t) >= 0; }).sort(function (x, y) { return (caseState(x) === 'closed') - (caseState(y) === 'closed'); }).slice(0, 80);
+      var rows = S.cases.filter(function (x) { return !t || (x.id + ' ' + (x.question || '') + ' ' + (TR ? TR.say('', parseQ(x.question).text) + ' ' : '') + (x.tier || '')).toLowerCase().indexOf(t) >= 0; }).sort(function (x, y) { return (caseState(x) === 'closed') - (caseState(y) === 'closed'); }).slice(0, 80);
       var row = function (x) {
-        return '<button class="pk-row' + (S.c && x.id === S.c.case_id ? ' on' : '') + '" data-pk="' + esc(x.id) + '"><b>' + esc(x.id) + '</b><span>' + esc(parseQ(x.question).text.slice(0, 120)) + '</span><small>' + esc(STATUS[x.status] || x.status || '') + ' · ' + esc(tierLabel(x)) + ' · ' + esc(x.created || '') + '</small></button>';
+        return '<button class="pk-row' + (S.c && x.id === S.c.case_id ? ' on' : '') + '" data-pk="' + esc(x.id) + '"><b>' + esc(x.id) + '</b><span>' + esc(TR ? parseQ(x.question).text : parseQ(x.question).text.slice(0, 120)) + '</span><small>' + esc(STATUS[x.status] || x.status || '') + ' · ' + esc(tierLabel(x)) + ' · ' + esc(x.created || '') + '</small></button>';
       };
       $('#pk-l').innerHTML = rows.length ? QSTATES.map(function (q) {
         var part = rows.filter(function (x) { return caseState(x) === q[0]; });
@@ -1883,11 +1907,11 @@ function offerChoose(c, g) {
 }
 function offerConfirm(c, p, k, amt, g) {
   var who = p.to_name || c.name || T('ลูกค้า'), line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
-  sheet(shHead('send', 'Send the offer to ' + esc(who) + '?') +
+  sheet(shHead('send', 'Send the offer to ' + nmHtml(who) + '?') +
     (p.test ? T('<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>') : '') +
     (p.sent_before ? T('<div class="banner warn">เคยส่งข้อเสนอไปแล้วเมื่อ ') + esc(judgeTime(p.sent_before) || p.sent_before) + '</div>' : '') +
-    '<div class="ac-to"><div><span>' + ico('user') + T('ถึง</span><b>') + esc(who) + '</b></div><div><span>' + ico('chat') + T('ช่องทาง</span><b>') + esc(line) + '</b></div><div><span>' + ico(k === 'advisory' ? 'advisory' : 'quick') + T('งาน</span><b>') + esc(p.service_name || (k === 'advisory' ? 'Full Advisory' : 'Quick Check')) + '</b></div><div><span>' + ico('tag') + T('ราคา</span><b>') + esc(Number(p.price).toLocaleString('en-US')) + T(' บาท</b></div></div>') +
-    '<div class="ac-bubble">' + esc(p.message || '') + '</div>' +
+    '<div class="ac-to"><div><span>' + ico('user') + T('ถึง</span><b>') + nmHtml(who) + '</b></div><div><span>' + ico('chat') + T('ช่องทาง</span><b>') + esc(line) + '</b></div><div><span>' + ico(k === 'advisory' ? 'advisory' : 'quick') + T('งาน</span><b>') + esc(p.service_name || (k === 'advisory' ? 'Full Advisory' : 'Quick Check')) + '</b></div><div><span>' + ico('tag') + T('ราคา</span><b>') + esc(Number(p.price).toLocaleString('en-US')) + T(' บาท</b></div></div>') +
+    exactHtml(p.message || '') +
     T('<p class="small muted">เคสจะรอจนคุณกด Mark paid แล้วจึงเป็นงาน ') + esc(k === 'advisory' ? 'Full Advisory' : 'Quick Check') + '</p>' +
     '<div class="sheet-foot"><div id="ofc-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="ofc-ok">Send offer</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
@@ -1927,7 +1951,7 @@ function inboxMsg(m) {
   if (m.type === 'text') return esc(m.text);
   return '<span class="muted">' + ({ image: T('ลูกค้าส่งรูป เปิดดูใน LINE'), file: T('ลูกค้าส่งไฟล์ ') + esc(m.text) + T(' เปิดดูใน LINE'), location: T('ลูกค้าส่งตำแหน่ง ') + esc(m.text), audio: T('ลูกค้าส่งข้อความเสียง เปิดฟังใน LINE'), video: T('ลูกค้าส่งวิดีโอ เปิดดูใน LINE') }[m.type] || T('ลูกค้าส่งข้อความชนิดอื่น เปิดดูใน LINE')) + '</span>';
 }
-function inboxQuote(g) { return '<div class="ib-quote"><div class="small muted">' + esc(g.name || g.line_name || T('ลูกค้า')) + ' · ' + esc(judgeTime(g.last_at)) + '</div>' + g.msgs.map(function (m) { return '<p>' + inboxMsg(m) + '</p>'; }).join('') + '</div>'; }
+function inboxQuote(g) { return '<div class="ib-quote"><div class="small muted">' + (g.name || g.line_name ? nmHtml(g.name || g.line_name) : T('ลูกค้า')) + ' · ' + esc(judgeTime(g.last_at)) + '</div>' + g.msgs.map(function (m) { return '<p>' + inboxMsg(m) + '</p>'; }).join('') + '</div>'; }
 function inboxHint(g) {
   var i = g.info || {}, h = [], pic = g.msgs.some(function (m) { return m.type === 'image' || m.type === 'file'; });
   if (i.waiting) h.push(pic ? T('รอชำระเงินอยู่ รูปนี้อาจเป็นสลิป เปิดเคสแล้วกด Mark paid') : T('ส่งข้อเสนอแล้ว รอลูกค้าชำระเงิน'));
@@ -1940,7 +1964,7 @@ function inboxHint(g) {
 function inboxCard(g, inCase) {
   var i = g.info || {}, k = esc(inboxKey(g));
   return '<div class="ib-card" data-ib="' + k + '">' +
-    '<div class="ib-top">' + ico('chat') + (inCase ? T('<b>ข้อความใหม่จากลูกค้า</b>') : '<button class="ib-name" data-ib-open="' + esc(g.case_id) + '"><b>' + esc(g.name || g.line_name || T('ลูกค้า')) + '</b><small>' + esc(g.case_id) + '</small></button>') + '<span class="small muted">' + esc(judgeTime(g.last_at)) + '</span></div>' +
+    '<div class="ib-top">' + ico('chat') + (inCase ? T('<b>ข้อความใหม่จากลูกค้า</b>') : '<button class="ib-name" data-ib-open="' + esc(g.case_id) + '"><b>' + (g.name || g.line_name ? nmHtml(g.name || g.line_name) : T('ลูกค้า')) + '</b><small>' + esc(g.case_id) + '</small></button>') + '<span class="small muted">' + esc(judgeTime(g.last_at)) + '</span></div>' +
     '<div class="ib-text">' + g.msgs.map(function (m) { return '<p>' + inboxMsg(m) + '</p>'; }).join('') + '</div>' +
     '<div class="ib-hint small muted">' + inboxHint(g).map(esc).join('<br>') + '</div>' +
     '<div class="ib-acts"><button class="sq" data-ib-free="' + k + '">Reply free</button>' +
@@ -1988,7 +2012,7 @@ function replyFree(g, preset) {
   var pre = [['Insert Full Advisory text', tx.advisory], ['Insert free-limit text', tx.free_used]].filter(function (x) { return x[1]; });
   sheet(shHead('chat', 'Reply free') + (g.msgs.length ? inboxQuote(g) : '') +
     T('<div id="rf-test" class="banner warn" hidden><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า</div>') +
-    T('<label class="f" for="rf-text">ข้อความถึง ') + esc(who) + T('</label><textarea id="rf-text" rows="5" maxlength="4000" placeholder="เช่น ตอบเรื่องราคา นัดเวลา หรืออธิบายคำตอบให้ชัดขึ้น">') + esc(preset || store[k] || '') + '</textarea>' +
+    T('<label class="f" for="rf-text"><span>ข้อความถึง ') + nmHtml(who) + T('</span></label><textarea id="rf-text" rows="5" maxlength="4000" placeholder="เช่น ตอบเรื่องราคา นัดเวลา หรืออธิบายคำตอบให้ชัดขึ้น">') + esc(preset || store[k] || '') + '</textarea>' +
     (pre.length ? '<div class="ib-pre">' + pre.map(function (x, n) { return '<button class="btn" data-pre="' + n + '">' + x[0] + '</button>'; }).join('') + '</div>' : '') +
     T('<p class="small muted">ไม่คิดเงินและไม่นับรอบ กดแล้วส่งถึงลูกค้าทาง LINE ทันที ตามข้อความด้านบนทุกคำ</p>') +
     '<div class="sheet-foot"><div id="rf-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="rf-go">Send free reply</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
@@ -2026,10 +2050,10 @@ function inboxWatch() {
 function acConfirm(c, msg, text, p) {
   if (p && typeof p.message === 'string' && p.message.trim()) msg = p.message; // the server's final text (function names in place of Owner names) is what Top approves and what is sent
   var who = p.to_name || c.name || T('ลูกค้า'), line = p.to_line_name ? 'LINE: ' + p.to_line_name : 'LINE';
-  sheet(shHead('send', 'Send to ' + esc(who) + ' on LINE?') +
+  sheet(shHead('send', 'Send to ' + nmHtml(who) + ' on LINE?') +
     (p.test ? T('<div class="banner warn"><b>Test mode</b> ข้อความจะไปที่ LINE ของคุณเอง ไม่ถึงลูกค้า และเคสยังไม่ปิด</div>') : '') +
-    '<div class="ac-to"><div><span>' + ico('user') + T('ถึง</span><b>') + esc(who) + '</b></div><div><span>' + ico('chat') + T('ช่องทาง</span><b>') + esc(line) + '</b></div><div><span>' + ico('file') + T('เคส</span><b>') + esc(c.case_id) + '</b></div></div>' +
-    '<div class="ac-bubble">' + esc(msg) + '</div>' +
+    '<div class="ac-to"><div><span>' + ico('user') + T('ถึง</span><b>') + nmHtml(who) + '</b></div><div><span>' + ico('chat') + T('ช่องทาง</span><b>') + esc(line) + '</b></div><div><span>' + ico('file') + T('เคส</span><b>') + esc(c.case_id) + '</b></div></div>' +
+    exactHtml(msg) +
     T('<p class="small muted">เมื่อ LINE รับข้อความแล้ว เคสจะปิดเป็น "ผลพร้อมแล้ว" ส่งแล้วยกเลิกไม่ได้</p>') +
     '<div class="sheet-foot"><div id="acf-err" class="banner warn" role="alert" hidden></div><button class="sq main wide-sq" id="acf-ok">Send & close case</button><button class="btn wide quiet" id="sh-close">Cancel</button></div>');
   $('#sh-x').onclick = closeSheet;
@@ -2099,7 +2123,7 @@ function tabInfo() {
   var c = S.c;
   var pairs = function (map) { return Object.keys(map).map(function (k) { return [k, map[k]]; }); };
   var kv = [[T('ชื่อลูกค้า'), c.name], [T('อีเมล'), c.email], [T('ประเภททรัพย์'), c.asset_type], [T('ทำเล'), c.location_text], [T('ขนาด'), c.size_value ? c.size_value + ' ' + c.size_unit : ''], [T('หน้ากว้าง'), c.frontage_m ? c.frontage_m + T(' ม.') : ''], [T('ราคา'), c.price_value], [T('แพ็กเกจ'), c.tier_raw || c.tier], ['Triage', c.excluded_check]];
-  tabBox().innerHTML = '<div class="card">' + kv.filter(function (x) { return x[1]; }).map(function (x) { return '<div class="kv"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>'; }).join('') + T('<div id="geo-box" class="small muted" style="margin-top:8px">กำลังหาพิกัด…</div></div>') +
+  tabBox().innerHTML = '<div class="card">' + kv.filter(function (x) { return x[1]; }).map(function (x) { return '<div class="kv"><span>' + esc(x[0]) + '</span><span>' + (x[1] === c.name ? nmHtml(x[1]) : esc(x[1])) + '</span></div>'; }).join('') + T('<div id="geo-box" class="small muted" style="margin-top:8px">กำลังหาพิกัด…</div></div>') +
     pickHtml('st', pairs(STATUS), c.status, T('สถานะ')) +
     pickHtml('rt', nextOpts(c), c.route_to || '', T('เส้นทางบริการ'), c.route_to && ROUTES[c.route_to] ? T('ค่าเดิม: ') + ROUTES[c.route_to] + T(' (ยังเก็บไว้ จนกว่าจะเลือกใหม่)') : '') +
     pickHtml('py', pairs(PAY), c.payment_status || 'n/a', T('การชำระเงิน')) +
@@ -2135,7 +2159,7 @@ function tabMarq() {
       b.disabled = false; b.textContent = 'Search Marq'; r = r || {};
       var ppl = r.rows || r.people || r.persons || r.contacts || r.results || r.items || [], acts = r.activities || r.recent || [];
       if (ppl[0]) person = ppl[0].person_id || ppl[0].id || '';
-      $('#mq-out').innerHTML = T('<p class="small muted">พบ ') + esc(nOf(r.total !== undefined ? r.total : ppl.length, T('รายการ'))) + '</p>' + ppl.map(function (p) { var pid = p.person_id || p.id || ''; return '<button class="card mq-row" data-person="' + esc(pid) + '"' + (pid ? '' : ' disabled') + '><div class="mq-n"><b>' + esc(p.name || p.display_name || p.email) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(pid) + ' · ' + esc(p.company || p.org || p.stage || '') + '</div><div class="small mq-hint">Tap for phone, email and Book in SLOQ</div></button>'; }).join('') +
+      $('#mq-out').innerHTML = T('<p class="small muted">พบ ') + esc(nOf(r.total !== undefined ? r.total : ppl.length, T('รายการ'))) + '</p>' + ppl.map(function (p) { var pid = p.person_id || p.id || ''; return '<button class="card mq-row" data-person="' + esc(pid) + '"' + (pid ? '' : ' disabled') + '><div class="mq-n"><b>' + nmHtml(p.name || p.display_name || p.email) + '</b><span class="mq-go" aria-hidden="true">›</span></div><div class="small muted">' + esc(pid) + ' · ' + esc(p.company || p.org || p.stage || '') + '</div><div class="small mq-hint">Tap for phone, email and Book in SLOQ</div></button>'; }).join('') +
         (acts.length ? T('<h2>กิจกรรมล่าสุด</h2>') + acts.slice(0, 10).map(function (x) { return '<div class="card small"><div class="muted">' + esc(x.date || x.at || '') + ' · ' + esc(x.type || '') + '</div>' + esc(x.summary || '') + '</div>'; }).join('') : '');
       $$('#mq-out [data-person]').forEach(function (x) { x.onclick = function () { location.hash = 'marq/' + encodeURIComponent(x.getAttribute('data-person')); }; });
     }, function (e) { b.disabled = false; b.textContent = 'Search Marq'; fail(e); });
@@ -3307,7 +3331,7 @@ function drawHome() {
   $$('[data-home]').forEach(function (b) { b.onclick = function () { location.hash = 'case/' + encodeURIComponent(b.getAttribute('data-home')); }; });
 }
 /* Language: a button on the phone's top bar, a switch in the iPad and Mac menu, and both in Settings. */
-function langHtml() { return '<div class="pk"><div class="pk-t" id="lang-t">ภาษา · Language</div><div class="sq-grid v3 pk-row" role="radiogroup" aria-labelledby="lang-t" style="grid-template-columns:1fr 1fr">' + [['th', 'ไทย'], ['en', 'English']].map(function (x) { return '<button type="button" class="sq' + (LANG === x[0] ? ' on' : '') + '" role="radio" aria-checked="' + (LANG === x[0]) + '" data-lang="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>'; }
+function langHtml() { return '<div class="pk"><div class="pk-t" id="lang-t">' + (LANG === 'en' ? 'Language' : 'ภาษา · Language') + '</div><div class="sq-grid v3 pk-row" role="radiogroup" aria-labelledby="lang-t" style="grid-template-columns:1fr 1fr">' + [['th', 'ไทย'], ['en', 'English']].map(function (x) { return '<button type="button" class="sq' + (LANG === x[0] ? ' on' : '') + '" role="radio" aria-checked="' + (LANG === x[0]) + '" data-lang="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>'; }
 function wireLang() { $$('[data-lang]').forEach(function (b) { b.onclick = function () { setLang(b.getAttribute('data-lang')); }; }); }
 /* The choice is kept on this device and the app opens again on the same page. What was typed and not yet saved comes along. */
 function setLang(l) {
@@ -3325,6 +3349,7 @@ function marqDress() {
   var d = marqDoc(); if (!d) return;
   if (!d.getElementById('st-lg')) {
     var st = d.createElement('style'), css = function (w) { return '.st-lg.in #app{flex-direction:row;padding-left:' + w + 'px}.st-lg.in nav{display:none}.st-lg.in #toast{left:' + (w + 16) + 'px}.st-lg.in #cover{padding-left:calc(' + w + 'px + 5vw)}.st-lg.in .list,.st-lg.in .pane{padding-top:24px}'; };
+    if (TR) TR.watch(d, { area: 'marq', names: '.nm,h1.md,label.row.li .x>b', skip: '.say,[data-a^="lang|"]', host: function () { var n = $('#mq-note'); if (!n) { n = document.createElement('div'); n.id = 'mq-note'; } if (LG ? n.parentNode !== $('.n-foot') : n.nextSibling !== $('#marqapp')) { if (LG) $('.n-foot').prepend(n); else $('#marqapp').before(n); } return n; } });
     st.id = 'st-lg'; st.textContent = '@media(min-width:1100px){' + css(MQ_W[1]) + '}@media(min-width:760px) and (max-width:1099px){' + css(MQ_W[0]) + '}'; d.head.appendChild(st);
     var wait = 0; new MutationObserver(function () { if (!wait) wait = requestAnimationFrame(function () { wait = 0; marqMenu(); }); }).observe(d.body, { childList: true, subtree: true });
   }
@@ -3401,6 +3426,7 @@ function startLayout() {
 /* Live = green pulse; Offline = red pulse. Offline when the phone says so, or when a call to the server just failed for lack of a network. */
 var NET_DOWN = false;
 function setNet(ev) {
+  if (TR && navigator.onLine && !NET_DOWN) TR.back();
   if (ev && ev.type === 'online') NET_DOWN = false;
   var on = navigator.onLine && !NET_DOWN, n = $('#net'), lbl = DEMO ? 'Demo' : on ? 'Live' : 'Offline';
   if (!n) return;
@@ -3412,6 +3438,9 @@ function setNet(ev) {
   if (scrNow() === 'settings') { if (ev && ev.type === 'online') mailRead(); else mailDraw(); }
 }
 function start() {
+  if (TR) TR.start({ call: function (fn, a) { return API.call(fn, a); }, db: DB, offline: function () { return !DEMO && (!navigator.onLine || NET_DOWN); }, caseId: function () { return S.c && caseOpen(S.c.case_id) ? S.c.case_id : ''; },
+    todo: function () { return S.c && S.c.answer ? [].concat.apply([], (S.c.answer.sections || []).map(function (x) { return [].concat(x.next_steps || []); })) : []; },
+    fixed: window.STRATCOM_EN_FIXED, roles: window.STRATCOM_EN_ROLES, words: window.STRATCOM_EN });
   startLayout();
   inboxWatch();
   window.addEventListener('online', setNet); window.addEventListener('offline', setNet);
@@ -3645,7 +3674,16 @@ var Demo = (function () {
     stratcomA2DeskGet: function (id) { var c = find(id); return { case_id: id, rows: a2[id] || [], prefill: { area_sqw: c.size_unit === 'rai' ? String(c.size_value * 400) : '', location_text: c.location_text }, status: a2[id] ? { code: 'READY', value_per_sqw: 112000, cv: 0.06, flags: [] } : { code: 'NONE' } }; },
     stratcomA2DeskSave: function (p) { var rows = [Object.assign({ row_type: 'subject' }, p.subject)].concat(p.comps.filter(function (c) { return c.price_sqw; }).map(function (c) { return Object.assign({ row_type: 'comp' }, c); })); a2[p.case_id] = rows; return { ok: true, status: rows.length >= 4 ? { code: 'READY', value_per_sqw: 112000, cv: 0.06, flags: [] } : { code: 'INCOMPLETE', errors: ['ต้องมีแปลงเปรียบเทียบอย่างน้อย 3 แปลง'] } }; }
   };
-  return { call: function (fn, arg) { return new Promise(function (res, rej) { setTimeout(function () { try { if (!fns[fn]) throw { code: 'not_allowed', message: fn }; res(clone(fns[fn](clone(arg)))); } catch (e) { rej(e); } }, upSim === 'slow' ? 4000 : 120); }); } };
+  /* ?tr=err, limit, slow or none shows the other states of the English copy; demo-en.js holds the English of the made-up cases */
+  var trSim = (location.search.match(/[?&]tr=(\w+)/) || [])[1], trLoad = null;
+  fns.stratcomAppTr = function (p) {
+    if (trSim === 'err') throw { code: 'error', message: 'Sample error' };
+    var D = window.STRATCOM_DEMO_EN || {}, miss = [], f = function (pre) { return function (x) { var v = D[pre + x]; if (!v) miss.push(pre + x); return v || null; }; };
+    var r = { ok: true, t: trSim === 'limit' ? p.t.map(function () { return null; }) : p.t.map(f('')), n: p.n.map(f('n|')), limit: trSim === 'limit' };
+    (window.STRATCOM_DEMO_MISS = window.STRATCOM_DEMO_MISS || []).push.apply(window.STRATCOM_DEMO_MISS, miss); return r;
+  };
+  return { call: function (fn, arg) { if (fn === 'stratcomAppTr' && !window.STRATCOM_DEMO_EN) return (trLoad = trLoad || new Promise(function (ok) { var x = document.createElement('script'); x.src = 'demo-en.js'; x.onload = x.onerror = function () { window.STRATCOM_DEMO_EN = window.STRATCOM_DEMO_EN || {}; ok(); }; document.head.appendChild(x); })).then(function () { return Demo.call(fn, arg); });
+    return new Promise(function (res, rej) { setTimeout(function () { try { if (!fns[fn]) throw { code: 'not_allowed', message: fn }; res(clone(fns[fn](clone(arg)))); } catch (e) { rej(e); } }, upSim === 'slow' ? 4000 : 120); }); } };
 })();
 
 start();

@@ -709,3 +709,10 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .ml-r[aria-checked=true] .ml-k{background:var(--gold);border-color:var(--gold)}.ml-r[aria-checked=true] .ml-k::after{background:var(--navy);transform:translateX(20px)}
 .ml-r[aria-busy=true] .ml-k,.ml.stale .ml-k{opacity:.45}.ml.stale .ml-r{cursor:default}.ml-b{padding-bottom:10px}
 @media (prefers-reduced-motion:reduce){.ml-k,.ml-k::after{transition:none}}
+/* English content (translate.js) */
+.nm.nm{color:inherit;font-weight:inherit;text-align:inherit}
+.tr-c4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ac-k.tr-x{margin:14px 0 -4px;font-size:13px}
+.ac-bubble.rd{border-left-color:var(--line);background:none;max-height:30vh}
+#mq-note{flex:none}#mq-note .tr-note{margin:0;padding:6px 16px;border-bottom:1px solid var(--line)}html:not([data-scr=marq]) #mq-note{display:none}
+:lang(en) .pk-list .pk-row span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

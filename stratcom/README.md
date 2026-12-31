@@ -4,8 +4,8 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 
 ## Rules for anyone who edits this folder
 1. **Every function change ships to phone, iPad and Mac together** (owner's standing rule, 29 Dec 2026: "เวลาอัพเดทฟังก์ชั่น ต้องอัพเดททั้งแอพบนมือถือและ Mac iPad"). There is one `app.js`. Never make a copy for one device. Check a change at 390, 834, 1194 and 1440 px wide.
-2. **Every interface text exists in Thai and English.** Thai is the default. Case text, customer messages and Owner results are never translated by the switch.
-3. Pull before each edit and before each push: several sessions edit this repository. Bump `?v=` in `index.html` and `VERSION` in `sw.js` together.
+2. **Every interface text exists in Thai and English.** Thai is the default. Interface texts live in `lang.js`; case text, customer messages and results are shown in English by `translate.js` (owner's request, 31 Dec 2026: "เนื้อหาทั้งหมด ควรต้องเป็นภาษาอังกฤษ"). The stored Thai is the original and is never changed by the switch.
+3. Pull before each edit and before each push: several sessions edit this repository. Bump `?v=` in `index.html` and `VERSION` in `sw.js` together. Each new file also goes in `SHELL` in `sw.js`.
 
 ## Checks before a push
 - `node --check app.js` and `node tools/check-lang.js` (every interface text has both languages).
@@ -40,3 +40,14 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - No server call may leave before the saved sign-in has been read: `API.call` holds every call but `appHello` until `opened()`. A background read at start (Upskill's last list, the outbox) used to go out without a sign-in, was refused, and the refusal wiped the good one, so every reload (language switch, new version) asked for Google again.
 - A refused call never wipes a sign-in it did not use. Only one Google sign-in runs at a time, all waiting calls share it, and the open page comes back by itself. Two windows on one device share the newest sign-in.
 - After any change here, test: language switch several times, reload, ended session, two windows, refused Google sign-in, unapproved device, offline.
+
+## Content in English (`translate.js`, 31 Dec 2026)
+- In English mode `translate.js` watches the page (and the Marq iframe) and replaces Thai on the screen, line by line. It never touches the data: what is saved, sent to a customer or handed to an Owner is always what was written. A new screen needs nothing extra, except the marks below.
+- Order of sources: `STRATCOM_EN_FIXED` and `STRATCOM_EN_ROLES` in `lang.js`, the device's own store (IndexedDB `tr1:<case>`), then the server function `stratcomAppTr`. The server answers from the translations checked for the English PDF, then the PDF's machine translations, then its own file per case (folder `_stratcom_app_en` beside the case folders), and only then asks Google Translate. It reads the PDF's files and never writes them. Server code and install notes: `StratcomAppTr.gs` in the Apps Script project.
+- Figures, units, plot sizes, ranges, plus and minus signs and prices must be the same before and after: the server compares them and does not pass on a translation that changed one. Buddhist Era years become C.E. Web addresses are never translated.
+- A line under Next steps that starts with who does it ("Top แจ้งเจ้าของ...") is asked as "ให้ Top แจ้ง...", so it does not come back as something already done. Words the translator gets wrong go in `SC_APTR_TERM_` on the server; to have everything made again, raise `SC_APTR.V` there and the number in `STORE` in `translate.js` (run `stratcomAppTrWarm` in the editor to translate all cases ahead). Zoning codes such as ย.10 stay in Thai letters, as in the PDF.
+- Mark `data-nt` on anything that must stay as written (the exact message a customer will get, the language switch). Mark `.nm` on a person's name, so that it is spelled and not translated.
+- An edit box always holds the original. When it holds Thai, English is shown for reading with a button "Edit Thai text"; the box itself never receives a translation.
+- Each page says once "Machine translation, not yet checked" with "Show Thai". Offline, over the daily limit or on a failure, the Thai stays readable and the line says why. Google allows 5,000 calls a day, shared with the PDF; the app stops itself at 2,500.
+- `demo-en.js` holds English for the made-up `?demo=1` cases only. A new Thai text in the demo needs a line there. Never put text from a real case in it. `?demo=1&tr=err` and `&tr=limit` show the two failure states.
+- After any change here, walk every screen in both languages at the four widths and look for Thai left in English, text cut off, and page errors.
