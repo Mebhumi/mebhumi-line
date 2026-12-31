@@ -853,5 +853,6 @@ window.STRATCOM_EN = {
   "อ่านค่าล่าสุดจากระบบไม่ได้: ": "Could not read the latest settings: ",
   "ค่าที่เห็นอ่านไว้เมื่อ ": "Shown as last read: ",
   "บันทึกไม่สำเร็จ ยังเป็นค่าเดิม: ": "Not saved, nothing changed: ",
-  "ไม่แน่ใจว่าบันทึกแล้วหรือยัง กด Try again เพื่ออ่านค่าจริง": "Not certain it was saved. Press Try again to read the real setting."
+  "ไม่แน่ใจว่าบันทึกแล้วหรือยัง กด Try again เพื่ออ่านค่าจริง": "Not certain it was saved. Press Try again to read the real setting.",
+  "ระบบไม่รับการลงชื่อครั้งนี้ ลองใหม่อีกครั้ง": "This sign-in was not accepted. Please try again."
 };

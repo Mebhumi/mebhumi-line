@@ -106,7 +106,7 @@ function loadGis() {
 function signIn() {
   return loadGis().then(function () {
     return new Promise(function (res) {
-      google.accounts.id.initialize({ client_id: CFG.clientId, auto_select: true, cancel_on_tap_outside: false, callback: function (r) { AUTH.token = r.credential; if (/^#marq/.test(location.hash)) marqFrame(true); res(); } });
+      google.accounts.id.initialize({ client_id: CFG.clientId, auto_select: true, cancel_on_tap_outside: false, callback: function (r) { AUTH.token = r.credential; AUTH.fresh = Date.now(); if (/^#marq/.test(location.hash)) marqFrame(true); res(); } });
       google.accounts.id.prompt();
       Splash.say('Sign in with your Google account');
       Splash.done();
@@ -126,10 +126,34 @@ function authBody(b) {
   if (AUTH.token) b.token = AUTH.token; else if (AUTH.session) b.session = AUTH.session;
   return b;
 }
-function reSignIn(fn) {   // the sign-in was refused (ended, expired or phone removed): forget it, ask Google again
-  AUTH.session = ''; AUTH.token = '';
-  return DB.set('session', '').then(signIn).then(function () { if (fn !== 'appHello') return hello(); });
+/* No call leaves before the saved sign-in has been read, only appHello does. A call sent earlier carries no sign-in, is refused, and
+   that refusal used to throw the good sign-in away: every reload (language switch, new version) then ended at the Google button. */
+var OPEN = false, opened, OPENED = new Promise(function (r) { opened = function () { OPEN = true; r(); }; });
+/* A call was refused. 1) The sign-in changed meanwhile, here or in another window of this device: use the new one.
+   2) Google's answer of a moment ago was refused: say so, do not ask again and again. 3) Else ask Google, once for all waiting calls. */
+var SIGNING = null;
+function signAgain(used, fn) {
+  var now = AUTH.token || AUTH.session;
+  if (now && now !== used) return Promise.resolve();
+  return DB.get('session').catch(function () { return ''; }).then(function (kept) {
+    now = AUTH.token || AUTH.session;
+    if (now && now !== used) return;
+    if (used && used === AUTH.token && Date.now() - AUTH.fresh < 300000) { AUTH.token = ''; throw { code: 'refused', message: T('ระบบไม่รับการลงชื่อครั้งนี้ ลองใหม่อีกครั้ง') }; }
+    if (SIGNING) return SIGNING;
+    if (kept && kept !== used) { AUTH.token = ''; AUTH.session = kept; return; }
+    AUTH.session = ''; AUTH.token = '';
+    SIGNING = DB.set('session', '').then(signIn).then(hello);
+    var end = function () { SIGNING = null; }; SIGNING.then(end, function (e) { end(); setTimeout(function () { signFail(e); }, 200); });   // after the waiting calls have drawn their own errors
+    return SIGNING;
+  }).then(function (h) { if (h && !h.approved && fn !== 'appHello') return waitApproval(); });
 }
+function signFail(e) {
+  Splash.done(); marqFrame(false); setScr('failed');
+  view(T('เปิด Stratcom ไม่ได้'), '', '<div class="pad"><p class="bad">' + esc((e && e.message) || T('เกิดข้อผิดพลาด')) + '</p><button class="btn primary wide" id="st-again">Try again</button></div>');
+  $('#st-again').onclick = function () { location.reload(); };
+}
+/* After signing in again the page that was open comes back, once. */
+function backToPage() { if (OPEN && !SIGNING && !WAITING && scrNow() === 'sign') route(); }
 function hello() {
   return API.call('appHello', { name: deviceName() }).then(function (h) {
     AUTH.email = h.email; AUTH.approved = h.approved;
@@ -142,10 +166,10 @@ function hello() {
 /* A new device waits here until it is approved. Opening or checking never approves it: the ID goes to Claude, who approves it on Top's word.
    Checks run with the sign-in already made, on the button and when the app comes back to the front; never on a timer, because each
    check writes the device list on the server and could overwrite an approval made in the same moment. */
-var WAITING = false;
+var WAITING = null;
 function waitApproval() {
-  WAITING = true;
-  return new Promise(function (done) {
+  if (WAITING) return WAITING;
+  return WAITING = new Promise(function (done) {
     var busy = false, at = Date.now(), said = '';
     var icon = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
     var draw = function () {
@@ -166,7 +190,7 @@ function waitApproval() {
       var b = $('#wait-check'); if (b) { b.disabled = true; b.textContent = 'Checking…'; }
       hello().then(function (h) {
         busy = false;
-        if (h.approved) { WAITING = false; document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); return done(h); }
+        if (h.approved) { WAITING = null; document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); return done(h); }
         said = T('ยังไม่ได้รับอนุมัติ ตรวจล่าสุด ') + nowText(); draw();
       }, function (e) {
         busy = false; draw(); say(T('ตรวจสถานะไม่ได้: ') + ((e && e.message) || T('เกิดข้อผิดพลาด')), true);
@@ -184,15 +208,18 @@ function tokenLive() {
 
 /* ---------- server calls (the same functions google.script.run calls in the Hub) ---------- */
 var API = {
-  call: function (fn, arg) {
+  call: function (fn, arg, again) {
     if (DEMO) return Demo.call(fn, arg);
     if (!navigator.onLine) return Promise.reject({ code: 'offline', message: T('ไม่มีอินเทอร์เน็ต') });
+    if (!OPEN && fn !== 'appHello') return OPENED.then(function () { return API.call(fn, arg); });
+    var used = AUTH.token || AUTH.session;
     return post(authBody({ call: fn, arg: arg })).then(function (r) {
       if (!r.ok) throw r.error;
       return r.result;
     }).catch(function (e) {
-      if (e && e.code === 'unauthorized') return reSignIn(fn).then(function () { return API.call(fn, arg); });
-      throw e;
+      if (!e || e.code !== 'unauthorized' || (again || 0) > 2) throw e;
+      var on = function () { return API.call(fn, arg, (again || 0) + 1); }, back = function () { if (fn !== 'appHello') setTimeout(backToPage, 0); };
+      return signAgain(used, fn).then(on).then(function (r) { back(); return r; }, function (x) { back(); throw x; });
     });
   },
   batch: function (items) {
@@ -3415,9 +3442,8 @@ function start() {
     }).then(function (h) {
       if (!h.approved) return waitApproval();
     });
-  }).then(function () { if (!location.hash) location.hash = 'queue'; else route(); Outbox.flush(); if (location.hash.indexOf('#settings') === 0) Splash.done(); }, function (e) {
-    Splash.done();
-    view(T('เปิด Stratcom ไม่ได้'), '', '<p class="pad bad">' + esc((e && e.message) || T('เกิดข้อผิดพลาด')) + '</p>');
+  }).then(function () { opened(); if (!location.hash) location.hash = 'queue'; else route(); Outbox.flush(); if (location.hash.indexOf('#settings') === 0) Splash.done(); }, function (e) {
+    opened(); signFail(e);
   });
 }
 
