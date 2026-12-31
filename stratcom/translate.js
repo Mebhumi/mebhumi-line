@@ -14,7 +14,7 @@ window.StratcomTr = (function () {
   function thai(s) { return TH.test(s) && TH.test(s.replace(URL_, '').replace(ZONE, '$1')); }
   var O = null, ON = false, SHOW = true, MEM = {}, READY = {}, FIX = {}, CHK = {}, ROLE = {}, LEAD = /^[-•*]\s+/;
   var WAIT = {}, WARM = {}, BUSY = 0, FLY = {}, FAILED = {}, STATE = '', FULL = {}, MAX = 3, HOLD = 7000;
-  var STORE = 'tr1:';   // the device's own copy; raise the number to have every device ask again after the server's translations were made anew
+  var STORE = 'tr2:';   // the device's own copy; raise the number to have every device ask again after the server's translations were made anew
   var REC = new WeakMap(), ATT = new WeakMap(), ROOTS = [];
   var ATTRS = ['placeholder', 'title', 'alt', 'aria-label'], SKIP = 'script,style,textarea,[data-nt],#lang,#n-lang,[data-lang],.tr-note';
 
@@ -143,7 +143,7 @@ window.StratcomTr = (function () {
       end(); if (!r || !r.ok) throw { code: 'error' };
       var m = mem(c); if (r.m) Object.assign(m, r.m);
       var put = function (ks, vs) { ks.forEach(function (k, i) { if (vs && vs[i]) m[k] = vs[i]; else FAILED[c + '\n' + k] = 1; }); };
-      put(t, r.t); put(n, r.n); keep(c); if (r.limit) set('limit'); redo(); pump();
+      put(t, r.t); put(n, r.n); keep(c); if (r.limit) set('limit'); redo(); pump(); ROOTS.forEach(drawNote);
     }).catch(function (e) {
       end(); if (first) FULL[c] = 0;
       j.l.forEach(function (k) { (WAIT[c] = WAIT[c] || {})[k] = 1; });   // asked again when he presses Try again or is back online
@@ -157,21 +157,22 @@ window.StratcomTr = (function () {
   /* ---------- one small line on the page: this is a machine translation, and the way to the Thai ---------- */
   function set(s) { if (STATE === s) return; STATE = s; if (s) ROOTS.forEach(function (r) { [].forEach.call(r.doc.querySelectorAll('.tr-w'), function (x) { x.classList.remove('tr-w'); }); }); ROOTS.forEach(drawNote); }
   function note(p, root) {
-    var home = root.host ? root.host() : document.getElementById('view'); if (!home || (root.line && root.line.parentNode === home) || (!root.host && !p.closest('#view,#cases'))) return;
+    var home = root.host ? root.host() : document.getElementById('view'); if (!home || (root.line && root.line.parentNode === home) || (!root.host && !p.closest('#view,#cases,#sub'))) return;
     var e = root.line = document.createElement('div'); e.className = 'tr-note'; e.setAttribute('role', 'status'); home.insertBefore(e, home.firstChild); drawNote(root);
   }
   function drawNote(root) {
     var e = root.line; if (!e) return;
-    var part = Object.keys(FAILED).length > 0;
-    var s = !SHOW ? ['Thai original', 'Show English'] : { '': ['Machine translation, not yet checked' + (part ? '. Some text stays in Thai' : ''), 'Show Thai'], off: ['Offline. New text shows in Thai until you are back online', 'Show Thai'],
+    var here = root.area || (O.caseId() || ''), part = Object.keys(FAILED).some(function (k) { var c = k.split('\n')[0]; return c === here || !c; });   // a text of this page the server could not put into English
+    var s = !SHOW ? ['Thai original', 'Show English'] : { '': ['Machine translation, not yet checked', 'Show Thai'], off: ['Offline. New text shows in Thai until you are back online', 'Show Thai'],
       err: ['Could not translate everything. The rest shows in Thai', 'Try again'], limit: ['Today’s translation limit is used up. New text shows in Thai until tomorrow', 'Show Thai'] }[STATE];
-    var h = '<span>' + s[0] + '</span><button type="button">' + s[1] + '</button>'; if (e._h === h) return; e._h = h; e.innerHTML = h;
-    e.lastChild.onclick = function () { if (STATE === 'err' && SHOW) return again(); show(!SHOW); };
+    if (part && SHOW && !STATE) s = ['Some text could not be translated and shows in Thai', 'Show Thai', 'Try again'];
+    var h = '<span>' + s[0] + '</span><span class="tr-bs">' + (s[2] ? '<button type="button" data-again>' + s[2] + '</button>' : '') + '<button type="button">' + s[1] + '</button></span>'; if (e._h === h) return; e._h = h; e.innerHTML = h;
+    e.lastChild.lastChild.onclick = function () { if (STATE === 'err' && SHOW) return again(); show(!SHOW); }; var a = e.querySelector('[data-again]'); if (a) a.onclick = again;
   }
   function show(on) { SHOW = on; ROOTS.forEach(function (r) { [].forEach.call(r.doc.querySelectorAll('.tr-w'), function (x) { x.classList.remove('tr-w'); }); walk(r.doc.body, r); drawNote(r); }); if (on) pump(); }
 
   var CSS = '.tr-w,.tr-w *{color:transparent!important;text-decoration-color:transparent!important}.tr-w{background-image:linear-gradient(#8a94a633,#8a94a633);background-size:100% .8em;background-position:0 50%;background-repeat:no-repeat;border-radius:4px;animation:trw 1.2s ease-in-out infinite alternate}@keyframes trw{to{opacity:.55}}@media(prefers-reduced-motion:reduce){.tr-w{animation:none}}' +
-    '.tr-note{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;line-height:1.4;color:#5B6577;color:light-dark(#5B6577,#9AA4B5);margin:0 0 10px}.tr-note button{flex:none;min-height:44px;margin:-10px 0;padding:0 0 0 8px;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
+    '.tr-note{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;line-height:1.4;color:#5B6577;color:light-dark(#5B6577,#9AA4B5);margin:0 0 10px}.tr-bs{flex:none;display:flex;gap:6px}.tr-note button{flex:none;min-height:44px;margin:-10px 0;padding:0 0 0 8px;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
     '.tr-hid{display:none!important}.tr-ed{border:1px solid #D9DCE3;border-color:light-dark(#D9DCE3,#253048);border-radius:10px;padding:10px 12px;font-size:16px;line-height:1.5;overflow-wrap:anywhere;text-align:left}.tr-rd{white-space:pre-line}.tr-eb{display:block;min-height:44px;margin:2px 0 -8px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
     '.tr-ed.one{display:flex;align-items:center;gap:8px;padding:0 12px;min-height:46px}.tr-ed.one .tr-rd{flex:1;min-width:0}.tr-ed.one .tr-eb{flex:none;margin:0}.tr-ed.open{border-style:dashed;margin-top:6px;font-size:14px}.tr-ed.old .tr-rd{opacity:.45}';
   /* ---------- for app.js ---------- */
