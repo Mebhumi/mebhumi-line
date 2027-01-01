@@ -3683,7 +3683,7 @@ var Demo = (function () {
     { id: 'i1', kind: 'conflict', title: 'อัตราขาย โครงการ A', title_en: 'Sales rate, project A', options: [{ id: 'a', text: '71%', src: 0 }, { id: 'b', text: '64%', src: 1 }], suggest: 'b', src: [s('ฐานข้อมูลเดิม', 3), s('รายงานผู้พัฒนา', 1)] }, { id: 'i2', kind: 'conflict', title: 'ราคาเฉลี่ย โครงการ B', title_en: 'Average price, project B', must_choose: true, options: [{ id: 'a', text: '128,000 บาท/ตร.ม.', src: 0 }, { id: 'b', text: '135,000 บาท/ตร.ม.', src: 1 }], src: [s('แหล่ง 1', 3), s('แหล่ง 2', 3)] },
     { id: 'i3', kind: 'change', title: 'จำนวนหน่วย โครงการ C', title_en: 'Units, project C', old: '412', 'new': '428', why: 'ผู้พัฒนาแก้ตัวเลข', why_en: 'The developer corrected it', src: [s('รายงานผู้พัฒนา', 1)] }, { id: 'i4', kind: 'add', title: 'โครงการ D', title_en: 'Project D', 'new': 'เปิดขาย ต.ค. 2026 จำนวน 300 หน่วย', src: [s('รายงานผู้พัฒนา', 1)] }, { id: 'i5', kind: 'skip', title: 'บทความไม่มีวันที่', title_en: 'An undated article', why: 'ไม่ระบุวันที่ของข้อมูล', why_en: 'No date for the data', src: [{ name: 'เว็บข่าว' }] }] }; }
   function upList() {
-    if (upSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง)' };
+    if (upSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง) | The server did not answer (sample)' };
     var on = upSim === 'on' || upSim === 'late', sk = upSim === 'empty' ? [] : clone(upSkills());
     if (!upR) { upR = [];
       if (upSim === 'on') { upNew('law-1', 'done', { kind: 'register', version: 'v2', prev: 'v1', used_how: 'register' }); upNew('income-1', 'yours', { kind: 'register', version: 'v2', prev: 'v1' }); upReview(upNew('home-1', 'review')); }
@@ -3717,7 +3717,7 @@ var Demo = (function () {
       intakeDrafts: [{ draft_id: 'DRAFT-SAMPLE-1', name: 'ผู้ติดต่อตัวอย่าง', updated: '2026-12-24 09:40', summary: 'ถามเรื่องที่ดินแปลงเล็กย่านลาดกระบัง ยังไม่ได้ส่งเป็นเคส (ตัวอย่าง)' }] }; },
     stratcomGetCase: function (id) { return dto(find(id)); },
     stratcomKfCreate: function (p) {
-      if (kfSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง)' };
+      if (kfSim === 'err') throw { code: 'error', message: 'เซิร์ฟเวอร์ไม่ตอบ (ตัวอย่าง) | The server did not answer (sample)' };
       var was = cases.filter(function (c) { return c.key === p.key; })[0]; if (was) return { ok: true, id: was.case_id, again: true, geo: true };
       var m = /(\d+\.\d+)\s*,\s*(\d+\.\d+)/.exec(p.pin || ''), id = 'MB-KF-SAMPLE-' + (cases.filter(caseIsKF).length + 1);
       cases.push({ key: p.key, case_id: id, case_type: 'kf', created_at: '2027-01-01 ' + nowText(), name: p.name, email: '', asset_type: p.asset, tier: 'advisory', tier_raw: '', status: 'received', excluded_check: 'checked by Top: OK (2027-01-01)', payment_status: 'n/a', report_lang: p.lang, question: p.brief, location_text: p.location, size_value: p.size, size_unit: p.size ? p.unit : '', frontage_m: p.frontage, zone_text: p.zone, route_to: '', answer: null, handoffs: [], calqInputs: null, fileList: [], staleList: [] });
