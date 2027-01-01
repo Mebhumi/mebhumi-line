@@ -55,5 +55,6 @@ window.STRATCOM_DEMO_EN = {
   "ที่ดินตัวอย่าง 5 ไร่ ควรพัฒนาเป็นอะไร และรับราคาที่ดินได้สูงสุดเท่าไร (ข้อมูลสมมติ)": "Sample land, 5 rai. What should be built, and what is the highest land price that still works? (made-up data)",
   "ถนนตัวอย่าง (สมมติ)": "Sample road (made up)",
   "ยังไม่ควรซื้อจนกว่าจะรู้ราคาขายจริงในย่าน (ตัวอย่าง)": "Do not buy until the real selling prices nearby are known (sample)",
-  "เห็นด้วย รอข้อมูลตลาดก่อน (ตัวอย่าง)": "Agreed, wait for the market data first (sample)"
+  "เห็นด้วย รอข้อมูลตลาดก่อน (ตัวอย่าง)": "Agreed, wait for the market data first (sample)",
+  "- ผลคำนวณการพัฒนาอาคารสูงสุด: ทำได้ · สร้างพื้นที่อาคารรวมได้ราว 19,200 ตร.ม.\nยังไม่ควรซื้อจนกว่าจะรู้ราคาขายจริงในย่าน (ตัวอย่าง)": "- Development capacity: Feasible · About 19,200 sq m of GFA can be built\nDo not buy until the real selling prices nearby are known (sample)"
 };
