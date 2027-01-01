@@ -607,7 +607,7 @@ function drawCase() {
   var key = c.case_id + '/' + S.tab + '/' + S.rep, top1 = LG && S.drawn === key ? $('#view').scrollTop : 0; S.drawn = key;
   var nm = kf ? kfText(c.name) : c.name || '';
   view(c.case_id + (LG ? '' : ' ▾'), nm + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
-  if (TR && nm) $('#sub').innerHTML = (kf ? esc(nm) : nmHtml(nm)) + (c.created_at ? ' · ' + esc(c.created_at) : '');
+  if (TR && nm) $('#sub').innerHTML = (kf ? '<span>' + esc(nm) + '</span>' : nmHtml(nm)) + (c.created_at ? ' · ' + esc(c.created_at) : '');
   if (LG) $('#baract').innerHTML = acts;
   var tt = $('.titles'); if (!LG) { tt.classList.add('tap'); tt.setAttribute('role', 'button'); tt.setAttribute('tabindex', '0'); tt.setAttribute('aria-label', T('เปลี่ยนเคสหรือค้นหาเคส')); tt.onclick = pickCase;
   tt.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickCase(); } }; }
