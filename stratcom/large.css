@@ -221,3 +221,9 @@
 }
 @media(hover:hover){.lg .up-open:hover{background:color-mix(in srgb,#C9A24B 8%,transparent)}.lg .up-ck input:hover{border-color:#C9A24B}}
 .lg .n-foot #mq-note .tr-note{flex-direction:column;align-items:flex-start;gap:0;padding:0;border:0;color:#C6CDDA;font-size:12px}.lg .n-foot #mq-note button{margin:0;padding:0}
+
+/* Queue: four kinds of work in the narrow list column */
+.lg #cases .tabs.qtabs{gap:4px}
+.lg #cases .tabs.qtabs button{padding:6px 1px;font-size:13px;letter-spacing:-.01em;white-space:nowrap}
+.lg #cases .tabs.qtabs button small{font-size:11px}
+.lg #cases .kf-new{width:100%;min-width:0}
