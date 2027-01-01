@@ -51,3 +51,11 @@ One app for phone, iPad and Mac. Same files, same functions, same server; only t
 - Each page says once "Machine translation, not yet checked" with "Show Thai". Offline, over the daily limit or on a failure, the Thai stays readable, and the line says why and offers "Try again". Google allows 5,000 calls a day, shared with the PDF; the app stops itself at 2,500.
 - `demo-en.js` holds English for the made-up `?demo=1` cases only. A new Thai text in the demo needs a line there. Never put text from a real case in it. `?demo=1&tr=err` and `&tr=limit` show the two failure states.
 - After any change here, walk every screen in both languages at the four widths and look for Thai left in English, text cut off, and page errors.
+
+## KF jobs (1 Jan 2027)
+Work the owner runs through Stratcom for himself. It never reaches a customer.
+- A case is a KF job when `case_type` is `kf`, its number starts with `MB-KF-`, or its name starts with `[งานKF]`: `caseIsKF(c)` in `app.js`. The server has the same rule and refuses every customer exit itself (`KfJobs.gs`), so hiding a button here is only for clarity.
+- Queue has a fourth tab, `KF`, with the button `New KF job` (`kfSheet`). It calls `stratcomKfCreate` with one key per form, so a second press never makes a second job; files follow with `adminUploadFile`, kind `work`.
+- A KF job has no Marq tab, next step, price, approval, release or result upload. It ends with `Close job` (status `result_ready`) and can be opened again.
+- Demo: one made-up job. `?demo=1&kf=err` shows the error when a job cannot be made.
+- This repository is public: never put a real KF job in the demo.

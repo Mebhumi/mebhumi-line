@@ -50,5 +50,10 @@ window.STRATCOM_DEMO_EN = {
 "สำเนาโฉนดทั้ง 2 ฉบับหน้า-หลัง": "Copies of both title deeds (2), front and back", "ภาระจำยอมหรือทางเข้าออกของแปลง": "Servitudes or access to the plot", "ราคาประเมินราชการที่ใช้ 85,000 บาท/ตร.ว.": "The official appraised value used, 85,000 THB/sq.wah",
 "สุขุมวิท 22 (ตัวอย่าง)": "Sukhumvit 22 (sample)",
 "ฐานข้อมูลเดิม · 30 Nov 2026": "Existing database · 30 Nov 2026", "รายงานผู้พัฒนา · 30 Nov 2026": "Developer report · 30 Nov 2026", "ฐานข้อมูลเดิม": "Existing database", "รายงานผู้พัฒนา": "Developer report", "128,000 บาท/ตร.ม.": "128,000 THB/sq m", "135,000 บาท/ตร.ม.": "135,000 THB/sq m", "แหล่ง 1 · 30 Nov 2026": "Source 1 · 30 Nov 2026", "แหล่ง 2 · 30 Nov 2026": "Source 2 · 30 Nov 2026", "แหล่ง 1": "Source 1", "แหล่ง 2": "Source 2", "เปิดขาย ต.ค. 2026 จำนวน 300 หน่วย": "Launched October 2026, 300 units", "เว็บข่าว · undated": "News website · undated",
-"เคสนี้มีหลายประเด็นที่ควรดูร่วมกัน เราแนะนำ Full Advisory ซึ่งวิเคราะห์ทั้งเคส หากสนใจ เราจะแจ้งขอบเขตงานและราคาให้พิจารณาก่อนเริ่ม": "This case has several issues that should be looked at together. We recommend Full Advisory, which analyses the whole case. If you are interested, we will tell you the scope and price to consider before we start"
+"เคสนี้มีหลายประเด็นที่ควรดูร่วมกัน เราแนะนำ Full Advisory ซึ่งวิเคราะห์ทั้งเคส หากสนใจ เราจะแจ้งขอบเขตงานและราคาให้พิจารณาก่อนเริ่ม": "This case has several issues that should be looked at together. We recommend Full Advisory, which analyses the whole case. If you are interested, we will tell you the scope and price to consider before we start",
+  "ที่ดินตัวอย่างริมถนน 5 ไร่": "Sample land on a main road, 5 rai",
+  "ที่ดินตัวอย่าง 5 ไร่ ควรพัฒนาเป็นอะไร และรับราคาที่ดินได้สูงสุดเท่าไร (ข้อมูลสมมติ)": "Sample land, 5 rai. What should be built, and what is the highest land price that still works? (made-up data)",
+  "ถนนตัวอย่าง (สมมติ)": "Sample road (made up)",
+  "ยังไม่ควรซื้อจนกว่าจะรู้ราคาขายจริงในย่าน (ตัวอย่าง)": "Do not buy until the real selling prices nearby are known (sample)",
+  "เห็นด้วย รอข้อมูลตลาดก่อน (ตัวอย่าง)": "Agreed, wait for the market data first (sample)"
 };

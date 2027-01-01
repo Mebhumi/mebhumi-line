@@ -298,7 +298,7 @@ details.full>summary{font-weight:600;cursor:pointer;min-height:40px;display:flex
 .cmap .cm-c circle{fill:#0A1F3C;stroke:#fff;stroke-width:2}
 .cmap .cm-c text{font:700 11px 'IBM Plex Sans Thai',system-ui,sans-serif;fill:#fff}
 .cmap .cm-site{fill:#C9A24B;stroke:#fff;stroke-width:3}
-.tabs.qtabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px}
+.tabs.qtabs{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 12px}
 .dim .tabs.owners.qtabs button.on{background:#E6E8EC;color:#111}
 .dim .tabs.owners.qtabs button.on small{color:#3A4150}
 .net{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 4px;font-size:12px;white-space:nowrap}
@@ -716,3 +716,9 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .ac-bubble.rd{border-left-color:var(--line);background:none;max-height:30vh}
 #mq-note{flex:none}#mq-note .tr-note{margin:0;padding:6px 16px;border-bottom:1px solid var(--line)}html:not([data-scr=marq]) #mq-note{display:none}
 :lang(en) .pk-list .pk-row span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+/* KF: the fourth Queue tab, the button that makes a job, and the files of a new job */
+.kf-new{margin:0 0 14px}
+.kf-f{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);font-size:14px}
+.kf-f span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#kf-err{margin:0 0 10px}
