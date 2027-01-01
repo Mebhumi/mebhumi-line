@@ -603,7 +603,7 @@ function drawCase() {
     (stale.length ? T('<div class="banner warn"><b>ผลบางส่วนอาจไม่ตรงกับข้อมูลล่าสุด</b><br>') + stale.map(function (x) { return esc(typeof x === 'string' ? x : (x.step || x.owner || '') + ' ' + (x.reason || '')); }).join('<br>') + '</div>' : '') +
     (stopped ? T('<div class="banner warn">รอบ Hand off นี้หยุดไว้อยู่ Owner ที่ยังไม่เริ่มจะไม่ถูกปลุก <button class="sq" id="ch-resume1" style="margin-top:8px;width:100%">Resume</button></div>') : '') +
     (LG ? '' : acts) +
-    '<div class="tabs sections" role="tablist">' + tabs.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
+    '<div class="tabs sections' + (tabs.length === 2 ? ' two' : '') + '" role="tablist">' + tabs.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="tab"></div>';
   var key = c.case_id + '/' + S.tab + '/' + S.rep, top1 = LG && S.drawn === key ? $('#view').scrollTop : 0; S.drawn = key;
   var nm = kf ? kfText(c.name) : c.name || '';
   view(c.case_id + (LG ? '' : ' ▾'), nm + (c.created_at ? ' · ' + c.created_at : ''), html, function () { location.hash = 'queue'; });
@@ -3382,7 +3382,7 @@ function kfSheet() {
         var mine = b.isConnected, noPin = arg.pin && !r.geo;
         S.kfDraft = null; S.qtab = 'kf'; S.qstate = 'open'; S.boot = null; if (mine) closeSheet();
         if (mine) location.hash = 'case/' + encodeURIComponent(r.id); else if (LG || scrNow() === 'queue') loadQueue();
-        if (lost.length || noPin) confirmSheet(T('สร้างงานแล้ว ') + r.id, (lost.length ? T('ไฟล์ที่ส่งไม่สำเร็จ: ') + lost.join(', ') + T(' แนบใหม่ได้ที่ Case info & files ') : '') + (noPin ? T('อ่านพิกัดจากลิงก์ไม่ได้ ใส่พิกัดเป็นตัวเลขในข้อความถึง Owner ได้') : ''), 'OK', function () {});
+        if (lost.length || noPin) { sheet('<h2>' + esc(T('สร้างงานแล้ว ') + r.id) + '</h2><p>' + esc((lost.length ? T('ไฟล์ที่ส่งไม่สำเร็จ: ') + lost.join(', ') + T(' แนบใหม่ได้ที่ Case info & files ') : '') + (noPin ? T('อ่านพิกัดจากลิงก์ไม่ได้ ใส่พิกัดเป็นตัวเลขในข้อความถึง Owner ได้') : '')) + '</p><button class="btn primary wide" id="sh-close">OK</button>'); }
         else toast(T('สร้างงานแล้ว ') + r.id);
       });
     }).catch(function (e) {
